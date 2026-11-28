@@ -52,7 +52,12 @@ export interface Passo { tipo: TipoPasso; texto?: string | null; midiaId?: strin
  * recebeu e não respondeu. As mensagens da rodada r ficam no passo 1000·(r+1)+i (a sequência original
  * usa 0–9), então a fila, as tentativas e o histórico continuam os mesmos da campanha.
  */
-export interface RodadaRemarketing { id: string; criadoEm: string; autorNome: string | null; passos: Passo[]; esperaHoras: number; alvos: number }
+export interface RodadaRemarketing {
+  id: string; criadoEm: string; autorNome: string | null; passos: Passo[]; esperaHoras: number; alvos: number
+  /** Sem status = ATIVA (rodadas de antes da aprovação). Pedida sem permissão de aprovar: espera o dono/supervisor. */
+  status?: 'ATIVA' | 'AGUARDANDO_APROVACAO' | 'RECUSADA'
+  solicitadoPorNome?: string | null; aprovadoPorNome?: string | null; aprovadoEm?: string | null; recusadoPorNome?: string | null; recusaMotivo?: string | null
+}
 export interface Conteudo { passos: Passo[]; fallbacks?: Record<string, string>; rodapeSair?: boolean; remarketing?: RodadaRemarketing[] }
 export const PASSO_REMARKETING = 1000
 /** O passo n da campanha (da sequência ou de uma rodada de remarketing). */

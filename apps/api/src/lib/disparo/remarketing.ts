@@ -62,54 +62,115 @@ export async function rodadasRemarketing(campanhaId: string) {
     const conta = (st: string[]) => desta.filter(m => st.includes(m.status)).length
     return {
       id: r.id, numero: i + 1, criadoEm: r.criadoEm, autorNome: r.autorNome, passos: r.passos, esperaHoras: r.esperaHoras, alvos: r.alvos,
+      status: r.status ?? 'ATIVA', solicitadoPorNome: r.solicitadoPorNome ?? null, aprovadoPorNome: r.aprovadoPorNome ?? null, recusadoPorNome: r.recusadoPorNome ?? null, recusaMotivo: r.recusaMotivo ?? null,
       enviadas: desta.filter(m => m.aceitaEm).length, naFila: conta(['AGENDADA', 'ENVIANDO']), naoEnviadas: conta(['PULADA', 'CANCELADA']), falhas: conta(['FALHOU', 'DESCONHECIDO']),
       receberam: [...pessoas.values()].filter(p => p.recebeu).length, responderam: [...pessoas.values()].filter(p => p.respondeu).length,
     }
   })
 }
 
+type CampanhaRmk = { id: string; usuarioId: string; status: string; canal: string | null; conteudo: Prisma.JsonValue; assistenteId: string | null }
+const ativa = (r: RodadaRemarketing) => (r.status ?? 'ATIVA') !== 'RECUSADA'
+
+async function lerCampanha(campanhaId: string): Promise<{ c: CampanhaRmk; conteudo: Conteudo; rodadas: RodadaRemarketing[] }> {
+  const c = await prisma.disparoCampanha.findUnique({ where: { id: campanhaId }, select: { id: true, usuarioId: true, status: true, canal: true, conteudo: true, assistenteId: true } })
+  if (!c) throw new ErroDisparo('Campanha não encontrada', 404)
+  if ((c.canal ?? 'WHATSAPP') !== 'WHATSAPP') throw new ErroDisparo('O remarketing é só para campanhas de WhatsApp')
+  if (!ESTADOS_REMARKETING.includes(c.status)) throw new ErroDisparo('Dá para fazer remarketing depois que a campanha começou a enviar (e antes de cancelar ou arquivar)', 409)
+  const conteudo = (c.conteudo ?? { passos: [] }) as unknown as Conteudo
+  return { c, conteudo, rodadas: conteudo.remarketing ?? [] }
+}
+
 /**
- * Cria uma rodada: guarda o material no conteúdo da campanha, põe a 1ª mensagem de cada pessoa na fila
- * (pelo mesmo número que falou com ela) e, se a campanha já tinha concluído, ela volta a enviar.
- * Uma rodada por vez por campanha (trava), para duas telas não criarem a mesma rodada.
+ * Põe a rodada `indice` para enviar: a 1ª mensagem de cada pessoa pronta entra na fila (pelo mesmo número
+ * que falou com ela) e, se a campanha já tinha concluído, ela volta a enviar. As rodadas guardadas
+ * substituem as do conteúdo na mesma transação.
  */
-export async function criarRemarketing(campanhaId: string, entrada: { passos: Passo[]; esperaHoras: number; autorNome: string | null }, agora = new Date()) {
-  const r = await comTrava(`remarketing:${campanhaId}`, 30_000, async () => {
-    const c = await prisma.disparoCampanha.findUnique({ where: { id: campanhaId }, select: { id: true, usuarioId: true, status: true, canal: true, conteudo: true, assistenteId: true } })
-    if (!c) throw new ErroDisparo('Campanha não encontrada', 404)
-    if ((c.canal ?? 'WHATSAPP') !== 'WHATSAPP') throw new ErroDisparo('O remarketing é só para campanhas de WhatsApp')
-    if (!ESTADOS_REMARKETING.includes(c.status)) throw new ErroDisparo('Dá para fazer remarketing depois que a campanha começou a enviar (e antes de cancelar ou arquivar)', 409)
-    const conteudo = (c.conteudo ?? { passos: [] }) as unknown as Conteudo
-    const rodadas = conteudo.remarketing ?? []
-    if (rodadas.length >= MAX_RODADAS) throw new ErroDisparo(`Esta campanha já tem ${MAX_RODADAS} rodadas de remarketing: para insistir mais, crie uma campanha nova com o público “não responderam”.`, 409)
-    const { prontos } = await candidatosRemarketing(campanhaId, entrada.esperaHoras, agora)
-    if (!prontos.length) throw new ErroDisparo('Ninguém para o remarketing agora: quem não respondeu ainda está na espera escolhida ou tem mensagem na fila.', 409)
-    const indice = rodadas.length
-    const base = PASSO_REMARKETING * (indice + 1)
-    const rodada: RodadaRemarketing = { id: randomUUID(), criadoEm: agora.toISOString(), autorNome: entrada.autorNome, passos: entrada.passos, esperaHoras: entrada.esperaHoras, alvos: prontos.length }
-    const primeiro = entrada.passos[0]
-    await prisma.$transaction(async tx => {
-      await tx.disparoCampanha.update({ where: { id: campanhaId }, data: { conteudo: { ...conteudo, remarketing: [...rodadas, rodada] } as unknown as Prisma.InputJsonValue } })
-      for (let i = 0; i < prontos.length; i += 500) {
-        const lote = prontos.slice(i, i + 500)
-        // Só quem continua "concluído e sem resposta" neste instante (uma resposta pode ter chegado agora).
-        await tx.disparoDestinatario.updateMany({ where: { id: { in: lote.map(d => d.id) }, status: 'CONCLUIDO', respondeuEm: null }, data: { status: 'EM_ANDAMENTO' } })
-        const ativos = new Set((await tx.disparoDestinatario.findMany({ where: { id: { in: lote.map(d => d.id) }, status: 'EM_ANDAMENTO' }, select: { id: true } })).map(d => d.id))
-        await tx.disparoMensagem.createMany({
-          data: lote.filter(d => ativos.has(d.id)).map(d => ({ campanhaId, destinatarioId: d.id, passo: base, chave: `${campanhaId}:${d.id}:${base}`, assistenteId: d.assistenteId ?? c.assistenteId!, tipo: primeiro.tipo, midiaId: primeiro.midiaId ?? null, enviarApos: agora })),
-          skipDuplicates: true,
-        })
-      }
-    }, { timeout: 60_000 })
-    await evento({ usuarioId: c.usuarioId, campanhaId, tipo: 'REMARKETING', descricao: `Remarketing ${indice + 1}: ${prontos.length} contato(s) que não responderam vão receber ${entrada.passos.length === 1 ? 'uma mensagem nova' : `${entrada.passos.length} mensagens novas`}`, autorNome: entrada.autorNome, dados: { rodada: rodada as unknown as Prisma.InputJsonValue } })
-    // Concluída volta a enviar; pausada continua pausada (as mensagens esperam o "Retomar").
-    // A regra geral não deixa uma concluída voltar a enviar; aqui é a única exceção, com registro próprio.
-    if (c.status === 'COMPLETED' || c.status === 'COMPLETED_WITH_ERRORS') {
-      const ok = await prisma.disparoCampanha.updateMany({ where: { id: campanhaId, status: c.status }, data: { status: 'RUNNING', concluidaEm: null, erro: null } })
-      if (ok.count) await evento({ usuarioId: c.usuarioId, campanhaId, tipo: 'STATUS_RUNNING', descricao: `${c.status} → RUNNING: voltou a enviar para o remarketing ${indice + 1}`, autorNome: entrada.autorNome })
+async function ativarRodada(x: { c: CampanhaRmk; conteudo: Conteudo; rodadas: RodadaRemarketing[] }, indice: number, autorNome: string | null, agora: Date) {
+  const { c, conteudo } = x
+  const rodada = x.rodadas[indice]
+  const { prontos } = await candidatosRemarketing(c.id, rodada.esperaHoras, agora)
+  if (!prontos.length) throw new ErroDisparo('Ninguém para o remarketing agora: quem não respondeu ainda está na espera escolhida ou tem mensagem na fila.', 409)
+  const base = PASSO_REMARKETING * (indice + 1)
+  const primeiro = rodada.passos[0]
+  const rodadas = x.rodadas.map((r, i) => (i === indice ? { ...r, alvos: prontos.length } : r))
+  await prisma.$transaction(async tx => {
+    await tx.disparoCampanha.update({ where: { id: c.id }, data: { conteudo: { ...conteudo, remarketing: rodadas } as unknown as Prisma.InputJsonValue } })
+    for (let i = 0; i < prontos.length; i += 500) {
+      const lote = prontos.slice(i, i + 500)
+      // Só quem continua "concluído e sem resposta" neste instante (uma resposta pode ter chegado agora).
+      await tx.disparoDestinatario.updateMany({ where: { id: { in: lote.map(d => d.id) }, status: 'CONCLUIDO', respondeuEm: null }, data: { status: 'EM_ANDAMENTO' } })
+      const ativos = new Set((await tx.disparoDestinatario.findMany({ where: { id: { in: lote.map(d => d.id) }, status: 'EM_ANDAMENTO' }, select: { id: true } })).map(d => d.id))
+      await tx.disparoMensagem.createMany({
+        data: lote.filter(d => ativos.has(d.id)).map(d => ({ campanhaId: c.id, destinatarioId: d.id, passo: base, chave: `${c.id}:${d.id}:${base}`, assistenteId: d.assistenteId ?? c.assistenteId!, tipo: primeiro.tipo, midiaId: primeiro.midiaId ?? null, enviarApos: agora })),
+        skipDuplicates: true,
+      })
     }
-    return { rodada: indice + 1, alvos: prontos.length, pausada: c.status === 'PAUSED' }
-  })
+  }, { timeout: 60_000 })
+  await evento({ usuarioId: c.usuarioId, campanhaId: c.id, tipo: 'REMARKETING', descricao: `Remarketing ${indice + 1}: ${prontos.length} contato(s) que não responderam vão receber ${rodada.passos.length === 1 ? 'uma mensagem nova' : `${rodada.passos.length} mensagens novas`}${rodada.solicitadoPorNome && rodada.aprovadoPorNome ? ` (pedido por ${rodada.solicitadoPorNome}, aprovado por ${rodada.aprovadoPorNome})` : ''}`, autorNome, dados: { rodada: rodadas[indice] as unknown as Prisma.InputJsonValue } })
+  // Concluída volta a enviar; pausada continua pausada (as mensagens esperam o "Retomar").
+  // A regra geral não deixa uma concluída voltar a enviar; aqui é a única exceção, com registro próprio.
+  if (c.status === 'COMPLETED' || c.status === 'COMPLETED_WITH_ERRORS') {
+    const ok = await prisma.disparoCampanha.updateMany({ where: { id: c.id, status: c.status }, data: { status: 'RUNNING', concluidaEm: null, erro: null } })
+    if (ok.count) await evento({ usuarioId: c.usuarioId, campanhaId: c.id, tipo: 'STATUS_RUNNING', descricao: `${c.status} → RUNNING: voltou a enviar para o remarketing ${indice + 1}`, autorNome })
+  }
+  return { rodada: indice + 1, alvos: prontos.length, pausada: c.status === 'PAUSED', aguardandoAprovacao: false }
+}
+
+async function comTravaDaCampanha<T>(campanhaId: string, fn: () => Promise<T>) {
+  const r = await comTrava(`remarketing:${campanhaId}`, 30_000, fn)
   if (!r.ok) throw new ErroDisparo('Já há um remarketing sendo criado para esta campanha: espere alguns segundos', 409)
   return r.valor
+}
+
+/**
+ * Cria uma rodada. Com `aprovar` (gestão, ou loja sem aprovação), ela já vai para a fila. Sem, fica
+ * "aguardando aprovação" (nada sai) até o dono ou um supervisor aprovar; o público é contado de novo
+ * na aprovação. Uma rodada por vez por campanha (trava) e um pedido pendente por vez.
+ */
+export async function criarRemarketing(campanhaId: string, entrada: { passos: Passo[]; esperaHoras: number; autorNome: string | null; aprovar?: boolean }, agora = new Date()) {
+  return comTravaDaCampanha(campanhaId, async () => {
+    const x = await lerCampanha(campanhaId)
+    if (x.rodadas.filter(ativa).length >= MAX_RODADAS) throw new ErroDisparo(`Esta campanha já tem ${MAX_RODADAS} rodadas de remarketing: para insistir mais, crie uma campanha nova com o público “não responderam”.`, 409)
+    if (x.rodadas.some(r => r.status === 'AGUARDANDO_APROVACAO')) throw new ErroDisparo('Já há um remarketing desta campanha esperando aprovação.', 409)
+    const { prontos } = await candidatosRemarketing(campanhaId, entrada.esperaHoras, agora)
+    if (!prontos.length) throw new ErroDisparo('Ninguém para o remarketing agora: quem não respondeu ainda está na espera escolhida ou tem mensagem na fila.', 409)
+    const aprovar = entrada.aprovar !== false
+    const rodada: RodadaRemarketing = {
+      id: randomUUID(), criadoEm: agora.toISOString(), autorNome: entrada.autorNome, passos: entrada.passos, esperaHoras: entrada.esperaHoras, alvos: prontos.length,
+      status: aprovar ? 'ATIVA' : 'AGUARDANDO_APROVACAO', ...(aprovar ? {} : { solicitadoPorNome: entrada.autorNome }),
+    }
+    const rodadas = [...x.rodadas, rodada]
+    if (aprovar) return ativarRodada({ ...x, rodadas }, rodadas.length - 1, entrada.autorNome, agora)
+    await prisma.disparoCampanha.update({ where: { id: campanhaId }, data: { conteudo: { ...x.conteudo, remarketing: rodadas } as unknown as Prisma.InputJsonValue } })
+    await evento({ usuarioId: x.c.usuarioId, campanhaId, tipo: 'REMARKETING_PEDIDO', descricao: `Remarketing ${rodadas.length} pedido para ${prontos.length} contato(s) que não responderam: espera a aprovação do dono ou de um supervisor`, autorNome: entrada.autorNome, dados: { rodada: rodada as unknown as Prisma.InputJsonValue } })
+    return { rodada: rodadas.length, alvos: prontos.length, pausada: x.c.status === 'PAUSED', aguardandoAprovacao: true }
+  })
+}
+
+/** Aprova o pedido pendente: a rodada vai para a fila com quem não respondeu neste momento. */
+export async function aprovarRemarketing(campanhaId: string, rodadaId: string, autorNome: string | null, agora = new Date()) {
+  return comTravaDaCampanha(campanhaId, async () => {
+    const x = await lerCampanha(campanhaId)
+    const i = x.rodadas.findIndex(r => r.id === rodadaId)
+    if (i < 0 || x.rodadas[i].status !== 'AGUARDANDO_APROVACAO') throw new ErroDisparo('Este remarketing não está esperando aprovação', 409)
+    const rodadas = x.rodadas.map((r, j) => (j === i ? { ...r, status: 'ATIVA' as const, aprovadoPorNome: autorNome, aprovadoEm: agora.toISOString() } : r))
+    return ativarRodada({ ...x, rodadas }, i, autorNome, agora)
+  })
+}
+
+/** Recusa o pedido pendente, com o motivo (fica registrado; nada é enviado). */
+export async function recusarRemarketing(campanhaId: string, rodadaId: string, motivo: string, autorNome: string | null) {
+  return comTravaDaCampanha(campanhaId, async () => {
+    const c = await prisma.disparoCampanha.findUnique({ where: { id: campanhaId }, select: { usuarioId: true, conteudo: true } })
+    if (!c) throw new ErroDisparo('Campanha não encontrada', 404)
+    const conteudo = c.conteudo as unknown as Conteudo
+    const rodadas = conteudo.remarketing ?? []
+    const i = rodadas.findIndex(r => r.id === rodadaId)
+    if (i < 0 || rodadas[i].status !== 'AGUARDANDO_APROVACAO') throw new ErroDisparo('Este remarketing não está esperando aprovação', 409)
+    const novas = rodadas.map((r, j) => (j === i ? { ...r, status: 'RECUSADA' as const, recusadoPorNome: autorNome, recusaMotivo: motivo } : r))
+    await prisma.disparoCampanha.update({ where: { id: campanhaId }, data: { conteudo: { ...conteudo, remarketing: novas } as unknown as Prisma.InputJsonValue } })
+    await evento({ usuarioId: c.usuarioId, campanhaId, tipo: 'REMARKETING_RECUSADO', descricao: `Remarketing ${i + 1} recusado: ${motivo}`, autorNome })
+    return { ok: true }
+  })
 }

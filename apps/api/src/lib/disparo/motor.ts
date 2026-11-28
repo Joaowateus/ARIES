@@ -856,7 +856,8 @@ export async function destinatarioRecente(assistenteId: string, numero: string) 
   if (!tel) return null
   return prisma.disparoDestinatario.findFirst({
     // Campanha dos últimos 30 dias, ou remarketing enviado nos últimos 30 dias (a campanha pode ser mais antiga).
-    where: { telefone: tel, campanha: { assistenteId }, mensagens: { some: { status: { in: ['ACEITA', 'ENTREGUE', 'LIDA'] } } }, OR: [{ campanha: { iniciadaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } }, { mensagens: { some: { passo: { gte: PASSO_REMARKETING }, aceitaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } } }] },
+    // O número que recebeu a resposta é o que mandou a mensagem (a campanha pode ter trocado de número ao retomar).
+    where: { telefone: tel, OR: [{ campanha: { assistenteId } }, { mensagens: { some: { assistenteId } } }], mensagens: { some: { status: { in: ['ACEITA', 'ENTREGUE', 'LIDA'] } } }, AND: [{ OR: [{ campanha: { iniciadaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } }, { mensagens: { some: { passo: { gte: PASSO_REMARKETING }, aceitaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } } }] }] },
     orderBy: { criadoEm: 'desc' },
     select: { id: true, campanhaId: true, usuarioId: true, leadId: true, vendedorId: true, nome: true, respondeuEm: true, status: true, campanha: { select: { nome: true, config: true, finalidade: true, criadoPorId: true } } },
   })

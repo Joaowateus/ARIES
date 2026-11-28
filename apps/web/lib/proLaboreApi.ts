@@ -4113,9 +4113,12 @@ export type CanalDisparo = 'WHATSAPP' | 'INSTAGRAM'
 export type TipoPassoDisparo = 'TEXTO' | 'IMAGEM' | 'AUDIO' | 'VIDEO' | 'DOCUMENTO'
 export interface PassoDisparo { tipo: TipoPassoDisparo; texto?: string | null; midiaId?: string | null; esperarMin?: number }
 /** Remarketing na mesma campanha: quem recebeu e não respondeu, e as rodadas já feitas. */
-export interface RodadaRemarketingDisparo { id: string; numero: number; criadoEm: string; autorNome: string | null; passos: PassoDisparo[]; esperaHoras: number; alvos: number; enviadas: number; naFila: number; naoEnviadas: number; falhas: number; receberam: number; responderam: number }
+export interface RodadaRemarketingDisparo {
+  id: string; numero: number; criadoEm: string; autorNome: string | null; passos: PassoDisparo[]; esperaHoras: number; alvos: number; enviadas: number; naFila: number; naoEnviadas: number; falhas: number; receberam: number; responderam: number
+  status: 'ATIVA' | 'AGUARDANDO_APROVACAO' | 'RECUSADA'; solicitadoPorNome: string | null; aprovadoPorNome: string | null; recusadoPorNome: string | null; recusaMotivo: string | null
+}
 export interface RemarketingDisparo {
-  esperaHoras: number; disponivel: boolean; motivo: string | null; maxRodadas: number
+  esperaHoras: number; disponivel: boolean; motivo: string | null; maxRodadas: number; precisaAprovacao: boolean; podeAprovar: boolean
   total: number; prontos: number; aguardando: number
   amostra: Array<{ id: string; nome: string | null; contato: string; ultimaEm: string | null }>
   rodadas: RodadaRemarketingDisparo[]
@@ -4242,9 +4245,11 @@ export const disparoApi = {
     reprovar: (id: string, motivo: string) => postD<{ ok: true }>(`/campanhas/${id}/reprovar`, { motivo }),
     iniciar: (id: string, quando?: string | null) => postD<{ ok: true; status: StatusCampanhaDisparo }>(`/campanhas/${id}/iniciar`, { quando: quando ?? null }),
     pausar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/pausar`),
-    retomar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/retomar`),
+    retomar: (id: string, assistenteId?: string | null) => postD<{ ok: true }>(`/campanhas/${id}/retomar`, assistenteId ? { assistenteId } : {}),
     remarketing: (id: string, esperaHoras: number) => request<RemarketingDisparo>(`/pro-labore/disparo/campanhas/${id}/remarketing?esperaHoras=${esperaHoras}`),
-    criarRemarketing: (id: string, d: { passos: PassoDisparo[]; esperaHoras: number }) => postD<{ rodada: number; alvos: number; pausada: boolean }>(`/campanhas/${id}/remarketing`, d),
+    criarRemarketing: (id: string, d: { passos: PassoDisparo[]; esperaHoras: number }) => postD<{ rodada: number; alvos: number; pausada: boolean; aguardandoAprovacao: boolean }>(`/campanhas/${id}/remarketing`, d),
+    aprovarRemarketing: (id: string, rodada: string) => postD<{ rodada: number; alvos: number; pausada: boolean }>(`/campanhas/${id}/remarketing/${rodada}/aprovar`),
+    recusarRemarketing: (id: string, rodada: string, motivo: string) => postD<{ ok: true }>(`/campanhas/${id}/remarketing/${rodada}/recusar`, { motivo }),
     cancelar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/cancelar`),
     arquivar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/arquivar`),
     resumo: (id: string) => request<ResumoCampanhaDisparo>(`/pro-labore/disparo/campanhas/${id}/resumo`),

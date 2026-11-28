@@ -16,7 +16,7 @@ import { lerConfigLoja, lerConfigEnvio, normalizarTelefone, renderizar, ROTULO_S
 import { leitorDoPapel, CAMPOS, JORNADA, MOTIVOS, PREDEFINIDOS, BASES, BASES_INSTAGRAM, contagemJornada, definicaoDaEtapa, resolverPublico, valoresDoContato, type DefinicaoPublico } from '../lib/disparo/publico'
 import { ErroDisparo, cancelarCampanha, configDaLoja, decidirMensagem, disparoAtivo, evento, prepararCampanha, rodarDisparo, situacaoDoEnvio, transicionar } from '../lib/disparo/motor'
 import { comTrava, ultimasRodadas } from '../lib/disparo/travas'
-import { ESTADOS_REMARKETING, MAX_RODADAS, candidatosRemarketing, criarRemarketing, rodadasRemarketing } from '../lib/disparo/remarketing'
+import { ESTADOS_REMARKETING, MAX_RODADAS, aprovarRemarketing, candidatosRemarketing, criarRemarketing, recusarRemarketing, rodadasRemarketing } from '../lib/disparo/remarketing'
 import { MAX_POR_HORA_INSTAGRAM } from '../lib/disparo/instagram'
 import { estadosDeAutorizacao, registrarAutorizacao, ROTULO_BASE, BASES_LEGAIS } from '../lib/disparo/autorizacao'
 import { provedor } from '../lib/disparo/provedor'
@@ -441,11 +441,26 @@ router.post('/disparo/campanhas/:id/retomar', ...editar, async (req, res) => {
     const q = quem(req)
     const c = await campanhaDe(req, String(req.params.id))
     // Retomar de onde parou: as mensagens que não saíram continuam na fila (ninguém recebe de novo).
-    // Pelo número da campanha, só com ele conectado (senão ela pausaria de novo na próxima rodada).
+    // Pelo número da campanha, só com ele conectado (senão ela pausaria de novo na próxima rodada); ou por
+    // outro número conectado escolhido agora: a fila passa para ele e a troca fica no histórico.
     const cfg = lerConfigEnvio(c.config)
-    if ((c.canal ?? 'WHATSAPP') === 'WHATSAPP' && c.assistenteId && !cfg.remetentePorVendedor) {
+    const b = z.object({ assistenteId: z.string().max(40).nullable().optional() }).parse(req.body ?? {})
+    const whatsapp = (c.canal ?? 'WHATSAPP') === 'WHATSAPP' && !cfg.remetentePorVendedor
+    if (b.assistenteId && b.assistenteId !== c.assistenteId) {
+      if (!whatsapp) throw new ErroDisparo('Só dá para trocar o número de uma campanha de WhatsApp que envia por um número só', 400)
+      const novo = (await remetentesDe(q)).find(r => r.id === b.assistenteId)
+      if (!novo) throw new ErroDisparo('Você não pode enviar por esse número', 403)
+      if (novo.status !== 'CONECTADO') throw new ErroDisparo(`O WhatsApp de ${novo.vendedor.nome.split(/\s+/)[0]} também está sem conexão: escolha um número conectado`, 409)
+      const antigo = c.assistenteId ? await prisma.assistenteComercial.findUnique({ where: { id: c.assistenteId }, select: { vendedor: { select: { nome: true } } } }) : null
+      const movidas = await prisma.$transaction(async tx => {
+        const r = await tx.disparoCampanha.updateMany({ where: { id: c.id, status: 'PAUSED' }, data: { assistenteId: novo.id } })
+        if (!r.count) throw new ErroDisparo('A campanha não está pausada', 409)
+        return (await tx.disparoMensagem.updateMany({ where: { campanhaId: c.id, status: 'AGENDADA' }, data: { assistenteId: novo.id } })).count
+      })
+      await evento({ usuarioId: c.usuarioId, campanhaId: c.id, tipo: 'TROCA_REMETENTE', descricao: `Número trocado ao retomar: de ${antigo?.vendedor.nome ?? 'sem número'} para ${novo.vendedor.nome}${novo.numeroWhatsapp ? ` (final ${novo.numeroWhatsapp.slice(-4)})` : ''}; ${movidas} mensagem(ns) da fila passam a sair por ele`, autorNome: q.nome })
+    } else if (whatsapp && c.assistenteId) {
       const a = await prisma.assistenteComercial.findUnique({ where: { id: c.assistenteId }, select: { status: true, vendedor: { select: { nome: true } } } })
-      if (a && a.status !== 'CONECTADO') throw new ErroDisparo(`O WhatsApp de ${a.vendedor.nome.split(/\s+/)[0]} ainda está sem conexão. Conecte em Conversas › Conexão (ler o QR Code) e clique em Retomar de novo.`, 409)
+      if (a && a.status !== 'CONECTADO') throw new ErroDisparo(`O WhatsApp de ${a.vendedor.nome.split(/\s+/)[0]} ainda está sem conexão. Conecte em Conversas › Conexão (ler o QR Code) ou retome por outro número conectado.`, 409)
     }
     const [jaTemFila, naFila] = await Promise.all([prisma.disparoMensagem.count({ where: { campanhaId: c.id } }), prisma.disparoMensagem.count({ where: { campanhaId: c.id, status: 'AGENDADA' } })])
     if (!(await transicionar(c.id, jaTemFila ? 'RUNNING' : 'QUEUED', { de: ['PAUSED'], autorNome: q.nome, motivo: jaTemFila ? `Retomada de onde parou (${naFila} mensagem(ns) na fila)` : 'Retomada', dados: { erro: null } }))) throw new ErroDisparo('A campanha não está pausada', 409)
@@ -463,10 +478,12 @@ router.get('/disparo/campanhas/:id/remarketing', ...ver, async (req, res) => {
     const [cand, rodadas, cfgLoja] = await Promise.all([candidatosRemarketing(c.id, esperaHoras), rodadasRemarketing(c.id), configDaLoja(q.usuarioId)])
     const motivo = (c.canal ?? 'WHATSAPP') !== 'WHATSAPP' ? 'O remarketing é só para campanhas de WhatsApp.'
       : !ESTADOS_REMARKETING.includes(c.status) ? (['CANCELLED', 'ARCHIVED'].includes(c.status) ? 'A campanha foi cancelada ou arquivada.' : 'Disponível depois que a campanha começar a enviar.')
-        : rodadas.length >= MAX_RODADAS ? `Esta campanha já tem ${MAX_RODADAS} rodadas de remarketing.`
-          : cfgLoja.exigirAprovacao && !q.gestao ? 'Na sua loja, mensagens novas precisam de aprovação: o remarketing é criado pelo dono ou por um supervisor.' : null
+        : rodadas.filter(r => r.status !== 'RECUSADA').length >= MAX_RODADAS ? `Esta campanha já tem ${MAX_RODADAS} rodadas de remarketing.`
+          : rodadas.some(r => r.status === 'AGUARDANDO_APROVACAO') ? 'Há um remarketing desta campanha esperando aprovação.' : null
     res.json({
       esperaHoras, disponivel: !motivo, motivo, maxRodadas: MAX_RODADAS,
+      // Na loja com aprovação, quem não é da gestão pede; o dono ou um supervisor aprova ou recusa.
+      precisaAprovacao: cfgLoja.exigirAprovacao && !q.gestao, podeAprovar: q.gestao,
       total: cand.todos.length, prontos: cand.prontos.length, aguardando: cand.aguardando,
       amostra: cand.prontos.slice(0, 8).map(d => ({ id: d.id, nome: d.nome, contato: `final ${d.telefone.slice(-4)}`, ultimaEm: d.ultimaEm })),
       rodadas,
@@ -479,10 +496,26 @@ router.post('/disparo/campanhas/:id/remarketing', ...editar, async (req, res) =>
     const c = await campanhaDe(req, String(req.params.id))
     const b = z.object({ passos: z.array(zPasso).min(1).max(3), esperaHoras: zEspera }).parse(req.body)
     const cfgLoja = await configDaLoja(q.usuarioId)
-    if (cfgLoja.exigirAprovacao && !q.gestao) throw new ErroDisparo('Na sua loja, mensagens novas precisam de aprovação: peça ao dono ou a um supervisor para criar o remarketing.', 403)
     const conteudo = c.conteudo as unknown as Conteudo
     validarConteudo({ passos: b.passos, fallbacks: conteudo.fallbacks })
-    res.status(201).json(await criarRemarketing(c.id, { passos: b.passos, esperaHoras: b.esperaHoras, autorNome: q.nome }))
+    res.status(201).json(await criarRemarketing(c.id, { passos: b.passos, esperaHoras: b.esperaHoras, autorNome: q.nome, aprovar: !(cfgLoja.exigirAprovacao && !q.gestao) }))
+  } catch (e) { falha(res, e) }
+})
+router.post('/disparo/campanhas/:id/remarketing/:rodada/aprovar', ...editar, async (req, res) => {
+  try {
+    const q = quem(req)
+    if (!q.gestao) throw new ErroDisparo('Só o dono ou um supervisor aprova o remarketing', 403)
+    const c = await campanhaDe(req, String(req.params.id))
+    res.json(await aprovarRemarketing(c.id, String(req.params.rodada), q.nome))
+  } catch (e) { falha(res, e) }
+})
+router.post('/disparo/campanhas/:id/remarketing/:rodada/recusar', ...editar, async (req, res) => {
+  try {
+    const q = quem(req)
+    if (!q.gestao) throw new ErroDisparo('Só o dono ou um supervisor recusa o remarketing', 403)
+    const c = await campanhaDe(req, String(req.params.id))
+    const { motivo } = z.object({ motivo: z.string().trim().min(3, 'Escreva o motivo').max(300) }).parse(req.body)
+    res.json(await recusarRemarketing(c.id, String(req.params.rodada), motivo, q.nome))
   } catch (e) { falha(res, e) }
 })
 router.post('/disparo/campanhas/:id/cancelar', ...editar, async (req, res) => {
