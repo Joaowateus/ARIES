@@ -34,10 +34,28 @@ const cabecalhos = (chave: string) => ({ apikey: chave, ...(chave.startsWith('sb
 const caminhoSeguro = (c: string) => c.split('/').map(encodeURIComponent).join('/')
 let bucketPronto = false
 
+/**
+ * O que a recusa do Supabase quer dizer, em português. 402 é o mais importante: o projeto passou de
+ * uma cota do plano (espaço de arquivos ou tráfego de download do mês) e o Supabase bloqueia o
+ * armazenamento — gravar e, em geral, ler — até liberar espaço, mudar de plano ou o ciclo virar.
+ */
+export function explicarRecusaSupabase(status: number, texto = '', acao = 'recusou o arquivo'): string {
+  if (status === 402 || /quota|exceed|restricted|payment/i.test(texto) && status >= 400 && status !== 413) return `O Supabase bloqueou o armazenamento de arquivos (${status}): o projeto passou de uma cota do plano (espaço de arquivos ou tráfego de download do mês). Veja em supabase.com › o projeto › Usage. Libere espaço ou mude de plano; no plano gratuito, o bloqueio de tráfego sai quando o ciclo do mês vira.`
+  if (status === 413 || /maximum allowed size|too large/i.test(texto)) return `O Supabase ${acao}: arquivo maior que o limite por arquivo do projeto (${status}). No plano gratuito o limite é 50 MB.`
+  if (status === 401 || status === 403) return `O Supabase ${acao} (${status}): a chave do armazenamento (SUPABASE_SERVICE_ROLE_KEY) não vale ou não tem permissão.`
+  return `O Supabase ${acao} (${status})${texto ? `: ${texto.slice(0, 150)}` : ''}`
+}
+
+/** Garante o bucket: confere se já existe; só cria se não existir. Nunca impede a tentativa de gravar. */
 async function criarBucket(s: { url: string; chave: string }) {
-  const r = await fetch(`${s.url}/storage/v1/bucket`, { method: 'POST', headers: { ...cabecalhos(s.chave), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false }) })
-  if (!r.ok && r.status !== 409 && !/already exists|Duplicate/i.test(await r.text().catch(() => ''))) throw new Error(`Supabase: não deu para criar o bucket (${r.status})`)
-  bucketPronto = true
+  const existe = await fetch(`${s.url}/storage/v1/bucket/${BUCKET}`, { headers: cabecalhos(s.chave) }).catch(() => null)
+  if (existe?.ok) { bucketPronto = true; return }
+  if (existe && existe.status !== 404 && existe.status !== 400) return // ex.: 402 — a gravação mostra o motivo
+  const r = await fetch(`${s.url}/storage/v1/bucket`, { method: 'POST', headers: { ...cabecalhos(s.chave), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false }) }).catch(() => null)
+  if (!r) return
+  const texto = r.ok ? '' : await r.text().catch(() => '')
+  if (r.ok || r.status === 409 || /already exists|Duplicate/i.test(texto)) { bucketPronto = true; return }
+  logger.warn({ status: r.status, texto: texto.slice(0, 200) }, 'armazenamento: não criou o bucket')
 }
 
 async function gravarNoSupabase(caminho: string, mime: string, dados: Buffer): Promise<string> {
@@ -47,9 +65,9 @@ async function gravarNoSupabase(caminho: string, mime: string, dados: Buffer): P
   let r = await enviar()
   if (r.status === 404 || r.status === 400) {
     const texto = await r.text().catch(() => '')
-    if (/bucket/i.test(texto)) { await criarBucket(s); r = await enviar() } else throw new Error(`Supabase recusou o arquivo (${r.status}): ${texto.slice(0, 150)}`)
+    if (/bucket/i.test(texto)) { bucketPronto = false; await criarBucket(s); r = await enviar() } else throw new Error(explicarRecusaSupabase(r.status, texto))
   }
-  if (!r.ok) throw new Error(`Supabase recusou o arquivo (${r.status}): ${(await r.text().catch(() => '')).slice(0, 150)}`)
+  if (!r.ok) throw new Error(explicarRecusaSupabase(r.status, await r.text().catch(() => '')))
   return `supabase://${BUCKET}/${caminho}`
 }
 
@@ -182,7 +200,7 @@ export async function linkTemporario(endereco: string, segundos: number): Promis
   if (!s) throw new Error('O armazenamento do Supabase não está configurado')
   const caminho = endereco.replace(/^supabase:\/\//, '')
   const r = await fetch(`${s.url}/storage/v1/object/sign/${caminhoSeguro(caminho)}`, { method: 'POST', headers: { ...cabecalhos(s.chave), 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: segundos }) })
-  if (!r.ok) throw new Error(`Supabase recusou o link (${r.status})`)
+  if (!r.ok) throw new Error(explicarRecusaSupabase(r.status, await r.text().catch(() => ''), 'recusou o link'))
   const j = (await r.json()) as { signedURL?: string; signedUrl?: string }
   const rel = j.signedURL ?? j.signedUrl
   if (!rel) throw new Error('Supabase não devolveu o link')
@@ -205,7 +223,7 @@ async function garantirBucket() {
 export async function linkDeEnvio(caminho: string): Promise<{ url: string; endereco: string }> {
   const s = await garantirBucket()
   const r = await fetch(`${s.url}/storage/v1/object/upload/sign/${BUCKET}/${caminhoSeguro(caminho)}`, { method: 'POST', headers: { ...cabecalhos(s.chave), 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: '{}' })
-  if (!r.ok) throw new Error(`Supabase recusou o link de envio (${r.status}): ${(await r.text().catch(() => '')).slice(0, 150)}`)
+  if (!r.ok) throw new Error(explicarRecusaSupabase(r.status, await r.text().catch(() => ''), 'recusou o link de envio'))
   const j = (await r.json()) as { url?: string }
   if (!j.url) throw new Error('Supabase não devolveu o link de envio')
   return { url: /^https?:/.test(j.url) ? j.url : `${s.url}/storage/v1${j.url.startsWith('/') ? '' : '/'}${j.url}`, endereco: `supabase://${BUCKET}/${caminho}` }
@@ -254,4 +272,23 @@ export async function removerTemporarios(enderecos: string[]): Promise<void> {
   const caminhos = enderecos.filter(e => e.startsWith(`supabase://${BUCKET}/disparo-partes/`)).map(e => e.slice(`supabase://${BUCKET}/`.length))
   if (!caminhos.length) return
   await fetch(`${s.url}/storage/v1/object/${BUCKET}`, { method: 'DELETE', headers: { ...cabecalhos(s.chave), 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: caminhos }) }).catch(() => undefined)
+}
+
+/**
+ * Teste real do armazenamento (Configurações › Espaço): lê o bucket e grava um arquivo de 2 bytes
+ * (sempre o mesmo caminho, sobrescrito). Diz se está tudo certo, bloqueado pela cota (402) ou com erro.
+ */
+export async function testarArmazenamento(): Promise<{ situacao: 'OK' | 'BLOQUEADO' | 'ERRO' | 'SEM_CONFIG'; leitura: number | null; gravacao: number | null; mensagem: string }> {
+  const s = supabase()
+  if (!s) return { situacao: 'SEM_CONFIG', leitura: null, gravacao: null, mensagem: 'O armazenamento do Supabase não está configurado (SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY): os arquivos ficam no banco ou no Vercel Blob.' }
+  const ler = await fetch(`${s.url}/storage/v1/bucket/${BUCKET}`, { headers: cabecalhos(s.chave) }).catch(() => null)
+  const gravar = await fetch(`${s.url}/storage/v1/object/${BUCKET}/diagnostico/teste.txt`, { method: 'POST', headers: { ...cabecalhos(s.chave), 'Content-Type': 'text/plain', 'x-upsert': 'true' }, body: 'ok' }).catch(() => null)
+  const textoG = gravar && !gravar.ok ? await gravar.text().catch(() => '') : ''
+  const textoL = ler && !ler.ok ? await ler.text().catch(() => '') : ''
+  if (!ler && !gravar) return { situacao: 'ERRO', leitura: null, gravacao: null, mensagem: 'O Supabase não respondeu (rede ou endereço SUPABASE_URL).' }
+  if (gravar?.ok) { bucketPronto = true; return { situacao: 'OK', leitura: ler?.status ?? null, gravacao: gravar.status, mensagem: 'Gravando e lendo normalmente.' } }
+  const st = gravar?.status ?? ler!.status
+  const bloqueado = st === 402 || ler?.status === 402 || /quota|exceed|restricted|payment/i.test(`${textoG} ${textoL}`)
+  if (gravar?.status === 404 && /bucket/i.test(textoG)) return { situacao: 'ERRO', leitura: ler?.status ?? null, gravacao: gravar.status, mensagem: 'O bucket aries-arquivos ainda não existe: ele é criado sozinho na primeira gravação.' }
+  return { situacao: bloqueado ? 'BLOQUEADO' : 'ERRO', leitura: ler?.status ?? null, gravacao: gravar?.status ?? null, mensagem: explicarRecusaSupabase(bloqueado ? 402 : st, textoG || textoL, 'recusou a gravação de teste') }
 }

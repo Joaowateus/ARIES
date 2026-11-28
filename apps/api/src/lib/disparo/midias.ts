@@ -337,13 +337,20 @@ export async function importarDoInstagram(usuarioId: string, autorNome: string |
   const itens = pub.itens.filter(i => !escolhidos?.length || escolhidos.includes(i.id))
   if (!itens.length) throw new ErroMidia('Nada para importar nesta publicação')
   const fim = Date.now() + 22_000
-  const criadas: Array<{ id: string; nome: string; tipo: string }> = []
+  const criadas: Array<{ id: string; nome: string; tipo: string; jaExistia?: boolean }> = []
   const falhas: string[] = []
   const base = story ? `Story ${story.publicadoEm.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : (pub.legenda ?? '').split('\n')[0].replace(/[#@]\S+/g, '').trim().slice(0, 50) || `Instagram ${pub.formato === 'REELS' ? 'reels' : 'post'}`
+  // Já trazido antes (mesma publicação, mesmo item, mesmo jeito): reaproveita o arquivo da Biblioteca em
+  // vez de baixar e guardar outra cópia (cada vídeo repetido ocupa espaço no armazenamento).
+  const jaTem = await prisma.disparoMidia.findMany({ where: { usuarioId, origem: 'INSTAGRAM', origemRef: pub.id, status: 'PRONTA', arquivadoEm: null }, select: { id: true, nome: true, tipo: true } })
+  const semExt = (n: string) => n.replace(/\.[a-z0-9]+$/i, '')
   for (const [k, it] of itens.entries()) {
     if (Date.now() > fim) { falhas.push(`${itens.length - k} item(ns) ficaram para depois: importe de novo`); break }
     try {
       const soCapa = !!opcoes.comoImagem && it.tipo === 'VIDEO'
+      const esperado = semExt(nomeSeguro(`${base}${itens.length > 1 ? ` (${k + 1})` : ''}${soCapa ? ' (capa)' : ''}.x`))
+      const igual = jaTem.find(m => semExt(m.nome) === esperado && m.tipo === (it.tipo === 'VIDEO' && !soCapa ? 'VIDEO' : 'IMAGEM'))
+      if (igual) { criadas.push({ id: igual.id, nome: igual.nome, tipo: igual.tipo, jaExistia: true }); continue }
       const url = soCapa ? it.capa : it.url
       if (!url) throw new ErroMidia(soCapa ? 'Este vídeo não tem capa disponível' : 'A Meta não liberou o arquivo deste item (ex.: música com direitos autorais)')
       const video = it.tipo === 'VIDEO' && !soCapa

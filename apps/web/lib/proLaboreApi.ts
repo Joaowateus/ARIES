@@ -997,6 +997,7 @@ export const proLaboreApi = {
     },
     // Espaço do banco: o que ocupa e o que dá para liberar (rodadas).
     espaco: () => request<EspacoBanco>('/pro-labore/sistema/espaco'),
+    armazenamento: () => request<ArmazenamentoArquivos>('/pro-labore/sistema/armazenamento'),
     liberarEspaco: (acao: 'eventos' | 'imagens' | 'midias' | 'compactar' | 'vercel') => request<EspacoBanco & { rodada: { feitos: number; restantes: number } }>('/pro-labore/sistema/espaco/liberar', { method: 'POST', body: JSON.stringify({ acao }) }),
     // Importação do histórico do banco antigo (Neon): simulação e rodadas.
     conferencia: () => request<ConferenciaMensal>('/pro-labore/sistema/conferencia'),
@@ -3571,6 +3572,11 @@ export interface ImportacaoNeon {
   progresso: { total: number; feitos: number; inseridos: number; existentes: number; casados: number; renumerados?: number; falhas: number; ultimasFalhas: Array<{ tabela: string; id: string; erro: string }> } | null
 }
 
+/** Teste real do armazenamento de arquivos (Supabase) e o quanto a Biblioteca e os stories ocupam. */
+export interface ArmazenamentoArquivos {
+  situacao: 'OK' | 'BLOQUEADO' | 'ERRO' | 'SEM_CONFIG'; leitura: number | null; gravacao: number | null; mensagem: string
+  arquivos: { quantidade: number; mb: number; videos: number; videosMB: number }; limiteGratisMB: number
+}
 export interface EspacoBanco {
   usadoMB: number
   limiteMB: number
@@ -4291,7 +4297,7 @@ export const disparoApi = {
   },
   instagram: {
     listar: (f: { origem?: 'publicacoes' | 'stories'; apos?: string | null; limite?: number } = {}) => request<{ conta: string; proximo: string | null; itens: PublicacaoInstagramDisparo[] }>(`/pro-labore/disparo/instagram${qsD({ origem: f.origem, apos: f.apos ?? undefined, limite: f.limite })}`),
-    importar: (mediaId: string, opcoes: { itens?: string[] | null; comoImagem?: boolean } = {}) => postD<{ criadas: Array<{ id: string; nome: string; tipo: string }>; falhas: string[]; legenda: string | null }>('/instagram/importar', { mediaId, itens: opcoes.itens ?? null, comoImagem: opcoes.comoImagem }),
+    importar: (mediaId: string, opcoes: { itens?: string[] | null; comoImagem?: boolean } = {}) => postD<{ criadas: Array<{ id: string; nome: string; tipo: string; jaExistia?: boolean }>; falhas: string[]; legenda: string | null }>('/instagram/importar', { mediaId, itens: opcoes.itens ?? null, comoImagem: opcoes.comoImagem }),
   },
   autorizacoes: {
     listar: (f: { telefone?: string; situacao?: string; pagina?: number } = {}) => request<{ total: number; pagina: number; porPagina: number; atual: { situacao: string; criadoEm: string; baseLegal: string | null } | null; itens: AutorizacaoDisparo[] }>(`/pro-labore/disparo/autorizacoes${qsD(f)}`),

@@ -151,7 +151,7 @@ export function Miniatura({ m, abrir, selecionada }: { m: MidiaDisparo; abrir?: 
         {selecionada && <span className="dp-mini-ok" aria-label="Escolhido">✓</span>}
       </span>
       <span className="dp-mini-nome">{m.nome}</span>
-      <span className="dp-mini-info">{ROTULO_TIPO[m.tipo]} · {tamanhoLegivel(m.tamanho)}{m.largura && m.altura ? ` · ${m.largura}×${m.altura}` : ''}</span>
+      <span className="dp-mini-info">{ROTULO_TIPO[m.tipo]} · {tamanhoLegivel(m.tamanho)}{m.largura && m.altura ? ` · ${m.largura}×${m.altura}` : ''} · {new Date(m.criadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
     </button>
   )
 }
@@ -282,7 +282,7 @@ export function ImportarDoInstagram({ fechar, aoConcluir, contexto }: { fechar: 
     setEstado(s => ({ ...s, [chave]: 'trazendo' }))
     try {
       const r = await disparoApi.instagram.importar(p.id, { comoImagem })
-      setEstado(s => ({ ...s, [chave]: r.falhas.length ? `Trouxe ${r.criadas.length}; ${r.falhas.join(' · ')}` : 'ok' }))
+      setEstado(s => ({ ...s, [chave]: r.falhas.length ? `Trouxe ${r.criadas.length}; ${r.falhas.join(' · ')}` : r.criadas.every(c => c.jaExistia) ? 'ja' : 'ok' }))
       aoConcluir(r.criadas.map(c => c.id))
     } catch (e) { setEstado(s => ({ ...s, [chave]: erroDe(e) })) }
   }
@@ -311,7 +311,7 @@ export function ImportarDoInstagram({ fechar, aoConcluir, contexto }: { fechar: 
         <div className="dp-galeria">
           {itens.map(p => {
             const st = estado[p.id], stCapa = estado[`${p.id}:capa`]
-            const feito = st === 'ok' || (p.importada && !st)
+            const feito = st === 'ok' || st === 'ja' || (p.importada && !st)
             const indisponivel = p.formato === 'STORY' && !p.guardado && !p.noAr
             return (
               <div key={p.id} className="dp-mini dp-ig-item" data-publicacao={p.id}>
@@ -326,9 +326,9 @@ export function ImportarDoInstagram({ fechar, aoConcluir, contexto }: { fechar: 
                 <span className="dp-mini-info">{dataHora(p.publicadoEm)}{p.link ? <> · <a href={p.link} target="_blank" rel="noreferrer">ver</a></> : null}</span>
                 {indisponivel
                   ? <span className="pl-hint">Saiu do ar antes de ser guardado</span>
-                  : <button type="button" className={`pl-btn ${feito ? '' : 'pl-btn-primary'}`} disabled={st === 'trazendo'} onClick={() => void trazer(p)}>{st === 'trazendo' ? 'Trazendo…' : feito ? 'Na Biblioteca ✓ (de novo)' : rotuloTrazer(p)}</button>}
+                  : <button type="button" className={`pl-btn ${feito ? '' : 'pl-btn-primary'}`} disabled={st === 'trazendo'} onClick={() => void trazer(p)}>{st === 'trazendo' ? 'Trazendo…' : st === 'ja' ? 'Já estava na Biblioteca ✓' : feito ? 'Na Biblioteca ✓ (usar)' : rotuloTrazer(p)}</button>}
                 {p.tipo === 'VIDEO' && !indisponivel && <button type="button" className={`pl-btn ${contexto === 'IMAGEM' && stCapa !== 'ok' ? 'pl-btn-primary' : ''}`} disabled={stCapa === 'trazendo'} onClick={() => void trazer(p, true)}>{stCapa === 'trazendo' ? 'Trazendo…' : stCapa === 'ok' ? 'Capa na Biblioteca ✓' : 'Só a capa (imagem)'}</button>}
-                {[st, stCapa].filter(x => x && x !== 'ok' && x !== 'trazendo').map(x => <span key={x} className="pl-hint" style={{ color: x!.startsWith('Trouxe') ? undefined : 'var(--ar-estado-critico)' }}>{x}</span>)}
+                {[st, stCapa].filter(x => x && x !== 'ok' && x !== 'ja' && x !== 'trazendo').map(x => <span key={x} className="pl-hint" style={{ color: x!.startsWith('Trouxe') ? undefined : 'var(--ar-estado-critico)' }}>{x}{/bloqueou o armazenamento/.test(x!) && meta.dono ? <> <a href="/pro-labore/configuracoes#armazenamento">Ver o armazenamento</a></> : null}</span>)}
               </div>
             )
           })}
@@ -349,7 +349,10 @@ export function EscolherMidia({ tipo, midias, valor, mudar, recarregar }: { tipo
   const [ver, setVer] = useState<MidiaDisparo | null>(null)
   const [ig, setIg] = useState(false)
   const [enviar, setEnviar] = useState(false)
-  const opcoes = midias.filter(m => m.tipo === tipo)
+  const [busca, setBusca] = useState('')
+  const doTipo = midias.filter(m => m.tipo === tipo)
+  const termo = busca.trim().toLowerCase()
+  const opcoes = termo ? doTipo.filter(m => `${m.nome} ${m.legenda ?? ''}`.toLowerCase().includes(termo) || m.id === valor) : doTipo
   const pode = meta.nivel === 'EDITAR'
   // Escolhe sozinho o último arquivo trazido que for do tipo desta mensagem (ex.: a capa de um reels numa mensagem de imagem).
   const novos = async (ids: string[]) => {
@@ -360,9 +363,10 @@ export function EscolherMidia({ tipo, midias, valor, mudar, recarregar }: { tipo
   return (
     <div className="dp-escolha" data-escolher-midia={tipo}>
       <div className="dp-linha">
-        <span className="pl-hint">{opcoes.length ? `Escolha ${tipo === 'IMAGEM' ? 'a imagem' : tipo === 'VIDEO' ? 'o vídeo' : tipo === 'AUDIO' ? 'o áudio' : 'o documento'} da Biblioteca` : 'Nada deste tipo na Biblioteca ainda'}</span>
+        <span className="pl-hint">{doTipo.length ? `Escolha ${tipo === 'IMAGEM' ? 'a imagem' : tipo === 'VIDEO' ? 'o vídeo' : tipo === 'AUDIO' ? 'o áudio' : 'o documento'} da Biblioteca` : 'Nada deste tipo na Biblioteca ainda'}</span>
         {pode && <button type="button" className="pl-btn" onClick={() => setEnviar(x => !x)}>Do computador</button>}
         {pode && meta.midias.instagram && (tipo === 'IMAGEM' || tipo === 'VIDEO') && <button type="button" className="pl-btn" onClick={() => setIg(true)}>Do Instagram</button>}
+        {doTipo.length > 8 && <input className="pl-input dp-escolha-busca" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar pelo nome ou legenda" aria-label="Buscar na Biblioteca" />}
       </div>
       {enviar && <EnviarDoComputador aceitar={tipo} multiplo={false} rotulo={`Escolher ${tipo === 'VIDEO' ? 'vídeo' : 'arquivo'}`} aoConcluir={ids => { setEnviar(false); void novos(ids) }} />}
       {opcoes.length > 0 && <div className="dp-galeria dp-galeria-compacta">{opcoes.map(m => <Miniatura key={m.id} m={m} selecionada={m.id === valor} abrir={() => mudar(m.id)} />)}</div>}
