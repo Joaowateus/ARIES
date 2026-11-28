@@ -120,6 +120,7 @@ function Monitor({ id, voltar, editar, abrir, novaCom }: { id: string; voltar: (
   const [detalhe, setDetalhe] = useState<string | null>(null)
   const [eventos, setEventos] = useState<EventoDisparo[]>([])
   const [comercial, setComercial] = useState<ComercialDisparo | null>(null)
+  const [retomando, setRetomando] = useState(false)
   const pode = meta.nivel === 'EDITAR'
 
   const carregar = useCallback(() => Promise.all([disparoApi.campanhas.ver(id), disparoApi.campanhas.destinatarios(id, { status: filtro || undefined, busca: busca || undefined, pagina }), disparoApi.campanhas.eventos(id)])
@@ -180,7 +181,7 @@ function Monitor({ id, voltar, editar, abrir, novaCom }: { id: string; voltar: (
             {st === 'DRAFT' && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} onClick={() => void agir(() => disparoApi.campanhas.validar(c.id), 'Público em preparação')}>Preparar o público</button>}
             {st === 'NEEDS_REVIEW' && meta.gestao && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} onClick={() => void agir(() => disparoApi.campanhas.aprovar(c.id), 'Aprovada')}>Aprovar</button>}
             {st === 'READY' && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} onClick={() => void agir(async () => { const r = await disparoApi.campanhas.iniciar(c.id, c.agendadaPara); if (r.status === 'QUEUED') rodar() }, c.agendadaPara && new Date(c.agendadaPara) > new Date() ? 'Agendada' : 'Começou: a primeira mensagem sai em instantes', { titulo: c.agendadaPara && new Date(c.agendadaPara) > new Date() ? 'Confirmar o agendamento?' : `Enviar para ${n(c.totais?.elegiveis)} contato(s)?`, texto: 'As mensagens saem no ritmo de proteção do número, dentro da janela de envio. Você pode pausar a qualquer momento.', acao: c.agendadaPara && new Date(c.agendadaPara) > new Date() ? 'Agendar' : 'Começar o envio' })}>{c.agendadaPara && new Date(c.agendadaPara) > new Date() ? 'Confirmar agendamento' : 'Iniciar agora'}</button>}
-            {st === 'PAUSED' && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} data-retomar onClick={() => void agir(async () => { await disparoApi.campanhas.retomar(c.id); rodar() }, 'Retomada: continua de onde parou', { titulo: 'Retomar de onde parou?', texto: `${r?.naFila ? `${n(r.naFila)} mensagem(ns) na fila saem` : 'O que falta sai'} no ritmo da campanha, dentro da janela de envio. Quem já recebeu não recebe de novo${r?.aDecidir ? `; as ${n(r.aDecidir)} sem confirmação continuam esperando a sua decisão` : ''}.`, acao: 'Retomar' })}>Retomar de onde parou</button>}
+            {st === 'PAUSED' && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} data-retomar onClick={() => setRetomando(true)}>Retomar de onde parou</button>}
             <MenuAcoes itens={[
               { rotulo: 'Duplicar', desabilitado: ocupado, aoClicar: () => void agir(async () => { const nova = await disparoApi.campanhas.duplicar(c.id); abrir(nova.id) }, 'Cópia criada') },
               ['COMPLETED', 'COMPLETED_WITH_ERRORS', 'CANCELLED', 'DRAFT'].includes(st) && { rotulo: 'Arquivar', desabilitado: ocupado, aoClicar: () => void agir(() => disparoApi.campanhas.arquivar(c.id), 'Arquivada') },
@@ -278,6 +279,7 @@ function Monitor({ id, voltar, editar, abrir, novaCom }: { id: string; voltar: (
           <ul className="pl-hint">{(c.versoes ?? []).map(v => <li key={v.versao}>v{v.versao} · {dataHora(v.criadoEm)} · {v.motivo ?? ''}{v.autorNome ? ` · ${v.autorNome}` : ''}</li>)}</ul>
         </details>
       </section>
+      {retomando && <RetomarJanela c={c} naFila={r?.naFila ?? 0} aDecidir={r?.aDecidir ?? 0} fechar={() => setRetomando(false)} aoRetomar={() => { setRetomando(false); avisar('Retomada: continua de onde parou'); void carregar(); rodar() }} />}
       {detalhe && <DetalheDestinatario id={detalhe} fechar={() => setDetalhe(null)} pode={pode} aoMudar={() => void carregar()} />}
     </div>
   )
@@ -436,10 +438,23 @@ function Remarketing({ c, pode, aoMudar }: { c: CampanhaDisparo; pode: boolean; 
   const [d, setD] = useState<RemarketingDisparo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [criando, setCriando] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const perguntar = usePerguntar()
+  const avisar = useAvisar()
   const carregar = useCallback(() => disparoApi.campanhas.remarketing(c.id, espera).then(x => { setD(x); setErro(null) }).catch(e => setErro(erroDe(e))), [c.id, espera])
   // Atualiza junto com a campanha (status e números mudam enquanto ela envia).
   useEffect(() => { void carregar() }, [carregar, c.status, c.resumo?.respostas, c.resumo?.aceitas])
-  const ultima = d?.rodadas[d.rodadas.length - 1]
+  const ultima = d?.rodadas.filter(r => r.status === 'ATIVA').slice(-1)[0]
+  async function decidir(rodada: string, aprovar: boolean) {
+    let motivo: string | null = null
+    if (!aprovar) { motivo = await perguntar({ titulo: 'Recusar o remarketing?', texto: 'Quem pediu vê o motivo e pode pedir de novo com outra mensagem. Nada é enviado.', acao: 'Recusar', perigo: true, campo: { rotulo: 'Por que recusar?', minimo: 3 } }); if (!motivo) return }
+    setOcupado(rodada)
+    try {
+      if (aprovar) { const r = await disparoApi.campanhas.aprovarRemarketing(c.id, rodada); avisar(r.pausada ? `Aprovado: ${n(r.alvos)} mensagem(ns) na fila; retome a campanha para enviar` : `Aprovado: ${n(r.alvos)} mensagem(ns) na fila`, 'ok') }
+      else { await disparoApi.campanhas.recusarRemarketing(c.id, rodada, motivo!); avisar('Remarketing recusado', 'ok') }
+      void carregar(); aoMudar()
+    } catch (e) { avisar(erroDe(e), 'erro') } finally { setOcupado(null) }
+  }
   return (
     <section className="pl-card dp-remarketing" style={{ marginTop: 12 }} aria-label="Remarketing" data-remarketing>
       <div className="dp-ph"><b>Remarketing · quem não respondeu</b><span>na mesma campanha: outra mensagem ou outro material só para quem recebeu e não respondeu</span></div>
@@ -466,33 +481,44 @@ function Remarketing({ c, pode, aoMudar }: { c: CampanhaDisparo; pode: boolean; 
             </ul>
           )}
           <div className="dp-linha" style={{ marginTop: 8 }}>
-            {pode && d.disponivel && <button type="button" className="pl-btn pl-btn-primary" disabled={!d.prontos} onClick={() => setCriando(true)} data-criar-remarketing>{d.rodadas.length ? `Fazer o remarketing ${d.rodadas.length + 1}` : 'Fazer remarketing'}</button>}
+            {pode && d.disponivel && <button type="button" className="pl-btn pl-btn-primary" disabled={!d.prontos} onClick={() => setCriando(true)} data-criar-remarketing>{d.precisaAprovacao ? 'Pedir remarketing' : d.rodadas.length ? `Fazer o remarketing ${d.rodadas.length + 1}` : 'Fazer remarketing'}</button>}
+            {pode && d.disponivel && d.precisaAprovacao && <span className="pl-hint">Na sua loja, o dono ou um supervisor aprova antes de enviar.</span>}
             {(!d.disponivel || (pode && !d.prontos)) && <span className="pl-hint">{d.motivo ?? (d.aguardando ? 'Quem não respondeu ainda está dentro da espera escolhida.' : ultima?.naFila ? 'A última rodada ainda está enviando.' : 'Ninguém para o remarketing agora.')}</span>}
           </div>
           {d.rodadas.length > 0 && (
             <ol className="dp-remk-rodadas" aria-label="Rodadas de remarketing">
               {d.rodadas.map(r => (
-                <li key={r.id} data-rodada={r.numero}>
+                <li key={r.id} data-rodada={r.numero} data-rodada-status={r.status} className={r.status === 'RECUSADA' ? 'recusada' : ''}>
                   <div className="dp-linha" style={{ justifyContent: 'space-between' }}>
-                    <b>Remarketing {r.numero}</b>
-                    <span className="pl-hint">{dataHora(r.criadoEm)}{r.autorNome ? ` · ${r.autorNome}` : ''}</span>
+                    <b>Remarketing {r.numero} {r.status === 'AGUARDANDO_APROVACAO' ? <span className="dp-selo warn">Aguardando aprovação</span> : r.status === 'RECUSADA' ? <span className="dp-selo">Recusado</span> : null}</b>
+                    <span className="pl-hint">{dataHora(r.criadoEm)}{r.solicitadoPorNome ? ` · pedido por ${r.solicitadoPorNome}` : r.autorNome ? ` · ${r.autorNome}` : ''}{r.aprovadoPorNome ? ` · aprovado por ${r.aprovadoPorNome}` : ''}</span>
                   </div>
                   <p className="dp-remk-texto">{r.passos.map(p => (p.tipo === 'TEXTO' ? p.texto : `[${p.tipo.toLowerCase()}] ${p.texto ?? ''}`)).join(' → ')}</p>
-                  <div className="dp-mini-numeros">
+                  {r.status === 'RECUSADA' && <p className="pl-hint" style={{ margin: 0 }}>Recusado{r.recusadoPorNome ? ` por ${r.recusadoPorNome}` : ''}: {r.recusaMotivo}</p>}
+                  {r.status === 'AGUARDANDO_APROVACAO' && (
+                    <div className="dp-linha">
+                      <span className="pl-hint">Para cerca de {n(r.alvos)} contato(s); o público é contado de novo na aprovação.</span>
+                      {d.podeAprovar && pode && <>
+                        <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado === r.id} onClick={() => void decidir(r.id, true)} data-aprovar-remarketing>Aprovar e enviar</button>
+                        <button type="button" className="pl-btn" disabled={ocupado === r.id} onClick={() => void decidir(r.id, false)} data-recusar-remarketing>Recusar</button>
+                      </>}
+                    </div>
+                  )}
+                  {r.status === 'ATIVA' && <div className="dp-mini-numeros">
                     {[['Para', n(r.alvos)], ['Receberam', n(r.receberam)], ['Responderam', `${n(r.responderam)}${r.receberam ? ` · ${pct((r.responderam / r.receberam) * 100)}` : ''}`], ['Na fila', n(r.naFila)], ['Não enviadas', n(r.naoEnviadas + r.falhas)]].map(([rot, v]) => <div key={rot}><span>{rot}</span><b>{v}</b></div>)}
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ol>
           )}
         </>
       )}
-      {criando && d && <CriarRemarketing c={c} prontos={d.prontos} espera={espera} numero={d.rodadas.length + 1} fechar={() => setCriando(false)} aoCriar={() => { setCriando(false); void carregar(); aoMudar() }} />}
+      {criando && d && <CriarRemarketing c={c} prontos={d.prontos} espera={espera} numero={d.rodadas.length + 1} precisaAprovacao={d.precisaAprovacao} fechar={() => setCriando(false)} aoCriar={() => { setCriando(false); void carregar(); aoMudar() }} />}
     </section>
   )
 }
 
-function CriarRemarketing({ c, prontos, espera, numero, fechar, aoCriar }: { c: CampanhaDisparo; prontos: number; espera: number; numero: number; fechar: () => void; aoCriar: () => void }) {
+function CriarRemarketing({ c, prontos, espera, numero, precisaAprovacao, fechar, aoCriar }: { c: CampanhaDisparo; prontos: number; espera: number; numero: number; precisaAprovacao: boolean; fechar: () => void; aoCriar: () => void }) {
   const [conteudo, setConteudo] = useState<{ passos: PassoDisparo[] }>({ passos: [{ tipo: 'TEXTO', texto: '' }] })
   const [midias, setMidias] = useState<MidiaDisparo[]>([])
   const [enviando, setEnviando] = useState(false)
@@ -502,20 +528,67 @@ function CriarRemarketing({ c, prontos, espera, numero, fechar, aoCriar }: { c: 
   useEffect(() => { disparoApi.midias.listar().then(setMidias).catch(() => undefined) }, [])
   async function criar() {
     setMsg(null)
-    if (!(await confirmar({ titulo: `Enviar o remarketing para ${n(prontos)} contato(s)?`, texto: `${c.status === 'PAUSED' ? 'A campanha está pausada: as mensagens entram na fila e saem quando você clicar em “Retomar”. ' : 'As mensagens saem no ritmo de proteção do número, dentro da janela de envio. '}Quem responder, pedir para sair, comprar ou for atendido pelo vendedor antes do envio fica de fora.`, acao: 'Enviar o remarketing' }))) return
+    if (!(await confirmar(precisaAprovacao ? { titulo: `Pedir o remarketing para ${n(prontos)} contato(s)?`, texto: 'O dono ou um supervisor revisa a mensagem e aprova (ou recusa com o motivo). Nada é enviado antes disso; na aprovação, o público é contado de novo.', acao: 'Pedir aprovação' } : { titulo: `Enviar o remarketing para ${n(prontos)} contato(s)?`, texto: `${c.status === 'PAUSED' ? 'A campanha está pausada: as mensagens entram na fila e saem quando você clicar em “Retomar”. ' : 'As mensagens saem no ritmo de proteção do número, dentro da janela de envio. '}Quem responder, pedir para sair, comprar ou for atendido pelo vendedor antes do envio fica de fora.`, acao: 'Enviar o remarketing' }))) return
     setEnviando(true)
     try {
       const r = await disparoApi.campanhas.criarRemarketing(c.id, { passos: conteudo.passos, esperaHoras: espera })
-      avisar(r.pausada ? `Remarketing ${r.rodada} na fila: retome a campanha para enviar` : `Remarketing ${r.rodada}: ${n(r.alvos)} mensagem(ns) na fila`, 'ok')
+      avisar(r.aguardandoAprovacao ? `Remarketing ${r.rodada} pedido: aguardando aprovação` : r.pausada ? `Remarketing ${r.rodada} na fila: retome a campanha para enviar` : `Remarketing ${r.rodada}: ${n(r.alvos)} mensagem(ns) na fila`, 'ok')
       aoCriar()
     } catch (e) { setMsg(erroDe(e)) } finally { setEnviando(false) }
   }
   const vazio = conteudo.passos.some(p => (p.tipo === 'TEXTO' ? !p.texto?.trim() : !p.midiaId))
   return (
     <Janela titulo={`Remarketing ${numero}`} subtitulo={`Para ${n(prontos)} contato(s) que receberam “${c.nome}” e não responderam${espera ? ` (última mensagem há ${espera} h ou mais)` : ''}.`} fechar={fechar} largura="larga" id="remarketing"
-      rodape={<><button type="button" className="pl-btn" onClick={fechar}>Voltar</button><button type="button" className="pl-btn pl-btn-primary" disabled={enviando || vazio} onClick={() => void criar()} data-enviar-remarketing>{enviando ? 'Enviando…' : 'Enviar o remarketing'}</button></>}>
+      rodape={<><button type="button" className="pl-btn" onClick={fechar}>Voltar</button><button type="button" className="pl-btn pl-btn-primary" disabled={enviando || vazio} onClick={() => void criar()} data-enviar-remarketing>{enviando ? 'Enviando…' : precisaAprovacao ? 'Pedir aprovação' : 'Enviar o remarketing'}</button></>}>
       <p className="pl-hint" style={{ marginTop: 0 }}>Mande outro material para tentar reativar: outra oferta, foto ou vídeo da moto, condição nova. Até 3 mensagens; a 2ª e a 3ª só saem se a pessoa não tiver respondido.{c.finalidade === 'MARKETING' ? ' Como é promocional, a frase para sair vai no fim, como na campanha.' : ''}</p>
       <PassosEditor conteudo={conteudo} mudar={x => setConteudo({ passos: x.passos })} midias={midias} recarregarMidias={() => disparoApi.midias.listar().then(m => { setMidias(m); return m })} max={3} />
+      {msg && <p className="pl-alert pl-alert-error" role="alert">{msg}</p>}
+    </Janela>
+  )
+}
+
+/**
+ * Retomar de onde parou: pelo mesmo número (precisa estar conectado) ou por outro número conectado. Na
+ * troca, a fila passa para o número novo e fica no histórico; quem respondeu ao número antigo continua
+ * ligado à campanha. Campanha "pelo número de cada vendedor" não troca (cada contato tem o seu).
+ */
+function RetomarJanela({ c, naFila, aDecidir, fechar, aoRetomar }: { c: CampanhaDisparo; naFila: number; aDecidir: number; fechar: () => void; aoRetomar: () => void }) {
+  const meta = useMeta()
+  const troca = (c.canal ?? 'WHATSAPP') === 'WHATSAPP' && !c.config?.remetentePorVendedor
+  const atual = meta.remetentes.find(x => x.id === c.assistenteId)
+  const outros = meta.remetentes.filter(x => x.id !== c.assistenteId && x.conectado && x.ativo)
+  const atualOk = !!atual?.conectado
+  const [escolha, setEscolha] = useState<string | null>(atualOk ? c.assistenteId : outros[0]?.id ?? null)
+  const [enviando, setEnviando] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  async function retomar() {
+    setEnviando(true); setMsg(null)
+    try { await disparoApi.campanhas.retomar(c.id, troca && escolha !== c.assistenteId ? escolha : null); aoRetomar() } catch (e) { setMsg(erroDe(e)) } finally { setEnviando(false) }
+  }
+  const podeIr = !troca || !!escolha
+  return (
+    <Janela titulo="Retomar de onde parou" subtitulo={`${naFila ? `${n(naFila)} mensagem(ns) na fila saem` : 'O que falta sai'} no ritmo da campanha, dentro da janela de envio. Quem já recebeu não recebe de novo.`} fechar={fechar} id="retomar"
+      rodape={<><button type="button" className="pl-btn" onClick={fechar}>Voltar</button><button type="button" className="pl-btn pl-btn-primary" disabled={enviando || !podeIr} onClick={() => void retomar()} data-confirmar-retomar>{enviando ? 'Retomando…' : escolha && escolha !== c.assistenteId ? 'Trocar o número e retomar' : 'Retomar'}</button></>}>
+      {aDecidir > 0 && <p className="pl-hint" style={{ marginTop: 0 }}>As {n(aDecidir)} mensagem(ns) sem confirmação continuam esperando a sua decisão (o sistema nunca reenvia sozinho).</p>}
+      {troca ? (
+        <fieldset className="dp-retomar-numeros">
+          <legend className="dp-config-rotulo">Enviar por</legend>
+          {atual && (
+            <label className={`dp-retomar-op${!atualOk ? ' off' : ''}`} data-numero={atual.id}>
+              <input type="radio" name="retomar-numero" checked={escolha === atual.id} disabled={!atualOk} onChange={() => setEscolha(atual.id)} />
+              <span><b>{atual.vendedor}</b> {atual.numero && <span className="pl-hint">{atual.numero}</span>}<small>{atualOk ? 'o mesmo número da campanha · conectado' : 'o número da campanha · sem conexão: conecte em Conversas › Conexão'}</small></span>
+            </label>
+          )}
+          {outros.map(o => (
+            <label key={o.id} className="dp-retomar-op" data-numero={o.id}>
+              <input type="radio" name="retomar-numero" checked={escolha === o.id} onChange={() => setEscolha(o.id)} />
+              <span><b>{o.vendedor}</b> {o.numero && <span className="pl-hint">{o.numero}</span>}<small>conectado · a fila passa para este número</small></span>
+            </label>
+          ))}
+          {!atualOk && !outros.length && <p className="pl-alert pl-alert-error" role="alert">Nenhum número conectado agora. Conecte o WhatsApp em Conversas › Conexão e volte aqui.</p>}
+          {escolha && escolha !== c.assistenteId && <p className="pl-hint">Os contatos que ainda vão receber passam a receber deste número. Respostas ao número antigo continuam ligadas à campanha. A troca fica no histórico.</p>}
+        </fieldset>
+      ) : <p className="pl-hint">{c.config?.remetentePorVendedor ? 'Cada contato recebe pelo WhatsApp do próprio vendedor: as mensagens de um número desconectado esperam por ele.' : ''}</p>}
       {msg && <p className="pl-alert pl-alert-error" role="alert">{msg}</p>}
     </Janela>
   )

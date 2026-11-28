@@ -140,7 +140,7 @@ export async function painelDaVisao(usuarioId: string, desde: Date, escopo: Pris
       WHERE m."campanhaId" IN (${Prisma.join(ids)}) AND coalesce(m."aceitaEm", m."falhouEm") >= ${desde}
       GROUP BY 1 ORDER BY 1` : Promise.resolve([]),
     prisma.disparoCampanha.findMany({ where: { ...campanhas, status: { in: ['RUNNING', 'QUEUED', 'PAUSED'] } }, orderBy: { iniciadaEm: 'desc' }, take: 12, select: { id: true, nome: true, status: true, canal: true, totais: true, criadoPorNome: true, assistente: { select: { vendedor: { select: { nome: true } } } } } }),
-    prisma.disparoCampanha.findMany({ where: { ...campanhas, status: 'NEEDS_REVIEW' }, orderBy: { atualizadoEm: 'asc' }, select: { id: true, nome: true, criadoPorNome: true, atualizadoEm: true } }),
+    prisma.disparoCampanha.findMany({ where: { ...campanhas, OR: [{ status: 'NEEDS_REVIEW' }, { conteudo: { path: ['remarketing'], array_contains: [{ status: 'AGUARDANDO_APROVACAO' }] } }] }, orderBy: { atualizadoEm: 'asc' }, select: { id: true, nome: true, criadoPorNome: true, atualizadoEm: true } }),
     prisma.disparoCampanha.findFirst({ where: { ...campanhas, status: 'SCHEDULED', agendadaPara: { gte: agora } }, orderBy: { agendadaPara: 'asc' }, select: { id: true, nome: true, agendadaPara: true } }),
   ])
   // Envios por dia: todos os dias do período, inclusive os sem envio (a coluna vazia também informa).

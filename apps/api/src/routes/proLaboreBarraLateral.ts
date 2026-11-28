@@ -40,7 +40,8 @@ router.get('/barra-lateral', requireProLaboreAuth, async (req: Request, res: Res
     }) : [],
     // ARIES Disparo: há envio pendente? (a tela aberta ajuda a enviar) e campanhas esperando aprovação.
     veDisparo ? disparoAtivo().catch(() => false) : false,
-    veDisparo && gestaoDisparo ? prisma.disparoCampanha.count({ where: { usuarioId: u.sub, status: 'NEEDS_REVIEW', excluidaEm: null } }) : 0,
+    // ... e pedidos de remarketing (quem não respondeu) esperando o dono ou um supervisor.
+    veDisparo && gestaoDisparo ? prisma.disparoCampanha.count({ where: { usuarioId: u.sub, excluidaEm: null, OR: [{ status: 'NEEDS_REVIEW' }, { conteudo: { path: ['remarketing'], array_contains: [{ status: 'AGUARDANDO_APROVACAO' }] } }] } }) : 0,
   ])
   const follows = contarFollows(followsAteHoje, new Date(agora))
   res.json({ aoVivo, pedidosReuniao, follows: lead ? follows : null, ligacoes: lead ? { atrasadas: ligAtrasadas, hoje: ligHoje, agora: ligAgora } : null, avisosSocial: avisos.map(a => a.titulo), disparo: veDisparo ? { ativo: disparoComEnvio, aprovar: disparoAprovar } : null })

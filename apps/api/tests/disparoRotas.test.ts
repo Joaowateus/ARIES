@@ -9,6 +9,7 @@ import type { Server } from 'http'
 import { prisma } from '../src/lib/prisma'
 import { signProLaboreToken } from '../src/lib/jwtProLabore'
 import { criarProvedorFalso, definirProvedor } from '../src/lib/disparo/provedor'
+import { destinatarioRecente } from '../src/lib/disparo/motor'
 import app from '../src/app'
 
 let temBanco = false
@@ -471,4 +472,60 @@ test('retomada: pausada porque o número caiu só volta com ele conectado; remar
   assert.equal(criado.status, 201, JSON.stringify(criado.corpo))
   assert.equal(await prisma.disparoMensagem.count({ where: { campanhaId: id, passo: 1000, status: 'AGENDADA' } }), 1)
   await api('DONO', 'POST', `/disparo/campanhas/${id}/pausar`)
+})
+
+test('remarketing com aprovação: vendedora pede, supervisora aprova ou recusa; retomar por outro número leva a fila e a resposta continua ligada', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  assert.equal((await api('DONO', 'PUT', '/disparo/config', { exigirAprovacao: true })).status, 200)
+  const nova = await api('VEND', 'POST', '/disparo/campanhas', { ...campanha(loja.asVend), nome: 'Remarketing com aprovação' })
+  const id = String(nova.corpo.id)
+  await prisma.disparoCampanha.update({ where: { id }, data: { status: 'COMPLETED', iniciadaEm: new Date(Date.now() - 3 * 86400e3), concluidaEm: new Date() } })
+  const mk = async (tel: string) => {
+    const d = await prisma.disparoDestinatario.create({ data: { campanhaId: id, versao: 1, usuarioId: loja.id, telefone: tel, nome: 'Sem resposta', status: 'CONCLUIDO' } })
+    await prisma.disparoMensagem.create({ data: { campanhaId: id, destinatarioId: d.id, passo: 0, chave: `${id}:${d.id}:0`, assistenteId: loja.asVend, tipo: 'TEXTO', status: 'ENTREGUE', aceitaEm: new Date(Date.now() - 2 * 86400e3), enviarApos: new Date() } })
+    return d
+  }
+  await mk('5591987650201'); await mk('5591987650202')
+  const info = await api('VEND', 'GET', `/disparo/campanhas/${id}/remarketing?esperaHoras=24`)
+  assert.equal(info.corpo.precisaAprovacao, true)
+  assert.equal(info.corpo.podeAprovar, false)
+  const corpo = { passos: [{ tipo: 'TEXTO', texto: 'Ainda tem interesse?' }], esperaHoras: 24 }
+  const pedido = await api('VEND', 'POST', `/disparo/campanhas/${id}/remarketing`, corpo)
+  assert.equal(pedido.status, 201)
+  assert.equal(pedido.corpo.aguardandoAprovacao, true)
+  assert.equal(await prisma.disparoMensagem.count({ where: { campanhaId: id, passo: { gte: 1000 } } }), 0, 'nada sai antes da aprovação')
+  assert.equal((await api('VEND', 'POST', `/disparo/campanhas/${id}/remarketing`, corpo)).status, 409, 'um pedido pendente por vez')
+  const rod = (await api('SUP', 'GET', `/disparo/campanhas/${id}/remarketing?esperaHoras=24`)).corpo.rodadas as Array<{ id: string; status: string }>
+  assert.equal(rod[0].status, 'AGUARDANDO_APROVACAO')
+  assert.equal((await api('VEND', 'POST', `/disparo/campanhas/${id}/remarketing/${rod[0].id}/aprovar`)).status, 403, 'quem pediu não aprova')
+  // Recusa com motivo; depois um novo pedido e a aprovação.
+  assert.equal((await api('SUP', 'POST', `/disparo/campanhas/${id}/remarketing/${rod[0].id}/recusar`, { motivo: 'Mudar a oferta' })).status, 200)
+  const pedido2 = await api('VEND', 'POST', `/disparo/campanhas/${id}/remarketing`, { ...corpo, passos: [{ tipo: 'TEXTO', texto: 'Condição nova para você' }] })
+  assert.equal(pedido2.status, 201)
+  const rod2 = (await api('SUP', 'GET', `/disparo/campanhas/${id}/remarketing?esperaHoras=24`)).corpo.rodadas as Array<{ id: string; status: string; recusaMotivo: string | null }>
+  assert.equal(rod2[0].status, 'RECUSADA')
+  assert.equal(rod2[0].recusaMotivo, 'Mudar a oferta')
+  const ok = await api('SUP', 'POST', `/disparo/campanhas/${id}/remarketing/${rod2[1].id}/aprovar`)
+  assert.equal(ok.status, 200, JSON.stringify(ok.corpo))
+  assert.equal(ok.corpo.alvos, 2)
+  assert.equal(await prisma.disparoMensagem.count({ where: { campanhaId: id, passo: 2000, status: 'AGENDADA' } }), 2, 'a 2ª rodada (a 1ª foi recusada) entra na fila')
+  assert.equal((await prisma.disparoCampanha.findUnique({ where: { id }, select: { status: true } }))?.status, 'RUNNING')
+  // Número caiu: pausa; retomar pelo número da supervisora (a vendedora não pode usar o número de outra pessoa).
+  await prisma.disparoCampanha.update({ where: { id }, data: { status: 'PAUSED', erro: 'O WhatsApp de Vera está desconectado.' } })
+  await prisma.assistenteComercial.update({ where: { id: loja.asVend }, data: { status: 'DESCONECTADO' } })
+  const proibido = await api('VEND', 'POST', `/disparo/campanhas/${id}/retomar`, { assistenteId: loja.asSup })
+  assert.equal(proibido.status, 403)
+  const troca = await api('SUP', 'POST', `/disparo/campanhas/${id}/retomar`, { assistenteId: loja.asSup })
+  assert.equal(troca.status, 200, JSON.stringify(troca.corpo))
+  const c = await prisma.disparoCampanha.findUnique({ where: { id }, select: { status: true, assistenteId: true, erro: true } })
+  assert.equal(c?.assistenteId, loja.asSup)
+  assert.equal(c?.status, 'RUNNING')
+  assert.equal(await prisma.disparoMensagem.count({ where: { campanhaId: id, status: 'AGENDADA', assistenteId: loja.asSup } }), 2, 'a fila passou para o número novo')
+  assert.equal(await prisma.disparoEvento.count({ where: { campanhaId: id, tipo: 'TROCA_REMETENTE' } }), 1)
+  // Resposta no número antigo (de quem recebeu antes da troca) continua ligada à campanha.
+  const d = await destinatarioRecente(loja.asVend, '5591987650201')
+  assert.equal(d?.campanhaId, id)
+  await prisma.assistenteComercial.update({ where: { id: loja.asVend }, data: { status: 'CONECTADO' } })
+  await api('SUP', 'POST', `/disparo/campanhas/${id}/pausar`)
+  assert.equal((await api('DONO', 'PUT', '/disparo/config', { exigirAprovacao: false })).status, 200)
 })
