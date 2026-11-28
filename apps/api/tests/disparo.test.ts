@@ -10,7 +10,8 @@ import { prisma } from '../src/lib/prisma'
 import { classificarErro, normalizarTelefone, pedeParaSair, podeIr, renderizar, esperaDaTentativa, lerConfigLoja } from '../src/lib/disparo/regras'
 import { resolverPublico, passaGrupo, type Contato } from '../src/lib/disparo/publico'
 import { registrarAutorizacao } from '../src/lib/disparo/autorizacao'
-import { cancelarCampanha, distribuir, prepararCampanha, rodarDisparo, transicionar, atualizarStatusDoProvedor, reconciliar } from '../src/lib/disparo/motor'
+import { candidatosRemarketing, criarRemarketing, rodadasRemarketing } from '../src/lib/disparo/remarketing'
+import { cancelarCampanha, distribuir, prepararCampanha, rodarDisparo, transicionar, atualizarStatusDoProvedor, reconciliar, situacaoDoEnvio } from '../src/lib/disparo/motor'
 import { resumoCampanha } from '../src/lib/disparo/relatorios'
 import { ErroEnvio, criarProvedorFalso, definirProvedor, type ProvedorFalso } from '../src/lib/disparo/provedor'
 import { processarWebhookAssistente } from '../src/lib/assistenteMotor'
@@ -168,6 +169,40 @@ test('campanha: prepara, envia a sequência sem {{…}}, conclui; duas rodadas a
   assert.equal(r?.falhas, 0)
 })
 
+test('remarketing na mesma campanha: só quem recebeu e não respondeu, outro material, volta a enviar e conclui', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  falso.enviados.length = 0
+  const c = await criarCampanha('Remarketing', { conteudo: { passos: [{ tipo: 'TEXTO', texto: 'Primeira {{primeiro_nome}}' }] } })
+  await iniciarJa(c.id)
+  await rodarDisparo(8000)
+  await rodarDisparo(4000)
+  assert.equal((await prisma.disparoCampanha.findUnique({ where: { id: c.id }, select: { status: true } }))?.status, 'COMPLETED')
+  // Um respondeu: fica de fora.
+  const [resp] = await prisma.disparoDestinatario.findMany({ where: { campanhaId: c.id, status: 'CONCLUIDO' }, take: 1 })
+  await prisma.disparoDestinatario.update({ where: { id: resp.id }, data: { respondeuEm: new Date(), status: 'RESPONDEU' } })
+  const espera = await candidatosRemarketing(c.id, 24)
+  assert.equal(espera.prontos.length, 0, 'receberam agora: ainda dentro da espera de 24 h')
+  assert.equal(espera.aguardando, 3)
+  const r = await criarRemarketing(c.id, { passos: [{ tipo: 'TEXTO', texto: 'Ainda tem interesse, {{primeiro_nome}}? Veja este modelo.' }], esperaHoras: 0, autorNome: 'Teste' })
+  assert.equal(r.alvos, 3)
+  assert.equal(r.rodada, 1)
+  assert.equal((await prisma.disparoCampanha.findUnique({ where: { id: c.id }, select: { status: true } }))?.status, 'RUNNING', 'concluída volta a enviar')
+  await assert.rejects(criarRemarketing(c.id, { passos: [{ tipo: 'TEXTO', texto: 'De novo' }], esperaHoras: 0, autorNome: 'Teste' }), /Ninguém/, 'quem já está na fila não entra em outra rodada')
+  falso.enviados.length = 0
+  await rodarDisparo(8000)
+  await rodarDisparo(4000)
+  const daRodada = falso.enviados.filter(e => e.texto.startsWith('Ainda tem interesse'))
+  assert.equal(daRodada.length, 3, 'uma mensagem para cada um que não respondeu')
+  assert.ok(daRodada.every(e => !e.texto.includes('{{')))
+  assert.ok(!daRodada.some(e => e.destino === resp.telefone), 'quem respondeu não recebe')
+  assert.equal(falso.enviados.filter(e => e.texto.startsWith('Primeira')).length, 0, 'a sequência original não se repete')
+  assert.equal((await prisma.disparoCampanha.findUnique({ where: { id: c.id }, select: { status: true } }))?.status, 'COMPLETED', 'conclui de novo')
+  const [rod] = await rodadasRemarketing(c.id)
+  assert.equal(rod.enviadas, 3)
+  assert.equal(rod.naFila, 0)
+  assert.equal(await prisma.disparoEvento.count({ where: { campanhaId: c.id, tipo: 'REMARKETING' } }), 1, 'fica no histórico')
+})
+
 test('pausa, retomada e cancelamento', async t => {
   if (!temBanco) return t.skip('sem banco de teste')
   falso.enviados.length = 0
@@ -293,8 +328,14 @@ test('prioridade do atendimento e número desconectado', async t => {
   assert.equal(falso.enviados.length, 0)
   const cc = await prisma.disparoCampanha.findUnique({ where: { id: c.id }, select: { erro: true, status: true } })
   assert.match(String(cc?.erro), /desconectado/)
+  assert.equal(cc?.status, 'PAUSED', 'o número caiu: a campanha pausa sozinha')
+  assert.equal((await situacaoDoEnvio(c.id))?.motivo, 'PAUSA_QUEDA')
   assert.equal(await prisma.disparoTentativa.count({ where: { mensagem: { campanhaId: c.id } } }), 0, 'sem conexão não gasta tentativa')
+  assert.ok(await prisma.disparoMensagem.count({ where: { campanhaId: c.id, status: 'AGENDADA' } }) > 0, 'nada se perde: as mensagens esperam na fila')
   falso.conectado = true
+  await rodarDisparo(4000)
+  assert.equal(falso.enviados.length, 0, 'número de volta não retoma sozinho: espera o "Retomar"')
+  assert.ok(await transicionar(c.id, 'RUNNING', { de: ['PAUSED'], motivo: 'Retomada', dados: { erro: null } }))
   // Atendimento em curso neste número: a campanha espera.
   const conv = await prisma.assistenteConversa.create({ data: { assistenteId: loja.asAna, tipo: 'LEAD', nomeContato: 'Cliente atendido', numeroContato: '5591911112222', mensagens: { create: { remetente: 'CONTATO', texto: 'Oi' } } } })
   await rodarDisparo(8000)

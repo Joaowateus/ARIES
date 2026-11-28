@@ -16,6 +16,7 @@ import { lerConfigLoja, lerConfigEnvio, normalizarTelefone, renderizar, ROTULO_S
 import { leitorDoPapel, CAMPOS, JORNADA, MOTIVOS, PREDEFINIDOS, BASES, BASES_INSTAGRAM, contagemJornada, definicaoDaEtapa, resolverPublico, valoresDoContato, type DefinicaoPublico } from '../lib/disparo/publico'
 import { ErroDisparo, cancelarCampanha, configDaLoja, decidirMensagem, disparoAtivo, evento, prepararCampanha, rodarDisparo, situacaoDoEnvio, transicionar } from '../lib/disparo/motor'
 import { comTrava, ultimasRodadas } from '../lib/disparo/travas'
+import { ESTADOS_REMARKETING, MAX_RODADAS, candidatosRemarketing, criarRemarketing, rodadasRemarketing } from '../lib/disparo/remarketing'
 import { MAX_POR_HORA_INSTAGRAM } from '../lib/disparo/instagram'
 import { estadosDeAutorizacao, registrarAutorizacao, ROTULO_BASE, BASES_LEGAIS } from '../lib/disparo/autorizacao'
 import { provedor } from '../lib/disparo/provedor'
@@ -431,7 +432,7 @@ router.post('/disparo/campanhas/:id/pausar', ...editar, async (req, res) => {
   try {
     const q = quem(req)
     const c = await campanhaDe(req, String(req.params.id))
-    if (!(await transicionar(c.id, 'PAUSED', { de: ['RUNNING', 'QUEUED'], autorNome: q.nome, motivo: 'Pausada: nenhum envio novo até retomar' }))) throw new ErroDisparo('A campanha não está enviando', 409)
+    if (!(await transicionar(c.id, 'PAUSED', { de: ['RUNNING', 'QUEUED'], autorNome: q.nome, motivo: 'Pausada: nenhum envio novo até retomar', dados: { erro: null } }))) throw new ErroDisparo('A campanha não está enviando', 409)
     res.json({ ok: true })
   } catch (e) { falha(res, e) }
 })
@@ -439,9 +440,49 @@ router.post('/disparo/campanhas/:id/retomar', ...editar, async (req, res) => {
   try {
     const q = quem(req)
     const c = await campanhaDe(req, String(req.params.id))
-    const jaTemFila = await prisma.disparoMensagem.count({ where: { campanhaId: c.id } })
-    if (!(await transicionar(c.id, jaTemFila ? 'RUNNING' : 'QUEUED', { de: ['PAUSED'], autorNome: q.nome, motivo: 'Retomada' }))) throw new ErroDisparo('A campanha não está pausada', 409)
+    // Retomar de onde parou: as mensagens que não saíram continuam na fila (ninguém recebe de novo).
+    // Pelo número da campanha, só com ele conectado (senão ela pausaria de novo na próxima rodada).
+    const cfg = lerConfigEnvio(c.config)
+    if ((c.canal ?? 'WHATSAPP') === 'WHATSAPP' && c.assistenteId && !cfg.remetentePorVendedor) {
+      const a = await prisma.assistenteComercial.findUnique({ where: { id: c.assistenteId }, select: { status: true, vendedor: { select: { nome: true } } } })
+      if (a && a.status !== 'CONECTADO') throw new ErroDisparo(`O WhatsApp de ${a.vendedor.nome.split(/\s+/)[0]} ainda está sem conexão. Conecte em Conversas › Conexão (ler o QR Code) e clique em Retomar de novo.`, 409)
+    }
+    const [jaTemFila, naFila] = await Promise.all([prisma.disparoMensagem.count({ where: { campanhaId: c.id } }), prisma.disparoMensagem.count({ where: { campanhaId: c.id, status: 'AGENDADA' } })])
+    if (!(await transicionar(c.id, jaTemFila ? 'RUNNING' : 'QUEUED', { de: ['PAUSED'], autorNome: q.nome, motivo: jaTemFila ? `Retomada de onde parou (${naFila} mensagem(ns) na fila)` : 'Retomada', dados: { erro: null } }))) throw new ErroDisparo('A campanha não está pausada', 409)
     res.json({ ok: true })
+  } catch (e) { falha(res, e) }
+})
+// ---------- Remarketing na mesma campanha (quem recebeu e não respondeu) ----------
+
+const zEspera = z.coerce.number().int().min(0).max(24 * 30)
+router.get('/disparo/campanhas/:id/remarketing', ...ver, async (req, res) => {
+  try {
+    const q = quem(req)
+    const c = await campanhaDe(req, String(req.params.id))
+    const esperaHoras = zEspera.catch(24).parse(req.query.esperaHoras ?? 24)
+    const [cand, rodadas, cfgLoja] = await Promise.all([candidatosRemarketing(c.id, esperaHoras), rodadasRemarketing(c.id), configDaLoja(q.usuarioId)])
+    const motivo = (c.canal ?? 'WHATSAPP') !== 'WHATSAPP' ? 'O remarketing é só para campanhas de WhatsApp.'
+      : !ESTADOS_REMARKETING.includes(c.status) ? (['CANCELLED', 'ARCHIVED'].includes(c.status) ? 'A campanha foi cancelada ou arquivada.' : 'Disponível depois que a campanha começar a enviar.')
+        : rodadas.length >= MAX_RODADAS ? `Esta campanha já tem ${MAX_RODADAS} rodadas de remarketing.`
+          : cfgLoja.exigirAprovacao && !q.gestao ? 'Na sua loja, mensagens novas precisam de aprovação: o remarketing é criado pelo dono ou por um supervisor.' : null
+    res.json({
+      esperaHoras, disponivel: !motivo, motivo, maxRodadas: MAX_RODADAS,
+      total: cand.todos.length, prontos: cand.prontos.length, aguardando: cand.aguardando,
+      amostra: cand.prontos.slice(0, 8).map(d => ({ id: d.id, nome: d.nome, contato: `final ${d.telefone.slice(-4)}`, ultimaEm: d.ultimaEm })),
+      rodadas,
+    })
+  } catch (e) { falha(res, e) }
+})
+router.post('/disparo/campanhas/:id/remarketing', ...editar, async (req, res) => {
+  try {
+    const q = quem(req)
+    const c = await campanhaDe(req, String(req.params.id))
+    const b = z.object({ passos: z.array(zPasso).min(1).max(3), esperaHoras: zEspera }).parse(req.body)
+    const cfgLoja = await configDaLoja(q.usuarioId)
+    if (cfgLoja.exigirAprovacao && !q.gestao) throw new ErroDisparo('Na sua loja, mensagens novas precisam de aprovação: peça ao dono ou a um supervisor para criar o remarketing.', 403)
+    const conteudo = c.conteudo as unknown as Conteudo
+    validarConteudo({ passos: b.passos, fallbacks: conteudo.fallbacks })
+    res.status(201).json(await criarRemarketing(c.id, { passos: b.passos, esperaHoras: b.esperaHoras, autorNome: q.nome }))
   } catch (e) { falha(res, e) }
 })
 router.post('/disparo/campanhas/:id/cancelar', ...editar, async (req, res) => {

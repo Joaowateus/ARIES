@@ -47,6 +47,7 @@ const TOM: Record<StatusCampanhaDisparo, string> = {
 export function SeloStatus({ status, parada }: { status: StatusCampanhaDisparo; parada?: boolean }) {
   const meta = useMeta()
   if (parada && status === 'RUNNING') return <span className="dp-selo crit" data-status={status}>Parada</span>
+  if (parada && status === 'PAUSED') return <span className="dp-selo crit" data-status={status}>Pausada · número caiu</span>
   return <span className={`dp-selo ${TOM[status] ?? ''}`} data-status={status}>{meta?.status[status] ?? status}</span>
 }
 

@@ -4112,6 +4112,14 @@ export type FinalidadeDisparo = 'MARKETING' | 'OPERACIONAL' | 'RELACIONAMENTO'
 export type CanalDisparo = 'WHATSAPP' | 'INSTAGRAM'
 export type TipoPassoDisparo = 'TEXTO' | 'IMAGEM' | 'AUDIO' | 'VIDEO' | 'DOCUMENTO'
 export interface PassoDisparo { tipo: TipoPassoDisparo; texto?: string | null; midiaId?: string | null; esperarMin?: number }
+/** Remarketing na mesma campanha: quem recebeu e não respondeu, e as rodadas já feitas. */
+export interface RodadaRemarketingDisparo { id: string; numero: number; criadoEm: string; autorNome: string | null; passos: PassoDisparo[]; esperaHoras: number; alvos: number; enviadas: number; naFila: number; naoEnviadas: number; falhas: number; receberam: number; responderam: number }
+export interface RemarketingDisparo {
+  esperaHoras: number; disponivel: boolean; motivo: string | null; maxRodadas: number
+  total: number; prontos: number; aguardando: number
+  amostra: Array<{ id: string; nome: string | null; contato: string; ultimaEm: string | null }>
+  rodadas: RodadaRemarketingDisparo[]
+}
 export interface ConteudoDisparo { passos: PassoDisparo[]; fallbacks?: Record<string, string>; rodapeSair?: boolean }
 export interface CondicaoDisparo { campo: string; op: string; valor?: unknown }
 export interface GrupoDisparo { op: 'E' | 'OU'; itens: Array<CondicaoDisparo | GrupoDisparo> }
@@ -4166,7 +4174,7 @@ export interface CampanhaDisparo {
   situacao?: SituacaoEnvioDisparo | null
 }
 export interface SituacaoEnvioDisparo {
-  motivo: 'PREPARANDO' | 'AGENDADA' | 'NA_HORA' | 'NA_FILA' | 'ENVIANDO' | 'INTERVALO' | 'LIMITE_HORA' | 'LIMITE_DIA' | 'FORA_DA_JANELA' | 'SEM_CONEXAO' | 'ATENDIMENTO' | 'PAUSADA' | 'TERMINADA' | 'PARADA'
+  motivo: 'PREPARANDO' | 'AGENDADA' | 'NA_HORA' | 'NA_FILA' | 'ENVIANDO' | 'INTERVALO' | 'LIMITE_HORA' | 'LIMITE_DIA' | 'FORA_DA_JANELA' | 'SEM_CONEXAO' | 'ATENDIMENTO' | 'PAUSADA' | 'PAUSA_QUEDA' | 'TERMINADA' | 'PARADA'
   titulo: string; texto: string; proximoEnvioEm: string | null
   motor: { ultimaRodadaEm: string | null; origem: 'ROTINA' | 'TELA' | null; ultimaRotinaEm: string | null; rotinaParada: boolean }
   tempos: { iniciadaEm: string | null; primeiraEnviadaEm: string | null; ultimaEnviadaEm: string | null; enviadas: number; intervaloSeg: number | null }
@@ -4235,6 +4243,8 @@ export const disparoApi = {
     iniciar: (id: string, quando?: string | null) => postD<{ ok: true; status: StatusCampanhaDisparo }>(`/campanhas/${id}/iniciar`, { quando: quando ?? null }),
     pausar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/pausar`),
     retomar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/retomar`),
+    remarketing: (id: string, esperaHoras: number) => request<RemarketingDisparo>(`/pro-labore/disparo/campanhas/${id}/remarketing?esperaHoras=${esperaHoras}`),
+    criarRemarketing: (id: string, d: { passos: PassoDisparo[]; esperaHoras: number }) => postD<{ rodada: number; alvos: number; pausada: boolean }>(`/campanhas/${id}/remarketing`, d),
     cancelar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/cancelar`),
     arquivar: (id: string) => postD<{ ok: true }>(`/campanhas/${id}/arquivar`),
     resumo: (id: string) => request<ResumoCampanhaDisparo>(`/pro-labore/disparo/campanhas/${id}/resumo`),

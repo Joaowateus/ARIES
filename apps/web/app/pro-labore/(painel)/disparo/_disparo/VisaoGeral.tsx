@@ -60,7 +60,7 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
   const ag = d.agora ?? { enviando: 0, naFila: 0, pausadas: 0, proximoEnvioEm: null, intervaloSeg: null }
   const atencao = d.atencao ?? []
   // "Enviando" só conta campanha que está saindo de fato (a parada por número sem conexão vai para "Pedem atenção").
-  const paradas = new Set(atencao.filter(a => a.motivo === 'SEM_CONEXAO').map(a => a.id))
+  const paradas = new Set(atencao.filter(a => a.motivo === 'SEM_CONEXAO' || a.motivo === 'PAUSA_QUEDA').map(a => a.id))
   const enviando = (d.andamento ?? []).filter(c => c.status === 'RUNNING' && !paradas.has(c.id)).length
   const faltaS = ag.proximoEnvioEm ? Math.max(0, Math.round((new Date(ag.proximoEnvioEm).getTime() - agora) / 1000)) : null
   const funil = [
@@ -118,7 +118,7 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
           <ul className="dp-lista">
             {atencao.map((a, i) => (
               <li key={`${a.id}-${a.motivo}-${i}`} className="dp-item problema">
-                <div><div className="dp-item-titulo">{a.nome} <span className={`dp-selo ${a.motivo === 'SEM_CONEXAO' ? 'crit' : 'warn'}`}>{a.titulo}</span></div><div className="dp-item-sub">{a.texto}</div></div>
+                <div><div className="dp-item-titulo">{a.nome} <span className={`dp-selo ${a.motivo === 'SEM_CONEXAO' || a.motivo === 'PAUSA_QUEDA' ? 'crit' : 'warn'}`}>{a.titulo}</span></div><div className="dp-item-sub">{a.texto}</div></div>
                 <button type="button" className="pl-btn" onClick={() => abrir(a.id)}>Abrir</button>
               </li>
             ))}
@@ -177,7 +177,7 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
                 <ul className="dp-lista">
                   {(d.andamento ?? []).map(c => {
                     const tot = Math.max(1, c.elegiveis)
-                    const parada = c.situacao?.motivo === 'SEM_CONEXAO'
+                    const parada = c.situacao?.motivo === 'SEM_CONEXAO' || c.situacao?.motivo === 'PAUSA_QUEDA'
                     return (
                       <li key={c.id} className={`dp-item ${parada ? 'problema' : ''}`}>
                         <div style={{ minWidth: 0 }}>

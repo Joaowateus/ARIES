@@ -54,7 +54,7 @@ function Passo({ p, i, total, midias, mudar, tirar, subir, recarregarMidias, ig 
   )
 }
 
-export function PassosEditor({ conteudo, mudar, midias, recarregarMidias, canal = 'WHATSAPP', comentarios = false }: { conteudo: ConteudoDisparo; mudar: (c: ConteudoDisparo) => void; midias: MidiaDisparo[]; recarregarMidias?: () => Promise<MidiaDisparo[]> | void; canal?: CanalDisparo; comentarios?: boolean }) {
+export function PassosEditor({ conteudo, mudar, midias, recarregarMidias, canal = 'WHATSAPP', comentarios = false, max = 10 }: { conteudo: ConteudoDisparo; mudar: (c: ConteudoDisparo) => void; midias: MidiaDisparo[]; recarregarMidias?: () => Promise<MidiaDisparo[]> | void; canal?: CanalDisparo; comentarios?: boolean; max?: number }) {
   const passos = conteudo.passos
   const setPasso = (i: number, p: PassoDisparo) => mudar({ ...conteudo, passos: passos.map((x, j) => (j === i ? p : x)) })
   const ig = canal === 'INSTAGRAM'
@@ -74,7 +74,7 @@ export function PassosEditor({ conteudo, mudar, midias, recarregarMidias, canal 
           tirar={() => mudar({ ...conteudo, passos: passos.filter((_, j) => j !== i) })}
           subir={() => { const l = [...passos]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; mudar({ ...conteudo, passos: l }) }} />
       ))}
-      {passos.length < 10 && <button type="button" className="pl-btn" onClick={() => mudar({ ...conteudo, passos: [...passos, { tipo: 'TEXTO', texto: '', esperarMin: ig ? 60 : 24 * 60 }] })}>+ Mensagem na sequência</button>}
+      {passos.length < max && <button type="button" className="pl-btn" onClick={() => mudar({ ...conteudo, passos: [...passos, { tipo: 'TEXTO', texto: '', esperarMin: ig ? 60 : 24 * 60 }] })}>+ Mensagem na sequência</button>}
     </div>
   )
 }
