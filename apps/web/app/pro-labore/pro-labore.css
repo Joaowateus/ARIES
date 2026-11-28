@@ -6648,3 +6648,18 @@ a.ix-insight:hover { background: rgba(255, 255, 255, .07); }
   .iy-lua { display: none; }
   .iy-gaveta-fundo { padding: 8px; }
 }
+
+/* Disparo · remarketing na mesma campanha (quem recebeu e não respondeu) */
+.dp-remk-topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin: 8px 0 4px; }
+.dp-remk-numero { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dp-remk-numero > b { font-size: 30px; font-weight: 600; line-height: 1.05; color: var(--pl-ink-1); font-variant-numeric: tabular-nums; }
+.dp-remk-numero > span { font-size: 13px; color: var(--pl-ink-2); }
+.dp-remk-espera { display: flex; flex-direction: column; gap: 6px; }
+.dp-remk-espera .dp-config-rotulo { margin: 0; }
+.dp-remk-espera .dp-chips-filtro { margin: 0; }
+.dp-remk-amostra { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.dp-remk-amostra li { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--pl-border); color: var(--pl-ink-1); }
+.dp-remk-rodadas { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dp-remk-rodadas > li { border: 1px solid var(--pl-border); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.dp-remk-texto { margin: 0; font-size: 12.5px; color: var(--pl-ink-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .dp-remk-topo { flex-direction: column; align-items: flex-start; } }

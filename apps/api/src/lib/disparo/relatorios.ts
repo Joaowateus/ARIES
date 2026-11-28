@@ -169,7 +169,7 @@ export async function painelDaVisao(usuarioId: string, desde: Date, escopo: Pris
     const decidir = aDecidir.find(x => x.campanhaId === c.id)?._count._all ?? 0
     andamento.push({ id: c.id, nome: c.nome, status: c.status, canal: c.canal, remetente: c.canal === 'INSTAGRAM' ? 'Instagram' : c.assistente?.vendedor.nome ?? null, criadoPor: c.criadoPorNome, elegiveis, enviadas, falhas, paradas, situacao: sit ? { motivo: sit.motivo, titulo: sit.titulo, proximoEnvioEm: sit.proximoEnvioEm } : null })
     if (c.status === 'RUNNING' && sit?.proximoEnvioEm && (!proximoEnvioEm || sit.proximoEnvioEm < proximoEnvioEm)) { proximoEnvioEm = sit.proximoEnvioEm; intervaloSeg = sit.tempos.intervaloSeg }
-    if (sit && ['SEM_CONEXAO', 'LIMITE_HORA', 'LIMITE_DIA'].includes(sit.motivo)) atencao.push({ id: c.id, nome: c.nome, status: c.status, motivo: sit.motivo, titulo: sit.titulo, texto: sit.texto })
+    if (sit && ['SEM_CONEXAO', 'PAUSA_QUEDA', 'LIMITE_HORA', 'LIMITE_DIA'].includes(sit.motivo)) atencao.push({ id: c.id, nome: c.nome, status: c.status, motivo: sit.motivo, titulo: sit.titulo, texto: sit.texto })
     if (decidir) atencao.push({ id: c.id, nome: c.nome, status: c.status, motivo: 'DECIDIR', titulo: `${decidir} mensagem(ns) para decidir`, texto: 'Sem confirmação ou com as tentativas esgotadas: decida se reenvia ou considera enviada.' })
   }
   return {

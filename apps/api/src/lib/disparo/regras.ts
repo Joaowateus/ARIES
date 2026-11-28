@@ -23,6 +23,7 @@ export const TRANSICOES: Record<StatusCampanha, StatusCampanha[]> = {
   QUEUED: ['RUNNING', 'PAUSED', 'CANCELLED'],
   RUNNING: ['PAUSED', 'COMPLETED', 'COMPLETED_WITH_ERRORS', 'CANCELLED'],
   PAUSED: ['RUNNING', 'QUEUED', 'CANCELLED'],
+  // (Concluída só volta a enviar por uma rodada de remarketing: ver lib/disparo/remarketing.ts.)
   COMPLETED: ['ARCHIVED'],
   COMPLETED_WITH_ERRORS: ['ARCHIVED'],
   CANCELLED: ['ARCHIVED'],
@@ -46,7 +47,25 @@ export const ROTULO_FINALIDADE: Record<Finalidade, string> = {
 export const TIPOS_PASSO = ['TEXTO', 'IMAGEM', 'AUDIO', 'VIDEO', 'DOCUMENTO'] as const
 export type TipoPasso = typeof TIPOS_PASSO[number]
 export interface Passo { tipo: TipoPasso; texto?: string | null; midiaId?: string | null; esperarMin?: number }
-export interface Conteudo { passos: Passo[]; fallbacks?: Record<string, string>; rodapeSair?: boolean }
+/**
+ * Remarketing na mesma campanha: cada rodada manda outra mensagem (ou uma pequena sequência) para quem
+ * recebeu e não respondeu. As mensagens da rodada r ficam no passo 1000·(r+1)+i (a sequência original
+ * usa 0–9), então a fila, as tentativas e o histórico continuam os mesmos da campanha.
+ */
+export interface RodadaRemarketing { id: string; criadoEm: string; autorNome: string | null; passos: Passo[]; esperaHoras: number; alvos: number }
+export interface Conteudo { passos: Passo[]; fallbacks?: Record<string, string>; rodapeSair?: boolean; remarketing?: RodadaRemarketing[] }
+export const PASSO_REMARKETING = 1000
+/** O passo n da campanha (da sequência ou de uma rodada de remarketing). */
+export function passoDe(c: Conteudo, n: number): Passo | undefined {
+  if (n < PASSO_REMARKETING) return c.passos?.[n]
+  return c.remarketing?.[Math.floor(n / PASSO_REMARKETING) - 1]?.passos?.[n % PASSO_REMARKETING]
+}
+/** O número do passo seguinte no mesmo bloco (sequência ou rodada), ou null se n é o último. */
+export function proximoPasso(c: Conteudo, n: number): number | null {
+  return passoDe(c, n + 1) && (n + 1) % PASSO_REMARKETING !== 0 ? n + 1 : null
+}
+/** Rodada (0, 1, …) de um passo de remarketing, ou null se é da sequência original. */
+export const rodadaDoPasso = (n: number) => (n >= PASSO_REMARKETING ? Math.floor(n / PASSO_REMARKETING) - 1 : null)
 
 // ---------- Configuração (por campanha, com padrão da loja) ----------
 

@@ -18,7 +18,7 @@ import { logger } from '../logger'
 import { comAutor } from '../autorAuditoria'
 import { avisarNoWhatsapp } from '../ligacoesAviso'
 import {
-  CONFIG_PADRAO, esperaDaTentativa, dentroDaJanela, lerConfigEnvio, lerConfigLoja, normalizarTelefone, chaveTelefone, pedeParaSair, podeIr, renderizar,
+  CONFIG_PADRAO, esperaDaTentativa, dentroDaJanela, lerConfigEnvio, lerConfigLoja, normalizarTelefone, chaveTelefone, pedeParaSair, podeIr, renderizar, passoDe, proximoPasso, PASSO_REMARKETING,
   type ConfigEnvio, type ConfigLoja, type Conteudo, type Passo, type StatusCampanha, type ValoresVariaveis, type Finalidade,
 } from './regras'
 import { leitorDaCampanha, lerLeadsPorId, passaGrupo, resolverPublico, valoresDoContato, type DefinicaoPublico } from './publico'
@@ -318,13 +318,14 @@ async function arquivoDaMidia(midiaId: string) {
   return arquivoParaEnvio(midiaId)
 }
 
-/** Depois de um passo aceito: agenda o próximo ou conclui o destinatário. */
-async function avancarSequencia(m: MensagemTravada, passos: Passo[], agora: Date) {
-  const prox = passos[m.passo + 1]
-  if (!prox) { await prisma.disparoDestinatario.updateMany({ where: { id: m.destinatarioId, status: 'EM_ANDAMENTO' }, data: { status: 'CONCLUIDO', passoAtual: m.passo } }); return }
+/** Depois de um passo aceito: agenda o próximo do mesmo bloco (sequência ou rodada de remarketing) ou conclui o destinatário. */
+async function avancarSequencia(m: MensagemTravada, conteudo: Conteudo, agora: Date) {
+  const n = proximoPasso(conteudo, m.passo)
+  const prox = n == null ? undefined : passoDe(conteudo, n)
+  if (n == null || !prox) { await prisma.disparoDestinatario.updateMany({ where: { id: m.destinatarioId, status: 'EM_ANDAMENTO' }, data: { status: 'CONCLUIDO', passoAtual: m.passo } }); return }
   await prisma.disparoDestinatario.update({ where: { id: m.destinatarioId }, data: { passoAtual: m.passo } })
   await prisma.disparoMensagem.createMany({
-    data: [{ campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: m.passo + 1, chave: `${m.campanhaId}:${m.destinatarioId}:${m.passo + 1}`, assistenteId: m.assistenteId, tipo: prox.tipo, midiaId: prox.midiaId ?? null, enviarApos: new Date(agora.getTime() + Math.max(0, prox.esperarMin ?? 0) * MIN) }],
+    data: [{ campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: n, chave: `${m.campanhaId}:${m.destinatarioId}:${n}`, assistenteId: m.assistenteId, tipo: prox.tipo, midiaId: prox.midiaId ?? null, enviarApos: new Date(agora.getTime() + Math.max(0, prox.esperarMin ?? 0) * MIN) }],
     skipDuplicates: true,
   })
 }
@@ -337,7 +338,7 @@ async function enviarTravada(m: MensagemTravada, remetente: Remetente | null, ag
   const cfgLoja = await configDaLoja(c.usuarioId)
   const cfg = lerConfigEnvio(c.config, cfgLoja.envio)
   const conteudo = c.conteudo as unknown as Conteudo
-  const passo = conteudo.passos?.[m.passo]
+  const passo = passoDe(conteudo, m.passo)
   const motivo = passo ? await motivoParaInterromper(m, { usuarioId: c.usuarioId, finalidade: c.finalidade, iniciadaEm: c.iniciadaEm, cfg, publico: c.publico, preparo: c.preparo, criadoPorId: c.criadoPorId }, d) : 'PASSO_REMOVIDO'
   if (motivo) {
     await prisma.disparoMensagem.update({ where: { id: m.id }, data: { status: 'PULADA', ultimoErro: motivo, travadaEm: null } })
@@ -352,7 +353,7 @@ async function enviarTravada(m: MensagemTravada, remetente: Remetente | null, ag
     await prisma.disparoDestinatario.update({ where: { id: m.destinatarioId }, data: { status: 'FALHOU' } })
     return 'FALHOU'
   }
-  const rodape = c.finalidade === 'MARKETING' && conteudo.rodapeSair !== false && m.passo === (conteudo.passos.length - 1) ? `\n\n${cfgLoja.rodapeSair}` : ''
+  const rodape = c.finalidade === 'MARKETING' && conteudo.rodapeSair !== false && proximoPasso(conteudo, m.passo) == null ? `\n\n${cfgLoja.rodapeSair}` : ''
   const texto = `${rend.texto}${rodape}`.trim()
   const midia = passo!.midiaId ? await arquivoDaMidia(passo!.midiaId) : null
   if (passo!.midiaId && !midia) {
@@ -411,7 +412,7 @@ async function enviarTravada(m: MensagemTravada, remetente: Remetente | null, ag
     await prisma.disparoMensagem.updateMany({ where: { id: m.id }, data: { status: 'DESCONHECIDO', tentativas: numero, travadaEm: null, erroClasse: 'DESCONHECIDO', ultimoErro: `Enviada (id ${providerId ?? '?'}), mas o resultado não foi gravado` } }).catch(() => undefined)
     return 'FALHOU'
   }
-  await avancarSequencia(m, conteudo.passos, fim)
+  await avancarSequencia(m, conteudo, fim)
   return 'ENVIADA'
 }
 
@@ -449,12 +450,26 @@ async function gravarEstadoRemetente(assistenteId: string, motivo: ParadaRemeten
 
 const espera = (ms: number) => new Promise(ok => setTimeout(ok, ms))
 
-const MSG_RECONECTAR = (nome: string) => `O WhatsApp de ${nome.split(/\s+/)[0]} precisa ser reconectado: o número não está enviando (sessão caída no servidor). Abra Conversas › Conexão e leia o QR Code no celular dele(a). As mensagens esperam na fila e saem sozinhas depois.`
+const MSG_RECONECTAR = (nome: string) => `O WhatsApp de ${nome.split(/\s+/)[0]} precisa ser reconectado: o número não está enviando (sessão caída no servidor). Abra Conversas › Conexão e leia o QR Code no celular dele(a). As mensagens esperam na fila: depois de reconectar, clique em “Retomar” na campanha e ela continua de onde parou.`
+
+/**
+ * O número caiu de vez (desconectado, esperando o QR ou sessão caída): as campanhas que saem por ele
+ * PAUSAM sozinhas, com o motivo guardado em "erro". Nada é perdido: as mensagens ficam na fila e saem de
+ * onde pararam quando alguém clicar em "Retomar" (com o número conectado de novo). Campanha que envia
+ * pelo número de cada vendedor não pausa inteira: só as mensagens deste número esperam.
+ */
+async function pausarPorQueda(assistenteId: string, msg: string) {
+  const cs = await prisma.disparoCampanha.findMany({ where: { assistenteId, status: 'RUNNING' }, select: { id: true, config: true } })
+  for (const c of cs) {
+    if (lerConfigEnvio(c.config).remetentePorVendedor) { await prisma.disparoCampanha.updateMany({ where: { id: c.id, status: 'RUNNING' }, data: { erro: msg } }); continue }
+    await transicionar(c.id, 'PAUSED', { de: ['RUNNING'], motivo: `Pausada sozinha porque o número caiu. ${msg}`, dados: { erro: msg } }).catch(e => logger.warn({ err: e }, 'disparo: não pausou a campanha do número caído'))
+  }
+}
 
 /** Sessão que não envia mesmo depois de reiniciar: "precisa reconectar" + aviso (no máximo a cada 6 h). */
 async function marcarPrecisaReconectar(a: { id: string; vendedorId: string; vendedor: { usuarioId: string; nome: string } }) {
   await prisma.assistenteComercial.updateMany({ where: { id: a.id, status: 'CONECTADO' }, data: { status: 'SESSAO_CAIDA', motivoQueda: 'ENVIO_FALHOU' } })
-  await prisma.disparoCampanha.updateMany({ where: { assistenteId: a.id, status: 'RUNNING' }, data: { erro: MSG_RECONECTAR(a.vendedor.nome) } })
+  await pausarPorQueda(a.id, MSG_RECONECTAR(a.vendedor.nome))
   if (await pegarTrava(`aviso-reconectar:${a.id}`, 6 * 60 * MIN)) {
     const texto = `⚠️ ${MSG_RECONECTAR(a.vendedor.nome)}`
     await avisarNoWhatsapp(a.vendedor.usuarioId, a.vendedorId, texto).catch(e => logger.warn({ err: e }, 'disparo: aviso de reconexão ao vendedor'))
@@ -473,8 +488,8 @@ async function rodarRemetente(assistenteId: string, prazo: number): Promise<{ en
   if (a.status !== 'CONECTADO') {
     out.semConexao = true
     const nome = a.vendedor.nome.split(/\s+/)[0]
-    const msg = a.status === 'SESSAO_CAIDA' ? MSG_RECONECTAR(a.vendedor.nome) : a.status === 'AGUARDANDO_QR' ? `O WhatsApp de ${nome} está esperando a leitura do QR Code: a campanha continua quando conectar.` : `O WhatsApp de ${nome} está desconectado: conecte em Conversas › Conexão e a campanha continua sozinha.`
-    await prisma.disparoCampanha.updateMany({ where: { assistenteId, status: 'RUNNING' }, data: { erro: msg } })
+    const msg = a.status === 'SESSAO_CAIDA' ? MSG_RECONECTAR(a.vendedor.nome) : a.status === 'AGUARDANDO_QR' ? `O WhatsApp de ${nome} está esperando a leitura do QR Code.` : `O WhatsApp de ${nome} está desconectado: conecte em Conversas › Conexão.`
+    await pausarPorQueda(assistenteId, msg)
     await gravarEstadoRemetente(assistenteId, 'SEM_CONEXAO', { erro: msg })
     return out
   }
@@ -501,7 +516,9 @@ async function rodarRemetenteComTrava(a: { id: string; instancia: string | null;
   const estado = await provedor().verificarConexao(remetente)
   if (estado !== 'CONECTADO') {
     out.semConexao = true
-    await prisma.disparoCampanha.updateMany({ where: { assistenteId, status: 'RUNNING', erro: null }, data: { erro: estado === 'SEM_SERVIDOR' ? 'O servidor do WhatsApp não está configurado' : estado === 'ERRO' ? 'O servidor do WhatsApp não respondeu: a campanha tenta de novo na próxima rodada' : 'O número remetente está desconectado: a campanha espera a conexão voltar' } })
+    // Servidor fora do ar ou sem resposta: problema passageiro, a campanha espera. Número desconectado no servidor: pausa.
+    if (estado === 'SEM_SERVIDOR' || estado === 'ERRO') await prisma.disparoCampanha.updateMany({ where: { assistenteId, status: 'RUNNING', erro: null }, data: { erro: estado === 'SEM_SERVIDOR' ? 'O servidor do WhatsApp não está configurado' : 'O servidor do WhatsApp não respondeu: a campanha tenta de novo na próxima rodada' } })
+    else await pausarPorQueda(assistenteId, `O WhatsApp de ${a.vendedor.nome.split(/\s+/)[0]} está desconectado no servidor: conecte em Conversas › Conexão.`)
     return { out, parada: 'SEM_CONEXAO' }
   }
   await prisma.disparoCampanha.updateMany({ where: { assistenteId, status: 'RUNNING', erro: { not: null } }, data: { erro: null } })
@@ -671,7 +688,7 @@ export async function reconciliar(agora = new Date(), limite = 20): Promise<{ re
     if (id) {
       await prisma.disparoMensagem.update({ where: { id: m.id }, data: { status: 'ACEITA', providerId: id, aceitaEm: desde, erroClasse: null, ultimoErro: null } }).catch(() => undefined)
       await prisma.disparoTentativa.create({ data: { mensagemId: m.id, numero: m.tentativas, inicio: agora, fim: new Date(), resultado: 'RECONCILIADA', erro: `Encontrada no ${ig ? 'Instagram' : 'WhatsApp'}: tinha saído` } })
-      await avancarSequencia({ id: m.id, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: m.passo, assistenteId: m.assistenteId, tipo: m.tipo, midiaId: m.midiaId, tentativas: m.tentativas, travadaEm: agora }, (m.campanha.conteudo as unknown as Conteudo).passos ?? [], agora)
+      await avancarSequencia({ id: m.id, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: m.passo, assistenteId: m.assistenteId, tipo: m.tipo, midiaId: m.midiaId, tentativas: m.tentativas, travadaEm: agora }, m.campanha.conteudo as unknown as Conteudo, agora)
       await evento({ usuarioId: m.campanha.usuarioId, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, mensagemId: m.id, tipo: 'RECONCILIADA', descricao: `A mensagem tinha saído: confirmada no ${ig ? 'Instagram' : 'WhatsApp'}, sem reenviar` })
       reconciliadas += 1
     } else if (agora.getTime() - desde.getTime() > RECONCILIAR_ATE_MS) {
@@ -694,7 +711,7 @@ export async function decidirMensagem(mensagemId: string, decisao: 'REENVIAR' | 
     await prisma.disparoDestinatario.updateMany({ where: { id: m.destinatarioId, status: 'FALHOU' }, data: { status: 'EM_ANDAMENTO' } })
   } else {
     await prisma.disparoMensagem.update({ where: { id: m.id }, data: { status: 'ACEITA', aceitaEm: m.aceitaEm ?? new Date(), erroClasse: null, ultimoErro: 'Considerada enviada por decisão manual' } })
-    await avancarSequencia({ id: m.id, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: m.passo, assistenteId: m.assistenteId, tipo: m.tipo, midiaId: m.midiaId, tentativas: m.tentativas, travadaEm: new Date() }, (m.campanha.conteudo as unknown as Conteudo).passos ?? [], new Date())
+    await avancarSequencia({ id: m.id, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, passo: m.passo, assistenteId: m.assistenteId, tipo: m.tipo, midiaId: m.midiaId, tentativas: m.tentativas, travadaEm: new Date() }, m.campanha.conteudo as unknown as Conteudo, new Date())
   }
   await evento({ usuarioId: m.campanha.usuarioId, campanhaId: m.campanhaId, destinatarioId: m.destinatarioId, mensagemId: m.id, tipo: decisao === 'REENVIAR' ? 'REENVIO_MANUAL' : 'CONSIDERADA_ENVIADA', autorNome })
 }
@@ -713,7 +730,9 @@ async function concluirTerminadas(agora: Date): Promise<number> {
     await prisma.disparoDestinatario.updateMany({ where: { campanhaId: c.id, status: 'EM_ANDAMENTO' }, data: { status: 'CONCLUIDO' } })
     if (await transicionar(c.id, falhas ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED', { de: ['RUNNING'], motivo: falhas ? `Concluída com ${falhas} falha(s)` : 'Todos os envios terminaram' })) {
       n += 1
-      await agendarRecorrencia(c.id, agora).catch(e => logger.warn({ err: e }, 'disparo: recorrência não agendada'))
+      // A próxima execução é agendada só na 1ª conclusão (depois de um remarketing ela conclui de novo).
+      const conclusoes = await prisma.disparoEvento.count({ where: { campanhaId: c.id, tipo: { in: ['STATUS_COMPLETED', 'STATUS_COMPLETED_WITH_ERRORS'] } } })
+      if (conclusoes <= 1) await agendarRecorrencia(c.id, agora).catch(e => logger.warn({ err: e }, 'disparo: recorrência não agendada'))
     }
   }
   return n
@@ -836,7 +855,8 @@ export async function destinatarioRecente(assistenteId: string, numero: string) 
   const tel = normalizarTelefone(numero)
   if (!tel) return null
   return prisma.disparoDestinatario.findFirst({
-    where: { telefone: tel, campanha: { assistenteId, iniciadaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } }, mensagens: { some: { status: { in: ['ACEITA', 'ENTREGUE', 'LIDA'] } } } },
+    // Campanha dos últimos 30 dias, ou remarketing enviado nos últimos 30 dias (a campanha pode ser mais antiga).
+    where: { telefone: tel, campanha: { assistenteId }, mensagens: { some: { status: { in: ['ACEITA', 'ENTREGUE', 'LIDA'] } } }, OR: [{ campanha: { iniciadaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } }, { mensagens: { some: { passo: { gte: PASSO_REMARKETING }, aceitaEm: { gte: new Date(Date.now() - 30 * 24 * 60 * MIN) } } } }] },
     orderBy: { criadoEm: 'desc' },
     select: { id: true, campanhaId: true, usuarioId: true, leadId: true, vendedorId: true, nome: true, respondeuEm: true, status: true, campanha: { select: { nome: true, config: true, finalidade: true, criadoPorId: true } } },
   })
@@ -896,7 +916,7 @@ export const PADRAO = CONFIG_PADRAO
 
 export type MotivoSituacao =
   | 'PREPARANDO' | 'AGENDADA' | 'NA_HORA' | 'NA_FILA' | 'ENVIANDO' | 'INTERVALO' | 'LIMITE_HORA' | 'LIMITE_DIA'
-  | 'FORA_DA_JANELA' | 'SEM_CONEXAO' | 'ATENDIMENTO' | 'PAUSADA' | 'TERMINADA' | 'PARADA'
+  | 'FORA_DA_JANELA' | 'SEM_CONEXAO' | 'ATENDIMENTO' | 'PAUSADA' | 'PAUSA_QUEDA' | 'TERMINADA' | 'PARADA'
 export interface SituacaoEnvio {
   motivo: MotivoSituacao
   titulo: string
@@ -942,7 +962,21 @@ export async function situacaoDoEnvio(campanhaId: string, agora = new Date()): P
   const motor = { ultimaRodadaEm: rod.qualquer?.em ?? null, origem: rod.qualquer?.origem ?? null, ultimaRotinaEm, rotinaParada }
   const s = (motivo: MotivoSituacao, titulo: string, texto: string, proximo: Date | null = null): SituacaoEnvio => ({ motivo, titulo, texto, proximoEnvioEm: proximo?.toISOString() ?? null, motor, tempos, remetente })
   const st = c.status as StatusCampanha
-  if (st === 'PAUSED') return s('PAUSADA', 'Pausada', 'Nenhuma mensagem nova sai até você clicar em “Retomar”.')
+  if (st === 'PAUSED') {
+    // Pausada sozinha porque o número caiu (o motivo fica em "erro"): diz se o número já voltou.
+    if (c.erro && !ig) {
+      const [a, naFila] = await Promise.all([
+        c.assistenteId ? prisma.assistenteComercial.findUnique({ where: { id: c.assistenteId }, select: { status: true, vendedor: { select: { nome: true } } } }) : null,
+        prisma.disparoMensagem.count({ where: { campanhaId, status: 'AGENDADA' } }),
+      ])
+      const nome = a?.vendedor.nome.split(/\s+/)[0] ?? 'remetente'
+      const fila = naFila ? ` ${naFila} mensage${naFila === 1 ? 'm espera' : 'ns esperam'} na fila.` : ''
+      return a?.status === 'CONECTADO'
+        ? s('PAUSA_QUEDA', 'Pausada: o número voltou', `O WhatsApp de ${nome} está conectado de novo. Clique em “Retomar”: a campanha continua de onde parou, sem repetir quem já recebeu.${fila}`)
+        : s('PAUSA_QUEDA', 'Pausada sozinha: o número caiu', `${c.erro.trim().replace(/\.*$/, '.')}${/Retomar/.test(c.erro) ? ' Quem já recebeu não recebe de novo.' : ' Depois de conectar, clique em “Retomar”: a campanha continua de onde parou, sem repetir quem já recebeu.'}${fila}`)
+    }
+    return s('PAUSADA', 'Pausada', 'Nenhuma mensagem nova sai até você clicar em “Retomar”.')
+  }
   if (['COMPLETED', 'COMPLETED_WITH_ERRORS', 'CANCELLED', 'ARCHIVED'].includes(st)) return s('TERMINADA', 'Terminada', 'Esta campanha não envia mais nada.')
   if (['DRAFT', 'NEEDS_REVIEW', 'READY'].includes(st)) return s('PARADA', 'Ainda não começou', st === 'READY' ? 'Pronta: clique em “Iniciar agora” ou confirme o agendamento.' : st === 'NEEDS_REVIEW' ? 'Esperando a aprovação do dono ou de um supervisor.' : 'Rascunho: prepare o público para revisar.')
   if (st === 'VALIDATING') return s('PREPARANDO', 'Preparando o público', 'O ARIES está montando a lista de quem recebe. Leva segundos.')
