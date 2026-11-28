@@ -5,7 +5,7 @@
 // os eventos brutos do Instagram já processados e leva fotos e áudios para o
 // armazenamento de arquivos (Vercel Blob). Cada ação roda em rodadas até acabar.
 import { useEffect, useState } from 'react'
-import { proLaboreApi, type EspacoBanco as Espaco } from '@/lib/proLaboreApi'
+import { proLaboreApi, type ArmazenamentoArquivos, type EspacoBanco as Espaco } from '@/lib/proLaboreApi'
 
 type Acao = 'eventos' | 'imagens' | 'midias' | 'compactar' | 'vercel'
 const ACOES: Array<{ acao: Exclude<Acao, 'compactar' | 'vercel'>; titulo: string; texto: string; botao: string; precisaBlob: boolean }> = [
@@ -44,9 +44,11 @@ export function EspacoBanco() {
     } finally { setOcupado(null) }
   }
 
-  if (!dados) return null
+  if (!dados) return <Armazenamento />
   const pct = Math.min(100, Math.round((dados.usadoMB / dados.limiteMB) * 100))
   return (
+    <>
+    <Armazenamento />
     <section className="pl-card" id="espaco" style={{ marginBottom: 20 }} data-espaco-banco>
       <div className="pl-card-head">
         <div>
@@ -124,6 +126,55 @@ export function EspacoBanco() {
           </tbody>
         </table>
       </div>
+    </section>
+    </>
+  )
+}
+
+/**
+ * Armazenamento de arquivos (Supabase): teste real de gravação e leitura. Quando o projeto passa de uma
+ * cota do plano, o Supabase responde 402 e bloqueia os arquivos (vídeos do Disparo, capas, importação
+ * do Instagram); aqui aparece o motivo e o que fazer.
+ */
+function Armazenamento() {
+  const [a, setA] = useState<ArmazenamentoArquivos | null>(null)
+  const [testando, setTestando] = useState(true)
+  const [erro, setErro] = useState<string | null>(null)
+  const pedir = () => proLaboreApi.sistema.armazenamento().then(x => { setA(x); setErro(null) }).catch(e => setErro(e instanceof Error ? e.message : 'Não deu para testar')).finally(() => setTestando(false))
+  const testar = () => { setTestando(true); void pedir() }
+  useEffect(() => { void pedir() }, [])
+  const tom = a?.situacao === 'OK' ? 'pl-alert-success' : a?.situacao === 'SEM_CONFIG' ? '' : 'pl-alert-error'
+  return (
+    <section className="pl-card" id="armazenamento" style={{ marginBottom: 20 }} data-armazenamento={a?.situacao ?? ''}>
+      <div className="pl-card-head">
+        <div>
+          <div className="pl-card-title">Armazenamento de arquivos (Supabase)</div>
+          <div className="pl-card-sub">Vídeos, fotos e documentos da Biblioteca do Disparo, stories guardados e fotos do sistema. No plano gratuito: 1 GB de arquivos e uma cota de download por mês. Cada vídeo enviado numa campanha é baixado pelo servidor do WhatsApp uma vez por contato.</div>
+        </div>
+        <button type="button" className="pl-btn" disabled={testando} onClick={testar} data-testar-armazenamento>{testando ? 'Testando…' : 'Testar de novo'}</button>
+      </div>
+      {erro && <div className="pl-alert pl-alert-error" role="alert">{erro}</div>}
+      {!a && !erro && <p className="pl-hint" aria-busy="true">Testando o armazenamento…</p>}
+      {a && (
+        <>
+          <div className={`pl-alert ${tom}`} role="status" data-situacao-armazenamento={a.situacao}>
+            <b>{a.situacao === 'OK' ? 'Funcionando.' : a.situacao === 'BLOQUEADO' ? 'Bloqueado pela cota do plano.' : a.situacao === 'SEM_CONFIG' ? 'Não configurado.' : 'Com erro.'}</b> {a.mensagem}
+            {(a.leitura != null || a.gravacao != null) && <span className="pl-hint"> (resposta do Supabase: leitura {a.leitura ?? '—'}, gravação {a.gravacao ?? '—'})</span>}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '10px 0 0' }}>
+            <b style={{ fontSize: 18 }}>~{num(a.arquivos.mb)} MB</b>
+            <span className="pl-hint">em {num(a.arquivos.quantidade)} arquivo(s) da Biblioteca e dos stories desta loja ({num(a.arquivos.videos)} vídeo(s), ~{num(a.arquivos.videosMB)} MB) · limite grátis {num(a.limiteGratisMB)} MB</span>
+          </div>
+          {a.situacao === 'BLOQUEADO' && (
+            <ol className="pl-hint" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
+              <li>Abra supabase.com, entre no projeto do ARIES e veja <b>Usage</b>: qual cota passou (Storage size = espaço; Egress = download).</li>
+              <li>Se for <b>espaço</b>: mude o plano (Pro). Arquivar na Biblioteca não apaga o arquivo do armazenamento; trazer de novo do Instagram não faz mais cópias.</li>
+              <li>Se for <b>download (Egress)</b>: mude o plano (Pro) para liberar já, ou espere o ciclo do mês virar. Campanhas com vídeo para muitos contatos gastam bastante.</li>
+              <li>Depois, clique em <b>Testar de novo</b> aqui.</li>
+            </ol>
+          )}
+        </>
+      )}
     </section>
   )
 }

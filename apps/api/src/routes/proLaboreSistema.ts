@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma'
 import { requireDono, requireProLaboreAuth } from '../middleware/authProLabore'
 import { tamanhoDoBanco } from '../lib/bancoDisponivel'
 import { ErroEspaco, liberarEspaco, painelEspaco } from '../lib/espacoBanco'
+import { testarArmazenamento } from '../lib/armazenamento'
 import { ErroAuditoria, auditarDados, vendasDoMes, corrigirDados, desfazerCorrecao } from '../lib/auditoriaDados'
 import { conferirMeses } from '../lib/conferenciaMensal'
 import { ErroCopia, iniciarExportacao, iniciarRestauracao, linkDaCopia, listarCopias, manifestoDaCopia, restauracaoPermitida, rodadaExportacao, rodadaRestauracao } from '../lib/copiaSeguranca'
@@ -28,6 +29,24 @@ const dono = [requireProLaboreAuth, requireDono]
 // Espaço do banco: o que mais ocupa e o que dá para liberar sem perder nada.
 router.get('/sistema/espaco', ...dono, async (_req: Request, res: Response) => {
   res.json(await painelEspaco())
+})
+
+// Armazenamento de arquivos (Supabase): teste real de leitura e gravação e o quanto a Biblioteca do
+// Disparo e os stories guardados desta loja ocupam (cada arquivo contado uma vez). O 402 aparece aqui com a explicação.
+router.get('/sistema/armazenamento', ...dono, async (req: Request, res: Response) => {
+  const u = req.proLaboreUser!.sub
+  const [teste, [uso]] = await Promise.all([
+    testarArmazenamento(),
+    prisma.$queryRawUnsafe<Array<{ n: bigint; bytes: bigint; videos: bigint; videosBytes: bigint }>>(`
+      SELECT count(*) AS n, COALESCE(sum(t), 0)::bigint AS bytes, count(*) FILTER (WHERE v) AS videos, COALESCE(sum(t) FILTER (WHERE v), 0)::bigint AS "videosBytes" FROM (
+        SELECT DISTINCT ON (u) u, t, v FROM (
+          SELECT "blobUrl" AS u, tamanho AS t, tipo = 'VIDEO' AS v FROM pro_labore_disparo_midias WHERE "usuarioId" = $1 AND "blobAcesso" = 'supabase' AND "blobUrl" IS NOT NULL AND status = 'PRONTA'
+          UNION ALL SELECT "arquivoBlobUrl", COALESCE("arquivoTamanho", 0), "arquivoMime" LIKE 'video/%' FROM pro_labore_social_media_midias sm JOIN pro_labore_social_media_contas c ON c.id = sm."contaId" WHERE c."usuarioId" = $1 AND sm."arquivoBlobUrl" LIKE 'supabase://%'
+        ) a ORDER BY u
+      ) x`, u),
+  ])
+  const mb = (b: bigint) => Math.round((Number(b) / (1024 * 1024)) * 10) / 10
+  res.json({ ...teste, arquivos: { quantidade: Number(uso.n), mb: mb(uso.bytes), videos: Number(uso.videos), videosMB: mb(uso.videosBytes) }, limiteGratisMB: 1024 })
 })
 
 // Uma rodada (tempo limitado): a tela chama de novo enquanto houver restantes.

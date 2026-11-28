@@ -406,7 +406,7 @@ export default function ProLaboreConfiguracoesPage() {
 }
 
 type GrupoConfig = { id: string; rotulo: string; descricao: string; corpo: ReactNode }
-const GRUPO_DA_ANCORA: Record<string, string> = { auditoria: 'dados', copia: 'dados', espaco: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
+const GRUPO_DA_ANCORA: Record<string, string> = { auditoria: 'dados', copia: 'dados', espaco: 'dados', armazenamento: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
 
 /** Índice à esquerda (no celular, no topo) e o grupo escolhido; o grupo fica no endereço (?secao=). */
 function IndiceConfig({ grupos }: { grupos: GrupoConfig[] }) {

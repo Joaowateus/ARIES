@@ -23,6 +23,7 @@ import app from '../src/app'
 const objetos = new Map<string, Buffer>()
 const pedidos: string[] = []
 let recusarPutDireto = false
+let cotaEstourada = false
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 7)])
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 3)])
 const MP4 = (n: number) => { const b = Buffer.alloc(n, 1); b.write('ftypisom', 4, 'ascii'); b.writeUInt32BE(24, 0); return b }
@@ -33,6 +34,7 @@ const falso = http.createServer(async (req, res) => {
   pedidos.push(`${req.method} ${caminho}`)
   const json = (s: number, j: unknown) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)) }
   const b = await corpo(req)
+  if (cotaEstourada && caminho.startsWith('/storage/')) return json(402, { statusCode: '402', error: 'Payment Required', message: 'Service for this project is restricted due to the following violations: exceed_storage_size_quota' })
   if (caminho === '/storage/v1/bucket') return json(200, { name: 'aries-arquivos' })
   let m = caminho.match(/^\/storage\/v1\/object\/upload\/sign\/aries-arquivos\/(.+)$/)
   if (m && req.method === 'POST') return json(200, { url: `/object/upload/sign/aries-arquivos/${m[1]}?token=tk-${m[1].length}` })
@@ -194,6 +196,30 @@ test('Instagram: sem conta conectada explica; com conta lista e traz reels (com 
   const car = await api('POST', '/instagram/importar', { mediaId: '1790002' })
   assert.equal((car.corpo.criadas as unknown[]).length, 2, 'carrossel traz cada foto')
   assert.equal(((await api('GET', '/instagram')).corpo.itens as Array<{ importada: boolean }>).filter(x => x.importada).length, 2, 'marca as já trazidas')
+  // Trazer de novo: reaproveita o que já está na Biblioteca (não baixa nem guarda outra cópia).
+  const antes = await prisma.disparoMidia.count({ where: { usuarioId: lojaId } })
+  const gravacoes = pedidos.filter(p => p.startsWith('POST /storage/v1/object/aries-arquivos/')).length
+  const de_novo = await api('POST', '/instagram/importar', { mediaId: '1790001' })
+  assert.equal(de_novo.status, 201)
+  const c0 = (de_novo.corpo.criadas as Array<{ id: string; jaExistia?: boolean }>)[0]
+  assert.equal(c0.id, id.id)
+  assert.equal(c0.jaExistia, true)
+  assert.equal(await prisma.disparoMidia.count({ where: { usuarioId: lojaId } }), antes, 'nenhum registro novo')
+  assert.equal(pedidos.filter(p => p.startsWith('POST /storage/v1/object/aries-arquivos/')).length, gravacoes, 'nenhum arquivo novo no armazenamento')
+  // Supabase bloqueado pela cota (402): a importação explica o motivo e o teste de Configurações também.
+  cotaEstourada = true
+  try {
+    const bloq = await api('POST', '/instagram/importar', { mediaId: '1790001', comoImagem: true })
+    assert.equal(bloq.status, 502)
+    assert.match(String(bloq.corpo.error), /bloqueou o armazenamento de arquivos \(402\).*cota do plano/)
+    const r = await fetch(`${base}/pro-labore/sistema/armazenamento`, { headers: { Authorization: `Bearer ${tok()}` } })
+    const j = await r.json() as { situacao: string; mensagem: string; gravacao: number }
+    assert.equal(j.situacao, 'BLOQUEADO')
+    assert.equal(j.gravacao, 402)
+    assert.match(j.mensagem, /Usage/)
+  } finally { cotaEstourada = false }
+  const r2 = await fetch(`${base}/pro-labore/sistema/armazenamento`, { headers: { Authorization: `Bearer ${tok()}` } })
+  assert.equal(((await r2.json()) as { situacao: string }).situacao, 'OK')
 })
 
 test('Instagram sem limite: página a página até a primeira postagem; capa do reels como imagem', async t => {
