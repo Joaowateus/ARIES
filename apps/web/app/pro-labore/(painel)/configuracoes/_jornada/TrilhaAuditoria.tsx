@@ -4,6 +4,11 @@
 // e novo. Dono vê tudo; supervisor vê a da equipe (matriz 4.7). Só leitura.
 import { useEffect, useState } from 'react'
 import { qualidadeApi, type EventoAuditoria } from '@/lib/proLaboreApi'
+import { NOME_ETAPA, NOME_MOTIVO } from '@/lib/etapasJornada'
+
+// Só a leitura muda: o valor gravado fica no title, a trilha continua intacta (01/12).
+const NOMES: Record<string, string> = { ...NOME_ETAPA, ...NOME_MOTIVO }
+const legivel = (v: string | null | undefined) => v == null ? '—' : <span title={NOMES[v] ? `gravado como ${v}` : undefined}>{NOMES[v] ?? v}</span>
 
 const ACAO = { CRIACAO: 'Criou', ALTERACAO: 'Alterou', EXCLUSAO: 'Apagou' } as const
 
@@ -41,8 +46,8 @@ export function TrilhaAuditoria() {
                 <td>{e.quem}</td>
                 <td>{ACAO[e.acao]} {e.oQue.toLowerCase()} <button type="button" className="pl-link" onClick={() => setF({ ...f, registroId: e.registroId })} title="Ver só este registro">#{e.registroId.slice(-6)}</button></td>
                 <td>{e.campo ?? '—'}</td>
-                <td style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{e.acao === 'ALTERACAO' ? e.valorAnterior ?? '—' : '—'}</td>
-                <td style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{e.acao === 'ALTERACAO' ? e.valorNovo ?? '—' : e.acao === 'CRIACAO' ? 'registro criado' : 'registro apagado'}</td>
+                <td style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{e.acao === 'ALTERACAO' ? legivel(e.valorAnterior) : '—'}</td>
+                <td style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{e.acao === 'ALTERACAO' ? legivel(e.valorNovo) : e.acao === 'CRIACAO' ? 'registro criado' : 'registro apagado'}</td>
               </tr>
             ))}</tbody></table>
         </div>
