@@ -14,15 +14,15 @@ import { Agora, Cabecalho, Detalhes, Lente, TelaVazia, fmtValor } from '../../_p
 const CONTEUDO: Record<string, { hoje: Array<{ texto: string; href: string }>; extensao: string }> = {
   'estoque-demanda': {
     hoje: [{ texto: 'Motos do estoque (Conversas › Estoque)', href: '/pro-labore/whatsapp' }, { texto: 'Estoque no espaço do Social Media', href: '/pro-labore/sm/estoque' }, { texto: 'Modelos que os clientes pedem (CRM)', href: '/pro-labore/leads' }],
-    extensao: 'As regras de "o que está parado" e de ligar moto e lead ainda não foram aprovadas: ficam como ponto de extensão.',
+    extensao: 'Para mostrar o que está parado e ligar cada moto aos leads interessados, faltam duas regras que precisam da aprovação do dono: o que conta como moto parada e como uma moto fica ligada a um lead.',
   },
   'pos-venda': {
     hoje: [{ texto: 'Etapas de pós-venda de cada cliente (CRM, oportunidades vendidas)', href: '/pro-labore/leads' }, { texto: 'Atividades de entrega e revisão', href: '/pro-labore/atividades' }],
-    extensao: 'Os pedidos de indicação e as regras detalhadas do pós-venda ainda não foram aprovados: ficam como ponto de extensão.',
+    extensao: 'Os pedidos de indicação e as regras detalhadas do pós-venda ainda precisam da aprovação do dono.',
   },
   'origem-vendas': {
     hoje: [{ texto: 'Funil mensal e gastos com anúncio (Indicadores)', href: '/pro-labore/indicadores' }, { texto: 'Campanhas e anúncios (Tráfego)', href: '/pro-labore/trafego' }],
-    extensao: 'O custo por venda de cada origem chega com os detectores de Marketing (onda 4).',
+    extensao: 'O custo por venda de cada origem entra quando os detectores de Marketing forem ligados.',
   },
   'metas-premissas': {
     hoje: [{ texto: 'Meta anual, metas e tetos (Configurações)', href: '/pro-labore/configuracoes' }, { texto: 'Premissas da jornada, régua e detectores (Configurações)', href: '/pro-labore/configuracoes#detectores' }],
@@ -30,7 +30,7 @@ const CONTEUDO: Record<string, { hoje: Array<{ texto: string; href: string }>; e
   },
   playbook: {
     hoje: [{ texto: 'Roteiro do robô e respostas prontas (Conversas)', href: '/pro-labore/whatsapp' }],
-    extensao: 'O playbook completo da loja ainda não foi definido: fica como ponto de extensão.',
+    extensao: 'O playbook completo da loja ainda não foi definido.',
   },
 }
 
@@ -56,7 +56,8 @@ export default function AbaExtensaoPage() {
             <li key={l.href + l.texto} className="ar-fila-item"><div className="ar-fila-titulo">{l.texto}</div><Link className="pl-btn" href={l.href}>Abrir</Link></li>
           ))}</ul>
           {chave === 'metas-premissas' && usuario?.papel === 'DONO' && <OrcamentoAnuncio />}
-          <div className="ar-vazio" style={{ marginTop: 14, textAlign: 'left' }} data-ponto-extensao><b>Ponto de extensão.</b> {c.extensao}</div>
+          {/* Texto para quem usa a tela (01/12): sai o termo interno "ponto de extensão". */}
+          <div className="ar-vazio" style={{ marginTop: 14, textAlign: 'left' }} data-ponto-extensao><b>{chave === 'metas-premissas' ? 'Como funciona.' : 'O que falta.'}</b> {c.extensao}</div>
           <Detalhes titulo="Sobre esta aba"><p style={{ margin: 0 }}>Para: {aba.paraQuem}. Pergunta: {aba.pergunta} Ação principal: {aba.acaoPrincipal}.</p></Detalhes>
         </div>
       </div>

@@ -136,6 +136,16 @@ function OcorrenciasConteudo() {
   function prazoVencido(o: Ocorrencia): boolean {
     return !!o.prazoCorrecao && (o.status === 'ABERTA' || o.status === 'EM_PRAZO') && new Date(o.prazoCorrecao) < new Date()
   }
+  const [agoraMs] = useState(() => Date.now())
+  const diasDesde = (iso: string) => Math.max(1, Math.floor((agoraMs - new Date(iso).getTime()) / 86_400_000))
+  // Ordem de ação (01/12): vencidas primeiro (as graves no topo), depois as abertas, e as encerradas por último.
+  const PESO_GRAVIDADE: Record<string, number> = { GRAVISSIMA: 0, GRAVE: 1, MODERADA: 2, LEVE: 3 }
+  const aberta = (o: Ocorrencia) => o.status === 'ABERTA' || o.status === 'EM_PRAZO'
+  const ordenadas = [...ocorrencias].sort((a, b) =>
+    Number(prazoVencido(b)) - Number(prazoVencido(a))
+    || Number(aberta(b)) - Number(aberta(a))
+    || (PESO_GRAVIDADE[a.gravidade] ?? 9) - (PESO_GRAVIDADE[b.gravidade] ?? 9)
+    || new Date(b.dataOcorrencia).getTime() - new Date(a.dataOcorrencia).getTime())
 
   // --- Modal de criação ---
 
@@ -358,7 +368,7 @@ function OcorrenciasConteudo() {
             <div className="pl-kpi-value">{resumo.abertas}</div>
           </div>
           <div className="pl-kpi">
-            <div className="pl-kpi-label">Prazos vencendo esta semana</div>
+            <div className="pl-kpi-label">Prazo vencido ou vencendo em 7 dias</div>
             <div className="pl-kpi-value">{resumo.prazosVencendo}</div>
           </div>
           <div className="pl-kpi">
@@ -429,7 +439,7 @@ function OcorrenciasConteudo() {
               </tr>
             </thead>
             <tbody>
-              {ocorrencias.map(o => (
+              {ordenadas.map(o => (
                 <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => abrirDetalhe(o.id)}>
                   <td className="pl-mono">{o.protocolo}</td>
                   <td>{o.vendedor?.nome ?? vendedorNome(o.vendedorId)}</td>
@@ -439,7 +449,7 @@ function OcorrenciasConteudo() {
                   <td>
                     {o.prazoCorrecao ? (
                       <span className={prazoVencido(o) ? 'pl-delta down' : undefined} style={prazoVencido(o) ? { display: 'inline-flex' } : undefined}>
-                        {new Date(o.prazoCorrecao).toLocaleDateString('pt-BR')}{prazoVencido(o) ? ' (vencido)' : ''}
+                        {new Date(o.prazoCorrecao).toLocaleDateString('pt-BR')}{prazoVencido(o) ? ` · venceu há ${diasDesde(o.prazoCorrecao)} ${diasDesde(o.prazoCorrecao) === 1 ? 'dia' : 'dias'}` : ''}
                       </span>
                     ) : <span style={{ color: 'var(--pl-ink-muted)', fontSize: 13 }}>—</span>}
                   </td>

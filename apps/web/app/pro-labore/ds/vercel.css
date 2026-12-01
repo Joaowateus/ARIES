@@ -242,3 +242,12 @@
 .dp-taxa-linha { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 64px; }
 .dp-taxa-linha b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pl-ink-1); }
 .dp-taxa-linha small { font-size: 11px; color: var(--pl-ink-muted); }
+
+/* ---------- Ocorrências (fase 3): "Leve" não é verde (verde parecia "tudo bem") ---------- */
+.pl-app[data-theme] .pl-gravidade-badge.leve { color: var(--pl-ink-2); background: var(--pl-surface-3); }
+.pl-rn-onde { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--pl-ink-2); }
+
+/* ---------- Vendas e pagamentos (fase 3): cabeçalho de cada mês com o total ---------- */
+.pl-vd-mes td { background: var(--pl-surface-2); border-top: 1px solid var(--pl-border); padding: 10px 12px !important; }
+.pl-vd-mes b { font-size: 13.5px; font-weight: 600; color: var(--pl-ink-1); margin-right: 12px; }
+.pl-vd-mes span { font-size: 12.5px; color: var(--pl-ink-2); font-variant-numeric: tabular-nums; }
