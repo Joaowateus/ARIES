@@ -411,7 +411,11 @@ export async function lenteDoHoje(pessoa: Pessoa, agora = new Date()): Promise<L
     // Três maiores riscos: métricas principais em faixa crítica; três maiores Recomendações por impacto.
     const chaves = ['previsao_fechamento', 'tempo_primeira_resposta', 'conversao_lead_venda', 'aprovacao_credito', 'leads_parados', 'atividades_atrasadas', 'custo_por_lead']
     const leituras = await Promise.all(chaves.map(c => principalDe(pessoa, c, agora)))
-    const riscos = leituras.filter((l): l is Leitura => !!l && l.faixa === 'CRITICO').slice(0, 3)
+    // No 1º dia do mês as métricas do mês têm um dia de amostra: não viram "risco crítico" (01/12).
+    // Os retratos de agora (leads parados, atividades atrasadas) continuam valendo.
+    const diaUm = hojeBrt(agora).endsWith('-01')
+    const DO_MES = new Set(['previsao_fechamento', 'tempo_primeira_resposta', 'conversao_lead_venda', 'aprovacao_credito', 'custo_por_lead'])
+    const riscos = leituras.filter((l): l is Leitura => !!l && l.faixa === 'CRITICO' && !(diaUm && DO_MES.has(l.chave))).slice(0, 3)
     itens = [
       ...riscos.map(l => ({ tipo: 'RISCO' as const, id: null, codigo: null, achado: `${l.nome} em faixa crítica`, evidencia: l.anterior?.valor != null ? `agora ${fmtValor(l.valor, l.unidade)}; mesmo período do mês anterior: ${fmtValor(l.anterior.valor, l.unidade)}` : `padrão da loja: ${l.padrao != null ? fmtValor(l.padrao, l.unidade) : 'sem histórico'}`, forca: null, acao: { rotulo: 'Perguntar ao ARIES por quê', href: `/pro-labore/pergunte?q=${encodeURIComponent(`Por que ${l.nome.toLowerCase()} está crítico?`)}` }, podeAceitar: false, podeDescartar: false })),
       ...(await recsVisiveis(pessoa, {})).map(r => recParaLente(r, pessoa)),

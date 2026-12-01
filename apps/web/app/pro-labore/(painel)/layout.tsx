@@ -592,7 +592,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
               <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
                 <AriesUi>{nova && abaAtual && !abaAtual.proprio && !pathname.startsWith('/pro-labore/aba/') ? <TelaPadrao aba={abaAtual}>{children}</TelaPadrao> : children}</AriesUi>
-                {nova && <AtalhoAries />}
+                {nova && !pathname.startsWith('/pro-labore/pergunte') && <AtalhoAries /> /* na própria aba Pergunte o atalho flutuante cobria o botão Perguntar */}
               </TelasContext.Provider>
               </ParaHojeContext.Provider>
               </NavModulosContext.Provider>
