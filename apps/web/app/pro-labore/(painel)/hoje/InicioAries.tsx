@@ -242,6 +242,9 @@ type Meta = { meta?: number; metaVendas?: number; vendas?: number | null; diasRe
 const metaDe = (m: Leituras) => (m.vendas_por_dia_necessarias?.detalhe ?? {}) as Meta
 function Saude({ m, faturamento }: { m: Leituras; faturamento: number | null }) {
   const p = useContext(ParaHojeContext)
+  // No 1º dia do mês os medidores do mês ainda não dizem nada: sem "Crítico" (01/12), como nos números das abas.
+  const [comecou] = useState(() => new Date(Date.now() - 3 * 3600e3).toISOString().slice(8, 10) === '01')
+  const doMes = (f: Faixa | undefined) => (comecou ? undefined : f)
   const meta = metaDe(m)
   const vendas = m.vendas?.valor ?? null
   const conv = m.conversao_lead_venda
@@ -251,9 +254,9 @@ function Saude({ m, faturamento }: { m: Leituras; faturamento: number | null }) 
   const pctFat = faturamento != null && meta.meta ? faturamento / meta.meta : null
   const itens: Array<{ chave: string; nome: string; faixa: Faixa | undefined; valor: string; pct: number | null; href: string }> = [
     // Faixa da previsão de fechamento (só gestão vê); sem ela, o medidor mostra o quanto já foi da meta, sem cor.
-    { chave: 'meta', nome: 'Meta de faturamento', faixa: m.previsao_fechamento?.faixa, valor: pctFat == null ? (faturamento == null ? '—' : 'sem meta') : `${Math.round(pctFat * 100)}% da meta`, pct: pctFat, href: '/pro-labore/indicadores' },
-    { chave: 'vendas', nome: 'Ritmo de vendas', faixa: m.vendas?.faixa, valor: vendas == null ? '—' : meta.metaVendas ? `${n(vendas)} de ${n(Math.ceil(meta.metaVendas))}` : `${n(vendas)} vendas`, pct: vendas != null && meta.metaVendas ? vendas / meta.metaVendas : null, href: '/pro-labore/vendas' },
-    { chave: 'conversao', nome: 'Conversão comercial', faixa: conv?.faixa, valor: conv?.valor == null ? '—' : compacto(conv.valor, 'PCT'), pct: conv?.valor != null && conv.padrao ? conv.valor / conv.padrao : null, href: '/pro-labore/indicadores' },
+    { chave: 'meta', nome: 'Meta de faturamento', faixa: doMes(m.previsao_fechamento?.faixa), valor: pctFat == null ? (faturamento == null ? '—' : 'sem meta') : `${Math.round(pctFat * 100)}% da meta`, pct: pctFat, href: '/pro-labore/indicadores' },
+    { chave: 'vendas', nome: 'Ritmo de vendas', faixa: doMes(m.vendas?.faixa), valor: vendas == null ? '—' : meta.metaVendas ? `${n(vendas)} de ${n(Math.ceil(meta.metaVendas))}` : `${n(vendas)} vendas`, pct: vendas != null && meta.metaVendas ? vendas / meta.metaVendas : null, href: '/pro-labore/vendas' },
+    { chave: 'conversao', nome: 'Conversão comercial', faixa: doMes(conv?.faixa), valor: conv?.valor == null ? '—' : compacto(conv.valor, 'PCT'), pct: conv?.valor != null && conv.padrao ? conv.valor / conv.padrao : null, href: '/pro-labore/indicadores' },
     { chave: 'atendimento', nome: 'Atendimento em dia', faixa: m.atividades_atrasadas?.faixa, valor: atrasadas == null ? '—' : atrasadas ? `${n(atrasadas)} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : 'nada atrasado', pct: totalDia == null ? null : totalDia === 0 ? 1 : (emDia ?? 0) / totalDia, href: '/pro-labore/atividades' },
   ]
   return (

@@ -270,3 +270,21 @@
 
 /* Vendas: comissão de venda sem vendedor (não some como "tudo pago") (01/12) */
 .pl-cms-totais .pl-cms-sem-vendedor { display: block; margin-top: 2px; color: var(--pl-warning, #fbbf24); }
+
+/* Celular (01/12) */
+/* Grupo de ações da página: podia ficar mais largo que a tela e ser cortado à esquerda (Financeiro). */
+.ar-acoes-pagina > div { flex: 0 1 auto; min-width: 0; max-width: 100%; justify-content: flex-end; }
+.ar-pg-sugestoes .pl-btn { text-align: left; }
+@media (max-width: 640px) {
+  .ar-agora .ar-num-sub, .ar-agora.compacta .ar-num-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+}
+
+/* Tema claro no Início: a tela do Início é sempre escura e o topo fica transparente por
+   cima dela; sem isto o título e "Pergunte ao ARIES" ficavam escuro sobre escuro (01/12). */
+.pl-app[data-theme="light"] .pl-main:has(.ia-embutida) .pl-topbar-v2 {
+  --pl-surface: #0a0a0a; --pl-surface-2: #111111; --pl-surface-3: #1a1a1a;
+  --pl-ink-1: #ededed; --pl-ink-2: #a1a1a1; --pl-ink-muted: #8f8f8f;
+  --pl-border: #1f1f1f; --pl-border-strong: #2e2e2e;
+  --pl-accent: #ededed; --pl-accent-ink: #0a0a0a; --pl-accent-soft: rgba(255, 255, 255, .06);
+  color: #ededed;
+}
