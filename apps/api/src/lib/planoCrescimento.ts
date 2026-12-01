@@ -158,7 +158,8 @@ function pilarAquisicao(m: MetricasNegocio, metas: MetasCrescimento): Pilar {
 }
 
 function pilarConversao(m: MetricasNegocio, metas: MetasCrescimento): Pilar {
-  const ticketEstavelOuCrescendo = m.ticketMedioAnterior === 0 || m.ticketMedioAtual >= m.ticketMedioAnterior
+  // Sem venda no mês não há ticket para medir: o critério não conta como cumprido (01/12).
+  const ticketEstavelOuCrescendo = m.ticketMedioAtual > 0 && (m.ticketMedioAnterior === 0 || m.ticketMedioAtual >= m.ticketMedioAnterior)
   const vendasEstaveisOuCrescendo = m.quantidadeVendasAnterior === 0 || m.quantidadeVendasAtual >= m.quantidadeVendasAnterior
 
   const gates: Gate[] = [

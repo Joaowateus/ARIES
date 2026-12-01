@@ -267,3 +267,6 @@
 .ar-pg-grupo-nome { display: block; margin-bottom: 6px; font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--pl-ink-3, #8f8f8f); }
 .ar-pg-sugestoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .ar-pg-sugestoes .pl-btn { font-size: 13px; }
+
+/* Vendas: comissão de venda sem vendedor (não some como "tudo pago") (01/12) */
+.pl-cms-totais .pl-cms-sem-vendedor { display: block; margin-top: 2px; color: var(--pl-warning, #fbbf24); }
