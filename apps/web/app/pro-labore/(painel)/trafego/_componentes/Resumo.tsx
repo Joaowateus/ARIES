@@ -35,7 +35,7 @@ function Nota({ nota }: { nota: number | null }) {
 export default function Resumo({ analise }: { analise: AnaliseTrafego }) {
   const c = analise.conta.moeda
   const { auditoria, ritmoMes: r } = analise
-  const prioridades = analise.diagnostico.filter(d => d.nivel === 'critico' || d.nivel === 'atencao').slice(0, 4)
+  const prioridades = analise.diagnostico.filter(d => d.nivel === 'critico' || d.nivel === 'atencao').slice(0, 3)
   const okCount = auditoria.itens.filter(i => i.status === 'ok').length
   const avaliados = auditoria.itens.filter(i => i.status !== 'sem_dado').length
   const mesNome = new Date(`${r.mes}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long' })
@@ -66,7 +66,7 @@ export default function Resumo({ analise }: { analise: AnaliseTrafego }) {
 
       <div className="pl-tf-resumo-lado">
         <div className="pl-card">
-          <div className="pl-card-title">Prioridades agora</div>
+          <div className="pl-tf-prio-cab"><div className="pl-card-title">Prioridades agora</div><button type="button" className="pl-link-action" onClick={() => irPara('tf-melhorar')}>Ver o diagnóstico ›</button></div>
           {prioridades.length === 0 ? <p className="pl-hint" style={{ marginTop: 8 }}>Nada crítico no período. 👏</p> : (
             <ol className="pl-tf-prioridades">
               {prioridades.map((p, i) => (

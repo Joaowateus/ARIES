@@ -5,7 +5,7 @@
 // os envios por dia, as campanhas em andamento com o progresso, as melhores taxas de resposta e a
 // atividade. Tudo vem do servidor (as mesmas tabelas do Disparo); a tabela completa de comparação
 // fica recolhida no fim.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { disparoApi, type VisaoGeralDisparo } from '@/lib/proLaboreApi'
 import { SeloStatus, erroDe, n, pct, useEscopo, useMeta } from './util'
 import { Quando, Segmentado, quandoTexto } from './ui'
@@ -53,7 +53,6 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
     return () => { vivo = false; clearInterval(t) }
   }, [dias, de])
   const agora = useAgora(!!d?.agora?.proximoEnvioEm)
-  const ranking = useMemo(() => (comp ?? []).filter(c => c.aceitas > 0 && (c.taxaResposta ?? 0) > 0).sort((a, b) => (b.taxaResposta ?? 0) - (a.taxaResposta ?? 0)).slice(0, 5), [comp])
   if (erro) return <div className="pl-alert pl-alert-error" role="alert">{erro}</div>
   if (!d) return <EsqueletoVisao />
   const semNada = d.campanhas.criadas === 0
@@ -62,6 +61,11 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
   // "Enviando" só conta campanha que está saindo de fato (a parada por número sem conexão vai para "Pedem atenção").
   const paradas = new Set(atencao.filter(a => a.motivo === 'SEM_CONEXAO' || a.motivo === 'PAUSA_QUEDA').map(a => a.id))
   const enviando = (d.andamento ?? []).filter(c => c.status === 'RUNNING' && !paradas.has(c.id)).length
+  const atencaoPorCampanha = Object.values(atencao.reduce<Record<string, { id: string; nome: string; itens: typeof atencao }>>((acc, a) => {
+    (acc[a.id] ??= { id: a.id, nome: a.nome, itens: [] }).itens.push(a)
+    return acc
+  }, {}))
+  const taxaPorCampanha = new Map((comp ?? []).map(c => [c.id, c.taxaResposta]))
   const faltaS = ag.proximoEnvioEm ? Math.max(0, Math.round((new Date(ag.proximoEnvioEm).getTime() - agora) / 1000)) : null
   const funil = [
     { rotulo: 'Destinatários', v: d.destinatarios, t: null as number | null, titulo: 'Quem entrou nas campanhas no período' },
@@ -71,7 +75,10 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
     { rotulo: 'Respostas', v: d.respostas, t: d.taxaResposta, titulo: 'Responderam (sobre as aceitas)' },
   ]
   const maxFunil = Math.max(1, ...funil.map(f => f.v))
-  const porDia = d.porDia ?? []
+  // Envios por dia começam no primeiro dia com envio (no mínimo 7 dias): sem 20 colunas vazias antes.
+  const porDiaTodos = d.porDia ?? []
+  const primeiroEnvio = porDiaTodos.findIndex(x => x.aceitas + x.falhas > 0)
+  const porDia = primeiroEnvio > 0 ? porDiaTodos.slice(Math.min(primeiroEnvio, Math.max(0, porDiaTodos.length - 7))) : porDiaTodos
   const maxDia = Math.max(1, ...porDia.map(x => x.aceitas + x.falhas))
   const falhasPeriodo = porDia.reduce((a, x) => a + x.falhas, 0)
   return (
@@ -88,8 +95,8 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
           <div className="dp-tile-sub">{!enviando && paradas.size ? `${n(paradas.size)} parada(s) esperando a conexão voltar` : enviando && faltaS == null ? 'esperando a próxima vaga do número' : faltaS != null ? `próxima mensagem ${faltaS > 0 ? `em ${faltaS} s` : 'agora'}${ag.intervaloSeg ? ` · 1 a cada ${ag.intervaloSeg} s` : ''}` : ag.naFila || ag.pausadas ? `${ag.naFila ? `${n(ag.naFila)} na fila` : ''}${ag.naFila && ag.pausadas ? ' · ' : ''}${ag.pausadas ? `${n(ag.pausadas)} pausada(s)` : ''}` : 'nenhuma campanha em andamento'}</div>
         </div>
         <a href="#dp-atencao" className={`dp-tile ${atencao.length ? 'atencao' : ''}`} data-tile="atencao" onClick={e => { if (!atencao.length) e.preventDefault() }}>
-          <div className="dp-tile-rotulo">Pedem atenção {atencao.length > 0 && <span className="dp-selo crit">{atencao.length}</span>}</div>
-          <div className="dp-tile-valor">{atencao.length ? n(atencao.length) : 'Tudo certo'}</div>
+          <div className="dp-tile-rotulo">Pedem atenção {atencaoPorCampanha.length > 0 && <span className="dp-selo crit">{atencaoPorCampanha.length}</span>}</div>
+          <div className="dp-tile-valor">{atencaoPorCampanha.length ? `${n(atencaoPorCampanha.length)} ${atencaoPorCampanha.length === 1 ? 'campanha' : 'campanhas'}` : 'Tudo certo'}</div>
           <div className="dp-tile-sub">{atencao.length ? atencao.slice(0, 2).map(a => a.titulo.toLowerCase()).join(' · ') : 'nenhuma campanha parada ou esperando decisão'}</div>
         </a>
         <div className="dp-tile" data-tile="agendadas">
@@ -115,11 +122,17 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
       {atencao.length > 0 && (
         <section className="pl-card dp-painel-atencao" id="dp-atencao" aria-label="Pedem atenção">
           <div className="dp-ph"><b>Pedem atenção</b><span>o que está parado ou esperando uma decisão</span></div>
+          {/* Agrupado por campanha (01/12): a mesma campanha com dois problemas aparece uma vez só. */}
           <ul className="dp-lista">
-            {atencao.map((a, i) => (
-              <li key={`${a.id}-${a.motivo}-${i}`} className="dp-item problema">
-                <div><div className="dp-item-titulo">{a.nome} <span className={`dp-selo ${a.motivo === 'SEM_CONEXAO' || a.motivo === 'PAUSA_QUEDA' ? 'crit' : 'warn'}`}>{a.titulo}</span></div><div className="dp-item-sub">{a.texto}</div></div>
-                <button type="button" className="pl-btn" onClick={() => abrir(a.id)}>Abrir</button>
+            {atencaoPorCampanha.map(g => (
+              <li key={g.id} className="dp-item problema">
+                <div style={{ minWidth: 0 }}>
+                  <div className="dp-item-titulo">{g.nome}</div>
+                  {g.itens.map((a, i) => (
+                    <div key={`${a.motivo}-${i}`} className="dp-atencao-motivo"><span className={`dp-selo ${a.motivo === 'SEM_CONEXAO' || a.motivo === 'PAUSA_QUEDA' ? 'crit' : 'warn'}`}>{a.titulo}</span> <span className="dp-item-sub">{a.texto}</span></div>
+                  ))}
+                </div>
+                <button type="button" className="pl-btn" onClick={() => abrir(g.id)}>Abrir</button>
               </li>
             ))}
           </ul>
@@ -155,7 +168,7 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
             </section>
             <section className="pl-card dp-dias-painel" aria-label="Envios por dia">
               <div className="dp-ph"><b>Envios por dia</b><span>{falhasPeriodo ? <><i className="dp-leg falha" /> {n(falhasPeriodo)} falha(s)</> : 'sem falhas no período'}</span></div>
-              <div className="dp-colunas" role="img" aria-label={`Envios por dia nos últimos ${dias} dias`}>
+              <div className="dp-colunas" role="img" aria-label={`Envios por dia desde ${porDia[0]?.dia.split('-').reverse().join('/') ?? 'o início'}`}>
                 {porDia.map((x, i) => {
                   const total = x.aceitas + x.falhas
                   return (
@@ -170,9 +183,9 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
             </section>
           </div>
 
-          <div className="dp-linha3">
+          <div className="dp-linha3 dp-linha2">
             <section className="pl-card" aria-label="Em andamento">
-              <div className="dp-ph"><b>Em andamento</b><span>progresso de cada campanha</span></div>
+              <div className="dp-ph"><b>Em andamento</b><span>progresso e taxa de resposta de cada campanha</span></div>
               {!(d.andamento ?? []).length ? <p className="pl-hint">Nenhuma campanha enviando agora.</p> : (
                 <ul className="dp-lista">
                   {(d.andamento ?? []).map(c => {
@@ -181,25 +194,17 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
                     return (
                       <li key={c.id} className={`dp-item ${parada ? 'problema' : ''}`}>
                         <div style={{ minWidth: 0 }}>
-                          <div className="dp-item-titulo">{c.nome} <SeloStatus status={c.status} parada={parada} /></div>
+                          <div className="dp-item-titulo">{c.nome} <SeloStatus status={c.status} parada={parada} voltou={/voltou/i.test(c.situacao?.titulo ?? '')} /></div>
                           <div className="dp-barra-prog" aria-label={`${c.enviadas} de ${c.elegiveis}`}><i className="ok" style={{ width: `${(c.enviadas / tot) * 100}%` }} /><i className="falha" style={{ width: `${(c.falhas / tot) * 100}%` }} /><i className="parada" style={{ width: `${(c.paradas / tot) * 100}%` }} /></div>
                           <div className="dp-item-sub">{n(c.enviadas)} de {n(c.elegiveis)}{c.remetente ? ` · ${c.canal === 'INSTAGRAM' ? 'Instagram' : `WhatsApp de ${c.remetente}`}` : ''}{c.situacao && c.situacao.motivo !== 'ENVIANDO' ? ` · ${c.situacao.titulo.toLowerCase()}` : ''}</div>
                         </div>
+                        <span className="dp-taxa-linha" title="Taxa de resposta (respostas ÷ aceitas)"><b>{taxaPorCampanha.get(c.id) != null ? pct(taxaPorCampanha.get(c.id) ?? null) : '—'}</b><small>respostas</small></span>
                         <button type="button" className="pl-btn pl-btn-ghost" onClick={() => abrir(c.id)}>Abrir</button>
                       </li>
                     )
                   })}
                 </ul>
               )}
-            </section>
-            <section className="pl-card" aria-label="Melhor taxa de resposta">
-              <div className="dp-ph"><b>Melhor taxa de resposta</b><span>campanhas do período</span></div>
-              {!ranking.length ? <p className="pl-hint">Ainda sem respostas para comparar.</p> : ranking.map(c => (
-                <button key={c.id} type="button" className="dp-rank" onClick={() => abrir(c.id)}>
-                  <span className="dp-rank-nome">{c.nome}<span className="dp-rank-trilha"><i style={{ width: `${((c.taxaResposta ?? 0) / Math.max(0.1, ranking[0].taxaResposta ?? 0)) * 100}%` }} /></span></span>
-                  <b>{pct(c.taxaResposta)}</b>
-                </button>
-              ))}
             </section>
             <section className="pl-card" aria-label="Atividade">
               <div className="dp-ph"><b>Atividade</b><span>mais recentes</span></div>

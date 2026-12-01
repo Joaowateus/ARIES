@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import type { AnaliseTrafego, LinhaTabelaTrafego } from '@/lib/proLaboreApi'
 import { Abas } from '../../social-media/_componentes/viz'
-import { ROTULO_RESULTADO, compacto, moeda, num, pct } from './formato'
+import { ROTULO_RESULTADO, compacto, moeda, num, pct, etiquetasDoNome } from './formato'
 import { StatusObjeto } from './Criativos'
 
 type Nivel = 'campanhas' | 'conjuntos' | 'anuncios'
@@ -96,7 +96,12 @@ export default function TabelaTrafego({ analise, onFiltrar }: {
                         <img className="pl-tf-mini" src={(l.estrutura.miniatura ?? l.estrutura.imagem)!} alt="" loading="lazy" referrerPolicy="no-referrer" />
                       )}
                       <div>
-                        <b>{l.nome}</b>
+                        {(() => {
+                          const et = etiquetasDoNome(l.nome)
+                          return et
+                            ? <b className="pl-tf-etiquetas" title={l.nome}>{et.prefixo && <span className="pre">{et.prefixo}</span>}{et.partes.map((p, i) => <span key={i} className={i === 0 ? 'forte' : ''}>{p}</span>)}</b>
+                            : <b>{l.nome}</b>
+                        })()}
                         {nivel !== 'campanhas' && <small>{nivel === 'anuncios' ? `${l.campanhaNome} › ${l.adsetNome}` : l.campanhaNome}</small>}
                         {l.status && <small><StatusObjeto status={l.status} /></small>}
                       </div>

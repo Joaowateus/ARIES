@@ -203,3 +203,42 @@
 .pl-app[data-theme] .pl-hub-abas { border-bottom: 1px solid var(--pl-border); gap: 4px; }
 .pl-app[data-theme] .pl-hub-abas a { border-radius: 6px; }
 .pl-app[data-theme] .pl-hub-abas a:hover { background: var(--pl-surface-2); }
+
+/* =====================================================================
+   Telas (redesign Vercel, fase 2) · Tráfego
+   ===================================================================== */
+.pl-tf-herois { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0 8px; }
+.pl-tf-heroi { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--pl-border); border-radius: 12px; background: var(--pl-surface); min-width: 0; }
+.pl-tf-heroi-nome { font-size: 13px; color: var(--pl-ink-2); }
+.pl-tf-heroi-valor { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--pl-ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tf-heroi-pe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--pl-ink-muted); }
+.pl-tf-heroi-var { font-weight: 600; padding: 0 7px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-tf-heroi-var.melhor { color: var(--pl-good); background: color-mix(in srgb, var(--pl-good) 14%, transparent); }
+.pl-tf-heroi-var.pior { color: var(--pl-critical); background: color-mix(in srgb, var(--pl-critical) 14%, transparent); }
+.pl-tf-heroi-var.neutro { color: var(--pl-ink-2); background: var(--pl-surface-3); }
+
+.pl-tf-kpi-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 12px; }
+.pl-tf-kpi-grupo { border: 1px solid var(--pl-border); border-radius: 12px; background: var(--pl-surface); padding: 14px; min-width: 0; }
+.pl-tf-kpi-grupo > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 2px 10px; }
+.pl-tf-kpi-grupo > header b { font-size: 14px; font-weight: 600; color: var(--pl-ink-1); }
+.pl-tf-kpi-grupo > header span { font-size: 12.5px; color: var(--pl-ink-muted); }
+.pl-tf-kpi-grupo .pl-tf-kpis { margin: 0; }
+.pl-tf-kpi-grupo .pl-tf-kpis:empty::after { content: "Sem dado neste período"; font-size: 12.5px; color: var(--pl-ink-muted); }
+
+.pl-tf-etiquetas { display: flex; flex-wrap: wrap; gap: 4px; font-weight: 500; }
+.pl-tf-etiquetas span { font-size: 11.5px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--pl-surface-3); color: var(--pl-ink-2); white-space: nowrap; }
+.pl-tf-etiquetas span.forte { background: var(--pl-accent); color: var(--pl-accent-ink); font-weight: 600; }
+.pl-tf-etiquetas span.pre { background: transparent; border: 1px solid var(--pl-border); color: var(--pl-ink-muted); }
+
+.pl-tf-prio-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pl-app[data-theme] .pl-tf-conta { border-radius: 12px; }
+
+/* ---------- Disparo (fase 2) ---------- */
+.dp-linha3.dp-linha2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.dp-linha3.dp-linha2 > :last-child { grid-column: auto; }
+@media (max-width: 900px) { .dp-linha3.dp-linha2 { grid-template-columns: minmax(0, 1fr); } }
+.dp-atencao-motivo { margin-top: 6px; line-height: 1.45; }
+.dp-atencao-motivo .dp-item-sub { display: inline; }
+.dp-taxa-linha { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 64px; }
+.dp-taxa-linha b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pl-ink-1); }
+.dp-taxa-linha small { font-size: 11px; color: var(--pl-ink-muted); }

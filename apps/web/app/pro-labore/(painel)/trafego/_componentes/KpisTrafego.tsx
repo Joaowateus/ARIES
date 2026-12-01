@@ -55,28 +55,49 @@ export default function KpisTrafego({ analise }: { analise: AnaliseTrafego }) {
   const cliques = analise.funil.find(e => e.chave === 'cliquesLink')
   const crAnt = cr && cliques?.valorAnterior ? cr.valorAnterior / cliques.valorAnterior : null
   const temVideo = t.videoViews > 0
+  // Agrupados pela etapa da jornada (redesign Vercel, 01/12): cada grupo responde a uma pergunta.
   return (
-    <div className="pl-sv-kpis pl-tf-kpis">
-      <Kpi rotulo="Investimento" valor={moeda(t.gasto, c)} atual={t.gasto} anterior={ta.gasto} bom="neutro" destaque />
-      <Kpi rotulo="Impressões" valor={compacto(t.impressoes)} atual={t.impressoes} anterior={ta.impressoes} bom="sobe" />
-      <Kpi rotulo="Alcance" valor={compacto(t.alcance)} nota={analise.alcanceExato ? 'Pessoas únicas (dado da Meta)' : 'Aproximado (soma dos dias)'} atual={t.alcance} anterior={ta.alcance} bom="sobe" />
-      <Kpi rotulo="Frequência" valor={d.frequencia != null ? d.frequencia.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'} nota="Vezes que cada pessoa viu, em média" atual={d.frequencia} anterior={da.frequencia} bom="neutro" />
-      <Kpi rotulo="CPM" valor={moeda(d.cpm, c)} nota="Custo por mil impressões" atual={d.cpm} anterior={da.cpm} bom="desce" />
-      <Kpi rotulo="CTR (link)" valor={pct(d.ctr, 2)} nota={`CTR todos os cliques: ${pct(d.ctrTodos, 2)}`} atual={d.ctr} anterior={da.ctr} bom="sobe" pontos />
-      <Kpi rotulo="CPC (link)" valor={moeda(d.cpc, c)} nota={`${num(t.cliquesLink)} cliques no link`} atual={d.cpc} anterior={da.cpc} bom="desce" />
-      {cr && <Kpi rotulo="Connect rate" valor={pct(cr.convAnterior)} nota={`${cr.nome} ÷ cliques no link`} atual={cr.convAnterior} anterior={crAnt} bom="sobe" pontos destaque />}
-      {(t.novosContatos ?? 0) > 0 && <Kpi rotulo="Novos contatos (Meta)" valor={num(t.novosContatos)} nota={`Custo por novo contato: ${moeda(t.gasto / (t.novosContatos ?? 1), c)}`} atual={t.novosContatos ?? null} anterior={ta.novosContatos ?? null} bom="sobe" />}
-      {t.conversas > 0 && <Kpi rotulo="Custo por conversa" valor={moeda(d.custoConversa, c)} nota={`${num(t.conversas)} conversas no WhatsApp`} atual={d.custoConversa} anterior={da.custoConversa} bom="desce" />}
-      {t.lpv > 0 && <Kpi rotulo="Custo por visualização" valor={moeda(d.custoLpv, c)} nota={`${num(t.lpv)} visualizações da página`} atual={d.custoLpv} anterior={da.custoLpv} bom="desce" />}
-      {t.leads > 0 && <Kpi rotulo="CPL (Meta)" valor={moeda(d.cpl, c)} nota={`${num(t.leads)} leads de formulário/site`} atual={d.cpl} anterior={da.cpl} bom="desce" />}
-      {crm.leads != null && <Kpi rotulo="Leads no CRM" valor={num(crm.leads)} nota={crm.somenteTrafego ? 'Marcados como “Tráfego”' : 'Todos os cadastrados'} atual={crm.leads} anterior={crm.leadsAnterior} bom="sobe" />}
-      {crm.leads != null && <Kpi rotulo="Custo por lead (CRM)" valor={moeda(crm.custoReal, c)} nota={crm.somenteTrafego ? 'Investimento ÷ leads novos de tráfego pago' : 'Investimento ÷ todos os leads no CRM'} ficha={crm.somenteTrafego ? 'custo_por_lead' : undefined} atual={crm.custoReal} anterior={crm.leadsAnterior ? ta.gasto / crm.leadsAnterior : null} bom="desce" destaque />}
-      {t.conversasProf2 > 0 && <Kpi rotulo="Conversas engajadas" valor={pct(d.taxaConversaEngajada)} nota={`${num(t.conversasProf2)} com 2+ mensagens · ${moeda(d.custoConversaEngajada, c)} cada`} atual={d.taxaConversaEngajada} anterior={da.taxaConversaEngajada} bom="sobe" pontos />}
-      {t.cliquesSaida > 0 && <Kpi rotulo="CTR de saída" valor={pct(d.ctrSaida, 2)} nota={`${num(t.cliquesSaida)} cliques que saíram da Meta`} atual={d.ctrSaida} anterior={da.ctrSaida} bom="sobe" pontos />}
-      {t.engajamento > 0 && <Kpi rotulo="Engajamento" valor={pct(d.taxaEngajamento, 2)} nota={`${compacto(t.engajamento)} interações · ${num(t.comentarios)} comentários · ${num(t.salvamentos)} salvos`} atual={d.taxaEngajamento} anterior={da.taxaEngajamento} bom="sobe" pontos />}
-      {temVideo && <Kpi rotulo="Hook rate" valor={pct(d.hookRate)} nota="Pararam 3s no vídeo ÷ impressões" atual={d.hookRate} anterior={da.hookRate} bom="sobe" pontos />}
-      {temVideo && <Kpi rotulo="Hold rate" valor={pct(d.holdRate)} nota="Assistiram (ThruPlay) ÷ pararam 3s" atual={d.holdRate} anterior={da.holdRate} bom="sobe" pontos />}
-      {temVideo && d.tempoMedioVideo != null && <Kpi rotulo="Tempo médio no vídeo" valor={`${d.tempoMedioVideo.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}s`} nota="Quanto cada reprodução durou, em média" atual={d.tempoMedioVideo} anterior={da.tempoMedioVideo} bom="sobe" />}
+    <div className="pl-tf-kpi-grupos">
+      <section className="pl-tf-kpi-grupo" aria-label="Alcance e custo de mídia">
+        <header><b>Alcance e custo de mídia</b><span>Quanta gente viu e quanto custou aparecer?</span></header>
+        <div className="pl-sv-kpis pl-tf-kpis">
+          <Kpi rotulo="Investimento" valor={moeda(t.gasto, c)} atual={t.gasto} anterior={ta.gasto} bom="neutro" destaque />
+          <Kpi rotulo="Impressões" valor={compacto(t.impressoes)} atual={t.impressoes} anterior={ta.impressoes} bom="sobe" />
+          <Kpi rotulo="Alcance" valor={compacto(t.alcance)} nota={analise.alcanceExato ? 'Pessoas únicas (dado da Meta)' : 'Aproximado (soma dos dias)'} atual={t.alcance} anterior={ta.alcance} bom="sobe" />
+          <Kpi rotulo="Frequência" valor={d.frequencia != null ? d.frequencia.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'} nota="Vezes que cada pessoa viu, em média" atual={d.frequencia} anterior={da.frequencia} bom="neutro" />
+          <Kpi rotulo="CPM" valor={moeda(d.cpm, c)} nota="Custo por mil impressões" atual={d.cpm} anterior={da.cpm} bom="desce" />
+        </div>
+      </section>
+      <section className="pl-tf-kpi-grupo" aria-label="Clique e chegada">
+        <header><b>Clique e chegada</b><span>Quem viu clicou? Quem clicou chegou?</span></header>
+        <div className="pl-sv-kpis pl-tf-kpis">
+          <Kpi rotulo="CTR (link)" valor={pct(d.ctr, 2)} nota={`CTR todos os cliques: ${pct(d.ctrTodos, 2)}`} atual={d.ctr} anterior={da.ctr} bom="sobe" pontos />
+          <Kpi rotulo="CPC (link)" valor={moeda(d.cpc, c)} nota={`${num(t.cliquesLink)} cliques no link`} atual={d.cpc} anterior={da.cpc} bom="desce" />
+          {cr && <Kpi rotulo="Connect rate" valor={pct(cr.convAnterior)} nota={`${cr.nome} ÷ cliques no link`} atual={cr.convAnterior} anterior={crAnt} bom="sobe" pontos destaque />}
+          {t.cliquesSaida > 0 && <Kpi rotulo="CTR de saída" valor={pct(d.ctrSaida, 2)} nota={`${num(t.cliquesSaida)} cliques que saíram da Meta`} atual={d.ctrSaida} anterior={da.ctrSaida} bom="sobe" pontos />}
+        </div>
+      </section>
+      <section className="pl-tf-kpi-grupo" aria-label="Contato e lead">
+        <header><b>Contato e lead</b><span>Quem chegou conversou e virou lead?</span></header>
+        <div className="pl-sv-kpis pl-tf-kpis">
+          {(t.novosContatos ?? 0) > 0 && <Kpi rotulo="Novos contatos (Meta)" valor={num(t.novosContatos)} nota={`Custo por novo contato: ${moeda(t.gasto / (t.novosContatos ?? 1), c)}`} atual={t.novosContatos ?? null} anterior={ta.novosContatos ?? null} bom="sobe" />}
+          {t.conversas > 0 && <Kpi rotulo="Custo por conversa" valor={moeda(d.custoConversa, c)} nota={`${num(t.conversas)} conversas no WhatsApp`} atual={d.custoConversa} anterior={da.custoConversa} bom="desce" />}
+          {t.conversasProf2 > 0 && <Kpi rotulo="Conversas engajadas" valor={pct(d.taxaConversaEngajada)} nota={`${num(t.conversasProf2)} com 2+ mensagens · ${moeda(d.custoConversaEngajada, c)} cada`} atual={d.taxaConversaEngajada} anterior={da.taxaConversaEngajada} bom="sobe" pontos />}
+          {t.lpv > 0 && <Kpi rotulo="Custo por visualização" valor={moeda(d.custoLpv, c)} nota={`${num(t.lpv)} visualizações da página`} atual={d.custoLpv} anterior={da.custoLpv} bom="desce" />}
+          {t.leads > 0 && <Kpi rotulo="CPL (Meta)" valor={moeda(d.cpl, c)} nota={`${num(t.leads)} leads de formulário/site`} atual={d.cpl} anterior={da.cpl} bom="desce" />}
+          {crm.leads != null && <Kpi rotulo="Leads no CRM" valor={num(crm.leads)} nota={crm.somenteTrafego ? 'Marcados como “Tráfego”' : 'Todos os cadastrados'} atual={crm.leads} anterior={crm.leadsAnterior} bom="sobe" />}
+          {crm.leads != null && <Kpi rotulo="Custo por lead (CRM)" valor={moeda(crm.custoReal, c)} nota={crm.somenteTrafego ? 'Investimento ÷ leads novos de tráfego pago' : 'Investimento ÷ todos os leads no CRM'} ficha={crm.somenteTrafego ? 'custo_por_lead' : undefined} atual={crm.custoReal} anterior={crm.leadsAnterior ? ta.gasto / crm.leadsAnterior : null} bom="desce" destaque />}
+        </div>
+      </section>
+      <section className="pl-tf-kpi-grupo" aria-label="Criativo">
+        <header><b>Criativo</b><span>O anúncio prende a atenção?</span></header>
+        <div className="pl-sv-kpis pl-tf-kpis">
+          {t.engajamento > 0 && <Kpi rotulo="Engajamento" valor={pct(d.taxaEngajamento, 2)} nota={`${compacto(t.engajamento)} interações · ${num(t.comentarios)} comentários · ${num(t.salvamentos)} salvos`} atual={d.taxaEngajamento} anterior={da.taxaEngajamento} bom="sobe" pontos />}
+          {temVideo && <Kpi rotulo="Hook rate" valor={pct(d.hookRate)} nota="Pararam 3s no vídeo ÷ impressões" atual={d.hookRate} anterior={da.hookRate} bom="sobe" pontos />}
+          {temVideo && <Kpi rotulo="Hold rate" valor={pct(d.holdRate)} nota="Assistiram (ThruPlay) ÷ pararam 3s" atual={d.holdRate} anterior={da.holdRate} bom="sobe" pontos />}
+          {temVideo && d.tempoMedioVideo != null && <Kpi rotulo="Tempo médio no vídeo" valor={`${d.tempoMedioVideo.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}s`} nota="Quanto cada reprodução durou, em média" atual={d.tempoMedioVideo} anterior={da.tempoMedioVideo} bom="sobe" />}
+        </div>
+      </section>
     </div>
   )
 }
