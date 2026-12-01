@@ -44,10 +44,10 @@ const TOM: Record<StatusCampanhaDisparo, string> = {
   DRAFT: '', VALIDATING: '', NEEDS_REVIEW: 'warn', READY: 'info', SCHEDULED: 'info', QUEUED: 'info', RUNNING: 'ok vivo', PAUSED: 'warn',
   COMPLETED: 'feito', COMPLETED_WITH_ERRORS: 'alert', CANCELLED: '', ARCHIVED: '',
 }
-export function SeloStatus({ status, parada }: { status: StatusCampanhaDisparo; parada?: boolean }) {
+export function SeloStatus({ status, parada, voltou }: { status: StatusCampanhaDisparo; parada?: boolean; /** O número já reconectou: falta só clicar em Retomar. */ voltou?: boolean }) {
   const meta = useMeta()
   if (parada && status === 'RUNNING') return <span className="dp-selo crit" data-status={status}>Parada</span>
-  if (parada && status === 'PAUSED') return <span className="dp-selo crit" data-status={status}>Pausada · número caiu</span>
+  if (parada && status === 'PAUSED') return <span className="dp-selo crit" data-status={status}>{voltou ? 'Pausada · número voltou' : 'Pausada · número caiu'}</span>
   return <span className={`dp-selo ${TOM[status] ?? ''}`} data-status={status}>{meta?.status[status] ?? status}</span>
 }
 

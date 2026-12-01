@@ -94,7 +94,9 @@ export function CrescimentoSeguidores({ serie, kpis, recarregando }: { serie: Po
       <div className="pl-sv-mini-stats" style={{ marginBottom: 16 }}>
         <div className="pl-sv-mini-stat"><span>Novos seguidores</span><b>+{fmtNum(seg.ganhos)}</b>{seg.ganhosAnterior != null && <small>{fmtNum(seg.ganhosAnterior)} no período anterior</small>}</div>
         <div className="pl-sv-mini-stat"><span>Deixaram de seguir</span><b>−{fmtNum(seg.perdidos)}</b>{seg.perdidosAnterior != null && <small>{fmtNum(seg.perdidosAnterior)} no período anterior</small>}</div>
-        <div className="pl-sv-mini-stat"><span>Saldo</span><b>{seg.variacao != null ? `${seg.variacao >= 0 ? '+' : '−'}${fmtNum(Math.abs(seg.variacao))}` : '—'}</b>{seg.taxaCrescimento != null && <small>{fmtPct(seg.taxaCrescimento)} de crescimento</small>}</div>
+        {/* Dois saldos com nome certo (01/12): entradas − saídas, e a variação do total (que inclui dias estimados). */}
+        <div className="pl-sv-mini-stat"><span>Saldo de entradas e saídas</span><b>{`${seg.ganhos - seg.perdidos >= 0 ? '+' : '−'}${fmtNum(Math.abs(seg.ganhos - seg.perdidos))}`}</b><small>novos − deixaram de seguir</small></div>
+        <div className="pl-sv-mini-stat"><span>Variação do total</span><b>{seg.variacao != null ? `${seg.variacao >= 0 ? '+' : '−'}${fmtNum(Math.abs(seg.variacao))}` : '—'}</b>{seg.taxaCrescimento != null && <small>{fmtPct(seg.taxaCrescimento)} de crescimento{seg.variacao != null && seg.variacao !== seg.ganhos - seg.perdidos ? ' · inclui dias estimados' : ''}</small>}</div>
         <div className="pl-sv-mini-stat"><span>Aproveitamento</span><b>{seg.ganhos > 0 ? fmtPct((seg.ganhos - seg.perdidos) / seg.ganhos, 0) : '—'}</b><small>saldo a cada 100 novos seguidores</small></div>
       </div>
       {!temMovimento && !temTotal ? <Vazio>Sem dados de seguidores nesse período.</Vazio> : (

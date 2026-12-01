@@ -22,13 +22,14 @@ import EvolucaoTrafego from './_componentes/EvolucaoTrafego'
 import TabelaTrafego from './_componentes/TabelaTrafego'
 import DiagnosticoConexao from './_componentes/DiagnosticoConexao'
 import Resumo from './_componentes/Resumo'
+import Herois from './_componentes/Herois'
 import QualidadeConversas from './_componentes/QualidadeConversas'
 import Publicos from './_componentes/Publicos'
 import Criativos from './_componentes/Criativos'
 import DiasSemana from './_componentes/DiasSemana'
 import { ConjuntosConfigurados, DistribuicaoVerba, TreemapCampanhas } from './_componentes/Estrutura'
 import { moeda, tempoDesde } from './_componentes/formato'
-import { useAvisar, useConfirmarTexto } from '../_ui/ui'
+import { MenuAcoes, useAvisar, useConfirmarTexto } from '../_ui/ui'
 
 const SECOES = [
   ['tf-resumo', 'Resumo'],
@@ -239,10 +240,12 @@ export default function ProLaboreTrafegoPage() {
           {!conta.historicoCompleto && !sincronizando && ' · histórico de 90 dias ainda carregando'}
         </span>
         <button type="button" className="pl-btn pl-btn-ghost pl-tf-btn-peq" disabled={sincronizando} onClick={() => void sincronizar()}>{sincronizando ? 'Atualizando…' : 'Atualizar agora'}</button>
-        <button type="button" className="pl-btn pl-btn-ghost pl-tf-btn-peq" onClick={() => setVerDiagnostico(v => !v)}>Diagnosticar conexão</button>
-        {/* Trocar ou desconectar a conta de anúncios continua só com o dono. */}
-        {usuario?.papel === 'DONO' && <button type="button" className="pl-btn pl-btn-ghost pl-tf-btn-peq" onClick={() => setTrocando(true)}>Trocar token/conta</button>}
-        {usuario?.papel === 'DONO' && <button type="button" className="pl-btn pl-btn-ghost pl-tf-btn-peq pl-as-perigo" onClick={() => void desconectar()}>Desconectar</button>}
+        {/* Diagnosticar, trocar e desconectar ficam no menu "⋯" (redesign 01/12). Trocar e desconectar continuam só com o dono. */}
+        <MenuAcoes rotulo="Mais ações da conta" itens={[
+          { rotulo: verDiagnostico ? 'Fechar o diagnóstico' : 'Diagnosticar conexão', aoClicar: () => setVerDiagnostico(v => !v) },
+          usuario?.papel === 'DONO' && { rotulo: 'Trocar token/conta', aoClicar: () => setTrocando(true) },
+          usuario?.papel === 'DONO' && { rotulo: 'Desconectar', perigo: true, aoClicar: () => void desconectar() },
+        ]} />
       </div>
       <AvisoConexaoMeta modulo="TRAFEGO" versao={conta.ultimoErroSync ?? ''} onLiberado={() => void sincronizar()} />
       {conta.ultimoErroSync && <div className="pl-alert pl-alert-error" style={{ marginBottom: 12 }}>{conta.ultimoErroSync}{/expirou|revogado/.test(conta.ultimoErroSync) && <> <button type="button" className="pl-link-action" onClick={() => setTrocando(true)}>Colar token novo</button></>}</div>}
@@ -278,6 +281,7 @@ export default function ProLaboreTrafegoPage() {
               O detalhe por campanha e anúncio ainda está sendo puxado: {moeda(analise.cobertura.gastoDetalhado, analise.conta.moeda)} até agora{analise.cobertura.diasSemDetalhe ? `, faltam ${analise.cobertura.diasSemDetalhe} ${analise.cobertura.diasSemDetalhe === 1 ? 'dia' : 'dias'}` : ''}. Completa sozinho a cada 15 minutos.
             </div>
           )}
+          <Herois analise={analise} />
           <Secao id="tf-resumo" eyebrow="Auditoria" titulo="Resumo" nota="Checagens objetivas do período, o que atacar primeiro e o ritmo do mês.">
             <Resumo analise={analise} />
           </Secao>

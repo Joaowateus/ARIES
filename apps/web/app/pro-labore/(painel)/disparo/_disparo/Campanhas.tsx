@@ -164,7 +164,7 @@ function Monitor({ id, voltar, editar, abrir, novaCom }: { id: string; voltar: (
       <button type="button" className="pl-btn pl-btn-ghost dp-voltar" onClick={voltar}>← Campanhas</button>
       <header className="dp-monitor-topo">
         <div style={{ minWidth: 0 }}>
-          <h2 className="dp-monitor-nome">{c.nome} <SeloStatus status={st} parada={c.situacao?.motivo === 'SEM_CONEXAO' || c.situacao?.motivo === 'PAUSA_QUEDA'} />{c.config?.continua && <span className="dp-selo tipo">Contínua</span>}</h2>
+          <h2 className="dp-monitor-nome">{c.nome} <SeloStatus status={st} parada={c.situacao?.motivo === 'SEM_CONEXAO' || c.situacao?.motivo === 'PAUSA_QUEDA'} voltou={/voltou/i.test(c.situacao?.titulo ?? '')} />{c.config?.continua && <span className="dp-selo tipo">Contínua</span>}</h2>
           <div className="dp-monitor-meta">
             <span>{meta.finalidades[c.finalidade]}</span>
             {c.objetivo && <span>{c.objetivo}</span>}

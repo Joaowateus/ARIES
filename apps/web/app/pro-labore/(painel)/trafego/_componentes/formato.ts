@@ -35,3 +35,12 @@ export const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 // "conversas" -> "conversa", "visualizações" -> "visualização"…
 const SINGULARES: Record<string, string> = { conversas: 'conversa', leads: 'lead', contatos: 'contato', 'visualizações': 'visualização', cliques: 'clique' }
 export const singular = (nome: string) => SINGULARES[nome] ?? nome
+
+// Nome de campanha no padrão "SHARK - [BRENDA] - [ENGAJAMENTO] - [MSG WPP - 2799]":
+// vira etiquetas (redesign 01/12). Nomes fora desse padrão ficam como estão.
+export function etiquetasDoNome(nome: string): { prefixo: string; partes: string[] } | null {
+  const partes = [...nome.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim()).filter(Boolean)
+  if (partes.length < 2) return null
+  const prefixo = nome.slice(0, nome.indexOf('[')).replace(/[-–\s]+$/, '').trim()
+  return { prefixo, partes }
+}

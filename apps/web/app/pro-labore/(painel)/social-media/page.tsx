@@ -1,5 +1,6 @@
 'use client'
 
+import HeroisSocial from './_componentes/HeroisSocial'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { proLaboreApi, SocialMediaConta, AnaliseSocialMedia, ResultadoSyncSocialMedia, type OrigemSocial } from '@/lib/proLaboreApi'
 import { formatMoeda } from '@/lib/format'
@@ -340,6 +341,7 @@ export default function ProLaboreSocialMediaPage() {
                 </span>
               </div>
               <BannerQualidade qualidade={analise.qualidade} />
+              <HeroisSocial analise={analise} />
 
               <Secao id="sv-visao" eyebrow="Visão geral" titulo="Como a conta está indo" nota="Variações sempre comparadas com o período anterior de mesma duração">
                 <KpisSocial analise={analise} />

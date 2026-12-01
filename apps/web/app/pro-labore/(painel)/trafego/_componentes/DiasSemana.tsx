@@ -9,6 +9,7 @@ import type { AnaliseTrafego } from '@/lib/proLaboreApi'
 import { Abas, CartaoViz, Vazio } from '../../social-media/_componentes/viz'
 import { moeda, num, pct, singular } from './formato'
 import { corIndice } from './GraficosPublico'
+import { hojeBR } from '@/lib/relatorioPdf'
 
 type Metrica = 'contatos' | 'custo' | 'gasto' | 'crm' | 'ctr'
 type Dia = AnaliseTrafego['diario'][number]
@@ -58,7 +59,8 @@ export default function DiasSemana({ analise }: { analise: AnaliseTrafego }) {
 
   // Média de cada dia da semana (linha do calendário).
   const mediaLinha = (diaSemana: number) => {
-    const ds = analise.diario.filter(d => dataUTC(d.data).getUTCDay() === diaSemana)
+    // O dia de hoje ainda não fechou: fica fora da média para não puxar o dia da semana para baixo.
+    const ds = analise.diario.filter(d => dataUTC(d.data).getUTCDay() === diaSemana && d.data !== hojeBR())
     if (!ds.length) return null
     if (metrica === 'custo') { const g = ds.reduce((s, d) => s + d.gasto, 0), r = ds.reduce((s, d) => s + contatos(d), 0); return r ? g / r : null }
     if (metrica === 'ctr') { const i = ds.reduce((s, d) => s + d.impressoes, 0); return i ? ds.reduce((s, d) => s + d.cliquesLink, 0) / i : null }
