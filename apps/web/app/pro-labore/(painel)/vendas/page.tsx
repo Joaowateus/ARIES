@@ -356,6 +356,9 @@ export default function ProLaboreVendasPage() {
   const somar = (tipo: TipoPagamentoVenda, l: Venda[]) => l.reduce((s, v) => s + valorPago(tipo, v), 0)
   const aPagar = vendas.filter(v => aPagarDe('COMISSAO', v))
   const totalAPagar = somar('COMISSAO', aPagar)
+  // Comissão de venda confirmada sem vendedor: não dá para pagar até definir o vendedor,
+  // mas entra no "Comissões a pagar" do topo e no Início. Antes esta tela dizia "tudo pago" (01/12).
+  const semVendedor = vendas.filter(v => v.situacao === 'CONFIRMADA' && !v.vendedorId && (v.valorComissao ?? 0) > 0 && !v.pagamentoComissao)
   const totalPago = somar('COMISSAO', vendas.filter(v => v.pagamentoComissao))
   const proLaboreAPagar = vendas.filter(v => aPagarDe('PROLABORE', v))
   const totalProLaboreAPagar = somar('PROLABORE', proLaboreAPagar)
@@ -550,7 +553,8 @@ export default function ProLaboreVendasPage() {
               <div>
                 <small>Comissões a pagar</small>
                 <b className="pl-cms-apagar">{formatMoeda(totalAPagar)}</b>
-                <span>{aPagar.length ? `${aPagar.length} venda${aPagar.length > 1 ? 's' : ''}` : 'tudo pago'}</span>
+                <span>{aPagar.length ? `${aPagar.length} venda${aPagar.length > 1 ? 's' : ''}` : semVendedor.length ? 'nada pronto para pagar' : 'tudo pago'}</span>
+                {semVendedor.length > 0 && <span className="pl-cms-sem-vendedor" data-comissao-sem-vendedor title="Edite a venda e escolha o vendedor para poder pagar">+ {formatMoeda(somar('COMISSAO', semVendedor))} em {semVendedor.length} venda{semVendedor.length > 1 ? 's' : ''} sem vendedor definido</span>}
               </div>
               <div>
                 <small>Comissões pagas</small>
