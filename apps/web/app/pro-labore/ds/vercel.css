@@ -1,0 +1,205 @@
+/* =====================================================================
+   ARIES · Camada Vercel (redesign aprovado em 01/12)
+
+   Referência principal do dono: o painel da Vercel. Preto puro, superfícies
+   planas, borda fina de 1px, cantos de 12px nos cartões e 8px nos botões,
+   menu reto com "Buscar (F)", topo com o título no centro.
+   Cores do ARIES mantidas: branco como destaque, verde/âmbar/vermelho/azul
+   só para estado.
+
+   Carregado DEPOIS de pro-labore.css e ds/tokens.css: sobrepõe só a
+   aparência. Nenhuma regra de negócio, rota ou permissão depende daqui.
+   A tela inicial (.ia, modelo "Identidade") fica como está.
+   ===================================================================== */
+
+/* ---------- Tokens: escuro ---------- */
+.pl-app[data-theme="dark"] {
+  --pl-frame: #000000;
+  --pl-lane: #000000;
+  --pl-bg: #000000;
+  --pl-surface: #0a0a0a;
+  --pl-surface-2: #111111;
+  --pl-surface-3: #1a1a1a;
+  --pl-ink-1: #ededed;
+  --pl-ink-2: #a1a1a1;
+  --pl-ink-muted: #8f8f8f;
+  --pl-border: #1f1f1f;
+  --pl-border-strong: #2e2e2e;
+  --pl-grid-line: #1a1a1a;
+  --pl-baseline: #2e2e2e;
+  --pl-accent: #ededed;
+  --pl-accent-ink: #0a0a0a;
+  --pl-accent-strong: #ffffff;
+  --pl-accent-soft: rgba(255, 255, 255, .06);
+  --pl-glass: #0a0a0a;
+  --pl-shadow-pop: 0 0 0 1px #2e2e2e, 0 16px 40px -12px rgba(0, 0, 0, .8);
+  --pl-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #3b82f6;
+  --ar-ativo-fundo: #1a1a1a;
+  --ar-ativo-borda: transparent;
+  --ar-brilho-topo: none;
+  --hx-vidro: #0a0a0a;
+  --hx-vidro-borda: #1f1f1f;
+  --nx-cartao: #0a0a0a;
+  --nx-brilho: none;
+  background: #000000;
+}
+.pl-app[data-theme="dark"] .sm-app {
+  --sm-bg: #000000;
+  --sm-bg-sidebar: #000000;
+  --sm-bg-focus: #000000;
+  --sm-surface: #0a0a0a;
+  --sm-border: #1f1f1f;
+  --sm-border-strong: #2e2e2e;
+  --sm-divider: #1a1a1a;
+}
+
+/* ---------- Tokens: claro (o painel claro da Vercel) ---------- */
+.pl-app[data-theme="light"] {
+  --pl-frame: #ffffff;
+  --pl-lane: #ffffff;
+  --pl-bg: #ffffff;
+  --pl-surface: #ffffff;
+  --pl-surface-2: #fafafa;
+  --pl-surface-3: #f2f2f2;
+  --pl-ink-1: #171717;
+  --pl-ink-2: #4d4d4d;
+  --pl-ink-muted: #666666;
+  --pl-border: #eaeaea;
+  --pl-border-strong: #d4d4d4;
+  --pl-accent: #171717;
+  --pl-accent-ink: #ffffff;
+  --pl-accent-soft: rgba(0, 0, 0, .04);
+  --ar-ativo-fundo: #f2f2f2;
+  --ar-ativo-borda: transparent;
+  --ar-brilho-topo: none;
+  --nx-cartao: #ffffff;
+  --nx-brilho: none;
+  background: #ffffff;
+}
+
+/* ---------- Moldura: tudo plano, sem paisagem nem vidro ---------- */
+.pl-app[data-theme] .pl-fundo-app,
+.pl-app[data-theme] .pl-fundo-veu { display: none; }
+.pl-app[data-theme] .pl-app-shell { background: var(--pl-bg); }
+@media (min-width: 981px) {
+  .pl-app[data-theme] .pl-main {
+    margin: 0; min-height: 100vh; border: 0; border-left: 1px solid var(--pl-border); border-radius: 0;
+    background: var(--pl-bg); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .pl-app[data-theme] .pl-sidebar { width: 252px; padding: 12px 10px 10px; gap: 8px; background: var(--pl-bg); }
+  .pl-app[data-theme] .pl-sidebar.collapsed { width: 60px; padding-left: 8px; padding-right: 8px; }
+}
+.pl-app[data-theme] .pl-shell { max-width: 1280px; padding: 32px 32px 64px; }
+@media (max-width: 620px) { .pl-app[data-theme] .pl-shell { padding: 20px 16px 48px; } }
+
+/* ---------- Cartões, botões, campos, tabelas ---------- */
+.pl-app[data-theme] .pl-card,
+.pl-app[data-theme] .ar-cabecalho + * .pl-card {
+  background: var(--pl-surface); border: 1px solid var(--pl-border); border-radius: 12px;
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.pl-app[data-theme] .pl-btn { border-radius: 8px; }
+.pl-app[data-theme] .pl-btn-primary { border-radius: 8px; background: var(--pl-accent); color: var(--pl-accent-ink); border-color: var(--pl-accent); }
+.pl-app[data-theme] .pl-btn-primary:hover { background: var(--pl-accent-strong); }
+.pl-app[data-theme] .pl-chip { border-color: var(--pl-border-strong); background: transparent; }
+.pl-app[data-theme] .pl-input,
+.pl-app[data-theme] .pl-select,
+.pl-app[data-theme] .pl-textarea { border-radius: 8px; border-color: var(--pl-border); background: var(--pl-surface); }
+.pl-app[data-theme] .pl-input:focus,
+.pl-app[data-theme] .pl-select:focus,
+.pl-app[data-theme] .pl-textarea:focus { border-color: var(--pl-ink-2); box-shadow: none; outline: none; }
+.pl-app[data-theme] .pl-alert { border-radius: 8px; }
+.pl-app[data-theme] .ia-cartao,
+.pl-app[data-theme] .ia-trilho { box-shadow: none; }
+
+/* ---------- Cabeçalho das telas: título como o da Vercel ---------- */
+.pl-app[data-theme] .ar-cabecalho { padding-bottom: 20px; margin-bottom: 24px; }
+.pl-app[data-theme] .ar-cabecalho h1,
+.pl-app[data-theme] .ar-cabecalho.compacto h1,
+.pl-app[data-theme] .pl-page-title { font-size: 32px; font-weight: 600; letter-spacing: -.04em; line-height: 1.15; }
+.pl-app[data-theme] .ar-cabecalho .ar-pergunta,
+.pl-app[data-theme] .ar-cabecalho.compacto .ar-pergunta { font-size: 14px; color: var(--pl-ink-2); }
+.pl-app[data-theme] h1,
+.pl-app[data-theme] h2 { font-weight: 600; letter-spacing: -.02em; }
+
+/* ---------- Menu lateral (Vercel) ---------- */
+.pl-app[data-theme] .pl-sidebar-brand { padding: 4px 6px 6px; gap: 10px; }
+.pl-app[data-theme] .pl-brand-name { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.pl-app[data-theme] .pl-brand-sub { display: none; }
+.pl-sb-papel { font-size: 11.5px; font-weight: 500; line-height: 18px; padding: 0 8px; border-radius: 999px; background: var(--pl-surface-3); color: var(--pl-ink-2); text-transform: capitalize; }
+.pl-sb-buscar {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 6px 0 11px; margin: 2px 0 4px;
+  border: 1px solid var(--pl-border); border-radius: 8px; background: transparent; color: var(--pl-ink-muted);
+  font: inherit; font-size: 14px; cursor: pointer; text-align: left;
+}
+.pl-sb-buscar:hover { border-color: var(--pl-border-strong); color: var(--pl-ink-2); }
+.pl-sb-buscar svg { width: 16px; height: 16px; flex: none; }
+.pl-sb-buscar kbd { margin-left: auto; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 1px solid var(--pl-border-strong); border-radius: 5px; font-family: var(--font-geist-mono, ui-monospace), monospace; font-size: 11.5px; color: var(--pl-ink-2); background: transparent; }
+.pl-sidebar.collapsed .pl-sb-buscar { justify-content: center; padding: 0; }
+.pl-sidebar.collapsed .pl-sb-buscar span,
+.pl-sidebar.collapsed .pl-sb-buscar kbd { display: none; }
+
+.pl-app[data-theme] .pl-nav-modulos { gap: 2px; }
+.pl-app[data-theme] .pl-nav-modulos .pl-sidebar-link {
+  min-height: 38px; padding: 0 10px; border-radius: 8px; border: 0; font-size: 14.5px; font-weight: 500; color: var(--pl-ink-2); gap: 12px;
+}
+.pl-app[data-theme] .pl-nav-modulos .pl-sidebar-link svg { width: 18px; height: 18px; }
+.pl-app[data-theme] .pl-nav-modulos .pl-sidebar-link:hover { background: var(--pl-surface-2); color: var(--pl-ink-1); }
+.pl-app[data-theme] .pl-nav-modulos > .pl-modulo > a.pl-sidebar-link.active,
+.pl-app[data-theme] .pl-sidebar.collapsed .pl-sidebar-link.active { background: var(--pl-surface-3); color: var(--pl-ink-1); border: 0; box-shadow: none; }
+.pl-app[data-theme] .pl-nav-modulos .pl-modulo-botao.active { color: var(--pl-ink-1) !important; }
+.pl-app[data-theme] .pl-mod-alternar { border-radius: 6px; }
+.pl-app[data-theme] .pl-sublinks { margin: 2px 0 6px 30px; padding-left: 0; border-left: 0; gap: 1px; }
+.pl-app[data-theme] .pl-sidebar .pl-sublink { min-height: 34px; padding: 0 10px; border-radius: 8px; border: 0; font-size: 14px; font-weight: 400; color: var(--pl-ink-2); background: transparent; }
+.pl-app[data-theme] .pl-sidebar .pl-sublink:hover { background: var(--pl-surface-2); color: var(--pl-ink-1); }
+.pl-app[data-theme] .pl-sidebar .pl-sublink.active { background: var(--pl-surface-3); color: var(--pl-ink-1); font-weight: 500; border: 0; }
+.pl-app[data-theme] .pl-sublink.active::after { display: none; }
+
+/* "Para hoje" como o cartão "Usage" da Vercel */
+.pl-app[data-theme] .pl-sidebar-footer { border-top: 0; padding-top: 6px; gap: 8px; }
+.pl-app[data-theme] .pl-sidebar-destaque.pl-sb-uso {
+  display: block; padding: 0; border-radius: 12px; border: 1px solid var(--pl-border); background: var(--pl-surface); overflow: hidden; color: var(--pl-ink-1);
+}
+.pl-sb-uso-cab { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--pl-border); font-size: 13px; color: var(--pl-ink-2); }
+.pl-app[data-theme] .pl-sb-uso .pl-sb-uso-cab svg { width: 15px; height: 15px; color: var(--pl-warning); }
+.pl-sb-uso-linha { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 13px; }
+.pl-sb-uso-linha:last-child { padding-bottom: 9px; }
+.pl-sb-uso-linha i { width: 13px; height: 13px; flex: none; border-radius: 99px; border: 2px solid currentColor; }
+.pl-sb-uso-linha span { flex: 1; color: var(--pl-ink-1); }
+.pl-sb-uso-linha b { font-family: var(--font-geist-mono, ui-monospace), monospace; font-size: 12.5px; font-weight: 500; color: var(--pl-ink-1); }
+.pl-sidebar.collapsed .pl-sb-uso { display: grid !important; place-items: center; height: 40px; }
+.pl-sidebar.collapsed .pl-sb-uso .pl-sb-uso-linha,
+.pl-sidebar.collapsed .pl-sb-uso .pl-sb-uso-cab span { display: none; }
+.pl-sidebar.collapsed .pl-sb-uso .pl-sb-uso-cab { border: 0; padding: 0; }
+.pl-app[data-theme] .pl-sb-avatar { border-radius: 999px; }
+.pl-app[data-theme] .pl-logout { border-radius: 999px; }
+
+/* ---------- Topo (Vercel): grupo à esquerda, título no centro, ações à direita ---------- */
+.pl-app[data-theme] .pl-topbar-v2 {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  height: 64px; padding: 0 24px; border-bottom: 1px solid var(--pl-border);
+  background: color-mix(in srgb, var(--pl-bg) 86%, transparent); backdrop-filter: saturate(1.8) blur(10px); -webkit-backdrop-filter: saturate(1.8) blur(10px);
+}
+.pl-app[data-theme] .pl-topbar-v2 .pl-breadcrumb { font-size: 14.5px; color: var(--pl-ink-2); font-weight: 500; min-width: 0; }
+.pl-topo-titulo { font-size: 15px; font-weight: 600; color: var(--pl-ink-1); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+.pl-app[data-theme] .pl-topbar-acoes { justify-self: end; display: flex; align-items: center; gap: 6px; }
+.pl-topo-agente { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 8px; font-size: 14.5px; font-weight: 500; color: var(--pl-ink-1); text-decoration: none; white-space: nowrap; }
+.pl-topo-agente:hover { background: var(--pl-surface-2); }
+.pl-topo-agente svg { width: 16px; height: 16px; }
+@media (min-width: 981px) {
+  .pl-app[data-theme] .pl-topbar-v2 .pl-topo-busca { display: none; }
+}
+@media (max-width: 980px) {
+  .pl-app[data-theme] .pl-topbar-v2 { grid-template-columns: auto minmax(0, 1fr) auto; padding: 0 16px; }
+  .pl-app[data-theme] .pl-topbar-v2 .pl-breadcrumb { display: none; }
+  .pl-topo-titulo { text-align: left; }
+  .pl-topo-agente span { display: none; }
+  /* No celular o tema fica no rodapé do menu: o topo guarda espaço para o título. */
+  .pl-app[data-theme] .pl-topbar-acoes .pl-theme-toggle { display: none; }
+  .pl-app[data-theme] .pl-sidebar { background: var(--pl-bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-right: 1px solid var(--pl-border); }
+}
+
+/* ---------- Abas no topo da página: sublinhado fino, como a Vercel ---------- */
+.pl-app[data-theme] .pl-hub-abas { border-bottom: 1px solid var(--pl-border); gap: 4px; }
+.pl-app[data-theme] .pl-hub-abas a { border-radius: 6px; }
+.pl-app[data-theme] .pl-hub-abas a:hover { background: var(--pl-surface-2); }

@@ -22,6 +22,10 @@ export function PaletaComandos({ itens, podeCrm }: { itens: ItemPaleta[]; podeCr
   useEffect(() => {
     function atalho(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setAberta(a => !a) }
+      // "F" abre a busca, como o "Find" da Vercel (fora de campos de texto e sem teclas de atalho).
+      const alvo = e.target as HTMLElement | null
+      const digitando = !!alvo && (alvo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName))
+      if (!digitando && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setAberta(true) }
     }
     function abrirPeloBotao() { setAberta(true) }
     window.addEventListener('keydown', atalho)
