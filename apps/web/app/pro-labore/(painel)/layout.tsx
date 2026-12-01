@@ -367,7 +367,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
         <div className="pl-sidebar-brand">
           <AriesBrandMark size={28} />
           <div className="pl-sidebar-brand-text">
-            <div className="pl-brand-name">ARIES</div>
+            <div className="pl-brand-name">ARIES <span className="pl-sb-papel">{rotuloPapel ?? 'gestor'}</span></div>
             <div className="pl-brand-sub">Gestão comercial</div>
           </div>
           <button
@@ -385,6 +385,12 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
+
+        <button type="button" className="pl-sb-buscar" onClick={abrirPaleta} aria-label="Buscar aba, lead ou ação (atalho F)" title={sidebarColapsada ? 'Buscar (F)' : undefined} data-abrir-paleta-menu>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <span>Buscar</span>
+          <kbd>F</kbd>
+        </button>
 
         {nova ? (
           <nav className="pl-sidebar-nav pl-nav-modulos" aria-label="Módulos">
@@ -491,9 +497,14 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
 
         <div className="pl-sidebar-footer">
           {(followsDia.atrasados + followsDia.hoje + ligacoesDia.atrasadas + ligacoesDia.hoje > 0) && (
-            <Link href="/pro-labore/atividades" className="pl-sidebar-destaque" data-destaque-menu title="Abrir as atividades">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3c1 3.5 5 5.2 5 10a5 5 0 0 1-10 0c0-2.2 1.1-3.6 2.2-4.6.2 1.6 1 2.6 2 3 0-3 .3-5.6.8-8.4Z" /></svg>
-              <span><b>Para hoje</b><br />{[followsDia.hoje + followsDia.atrasados > 0 && `${followsDia.hoje + followsDia.atrasados} ${followsDia.hoje + followsDia.atrasados === 1 ? 'follow' : 'follows'}`, ligacoesDia.hoje + ligacoesDia.atrasadas > 0 && `${ligacoesDia.hoje + ligacoesDia.atrasadas} ${ligacoesDia.hoje + ligacoesDia.atrasadas === 1 ? 'ligação' : 'ligações'}`].filter(Boolean).join(' e ')}{followsDia.atrasados + ligacoesDia.atrasadas > 0 ? `, ${followsDia.atrasados + ligacoesDia.atrasadas} ${followsDia.atrasados + ligacoesDia.atrasadas === 1 ? 'atrasado' : 'atrasados'}` : ''}</span>
+            <Link href="/pro-labore/atividades" className="pl-sidebar-destaque pl-sb-uso" data-destaque-menu title="Abrir as atividades">
+              <span className="pl-sb-uso-cab">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 1.5 21h21L12 2.5Zm-1 7h2v6h-2v-6Zm0 8h2v2h-2v-2Z" /></svg>
+                <span>Para hoje{followsDia.atrasados + ligacoesDia.atrasadas > 0 ? `: ${followsDia.atrasados + ligacoesDia.atrasadas} ${followsDia.atrasados + ligacoesDia.atrasadas === 1 ? 'atrasado' : 'atrasados'}` : ''}</span>
+              </span>
+              {followsDia.atrasados + ligacoesDia.atrasadas > 0 && <span className="pl-sb-uso-linha" style={{ color: 'var(--pl-critical)' }}><i aria-hidden="true" /><span>Atrasados</span><b>{followsDia.atrasados + ligacoesDia.atrasadas}</b></span>}
+              {followsDia.hoje + followsDia.atrasados > 0 && <span className="pl-sb-uso-linha" style={{ color: 'var(--pl-warning)' }}><i aria-hidden="true" /><span>{followsDia.hoje + followsDia.atrasados === 1 ? 'Follow' : 'Follows'}</span><b>{followsDia.hoje + followsDia.atrasados}</b></span>}
+              {ligacoesDia.hoje + ligacoesDia.atrasadas > 0 && <span className="pl-sb-uso-linha" style={{ color: 'var(--pl-info)' }}><i aria-hidden="true" /><span>{ligacoesDia.hoje + ligacoesDia.atrasadas === 1 ? 'Ligação' : 'Ligações'}</span><b>{ligacoesDia.hoje + ligacoesDia.atrasadas}</b></span>}
             </Link>
           )}
           <div className="pl-sidebar-tema"><span>Tema</span><PLThemeToggle /></div>
@@ -526,8 +537,10 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
           </button>
           <div className="pl-breadcrumb">
             <span>{grupoAtual ?? 'ARIES'}</span>
-            {nova ? abaAtual && <><span aria-hidden="true">/</span><b>{abaAtual.nome}</b></> : itemDoMenuAtual && <><span aria-hidden="true">/</span><b>{itemDoMenuAtual.label}</b></>}
-            {abasDoTopo && paginaAtual && <><span aria-hidden="true">/</span><b>{paginaAtual.label}</b></>}
+          </div>
+          <div className="pl-topo-titulo" aria-live="polite">
+            {nova ? abaAtual?.nome ?? 'ARIES' : itemDoMenuAtual?.label ?? 'ARIES'}
+            {abasDoTopo && paginaAtual ? ` · ${paginaAtual.label}` : ''}
           </div>
           <div className="pl-topbar-acoes">
             <button type="button" className="pl-topo-busca" onClick={abrirPaleta} aria-label="Buscar aba, lead ou ação" data-abrir-paleta>
@@ -541,6 +554,12 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 title={telas.piloto ? 'Você está no piloto das telas novas' : 'Alternar entre a versão nova e a atual (piloto)'}>
                 {nova ? 'Voltar às telas atuais' : 'Ver as telas novas'}
               </button>
+            )}
+            {paginasVisiveis.some(p => p.href === '/pro-labore/pergunte') && (
+              <Link href="/pro-labore/pergunte" className="pl-topo-agente" data-topo-pergunte>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>
+                <span>Pergunte ao ARIES</span>
+              </Link>
             )}
             <PLThemeToggle />
           </div>
