@@ -77,7 +77,7 @@ export function VisaoGeral({ d, mes, irPara }: { d: IntelCentral; mes: string; i
           nota={<>faltam {num(r.vendas.falta)} · ticket real {brl(r.vendas.ticketReal)}</>} />
         <Kpi rotulo="Projeção do mês (base)" valor={m.projecao.suficiente ? `${num(m.projecao.base)} vendas` : '—'} projecao
           nota={m.projecao.suficiente ? <>entre {num(m.projecao.conservador)} (conservador) e {num(m.projecao.otimista)} (otimista)</> : m.projecao.motivo} />
-        <Kpi rotulo="Ritmo necessário" valor={m.ritmoVendas.porDia != null ? `${num(m.ritmoVendas.porDia, 1)} vendas/dia útil` : '—'}
+        <Kpi rotulo="Ritmo necessário" valor={m.ritmoVendas.porDia != null ? `${num(m.ritmoVendas.porDia, 1)} ${m.ritmoVendas.porDia > 0 && m.ritmoVendas.porDia <= 1 ? 'venda' : 'vendas'}/dia útil` : '—'}
           nota={<>{m.calendario.restantes} de {m.calendario.total} dias úteis restantes · {brl(m.ritmoFaturamento.porDia)} por dia</>} />
         <Kpi rotulo="Leads no mês (CRM)" valor={num(r.leadsMes)}
           nota={<>necessários: {num(m.leadsNecessarios.comConversaoAtual)} na conversão atual · {num(m.leadsNecessarios.comMetas)} nas metas</>} />

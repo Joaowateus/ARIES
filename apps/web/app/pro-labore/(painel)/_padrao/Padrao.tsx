@@ -108,7 +108,8 @@ export function Agora({ chaves, compacta }: { chaves: string[]; compacta?: boole
   if (!visiveis.length) return lista.length && !esperou ? <section className={`ar-agora ${compacta ? 'compacta' : ''}`} aria-label="Agora" aria-busy="true">{lista.map(c => <div key={c} className="ar-numero" style={{ minHeight: 78, opacity: .5 }}><div className="ar-num-nome">Calculando…</div></div>)}</section> : null
   return (
     <section className={`ar-agora ${compacta ? 'compacta' : ''}`} aria-label="Agora" data-agora>
-      {visiveis.map(c => { const l = leituras[c]; return <CartaoNumero key={c} chave={c} nome={l.nome} valor={l.valor} unidade={l.unidade} status={l.faixa} sub={subDaLeitura(l)} /> })}
+      {/* No 1º dia do mês o número do mês ainda não diz nada: sem selo de "Crítico" e com o aviso (01/12). */}
+      {visiveis.map(c => { const l = leituras[c]; const comecou = periodo.inicio === periodo.fim; return <CartaoNumero key={c} chave={c} nome={l.nome} valor={l.valor} unidade={l.unidade} status={comecou ? undefined : l.faixa} sub={comecou ? 'o mês começou hoje' : subDaLeitura(l)} /> })}
     </section>
   )
 }
@@ -116,12 +117,17 @@ export function Agora({ chaves, compacta }: { chaves: string[]; compacta?: boole
 export function AgoraHoje({ numeros }: { numeros: NumeroHoje[] }) {
   return (
     <section className="ar-agora" aria-label="Agora" data-agora>
-      {numeros.slice(0, 3).map(n => <CartaoNumero key={n.chave} chave={n.chave} nome={n.nome} valor={n.valor} unidade={n.unidade} status={n.status} sub={subDoNumero(n)} aviso={n.naoDefinido ? 'Ainda sem fonte no sistema' : null} />)}
+      {numeros.slice(0, 3).map(n => { const comecou = n.tipoPeriodo === 'MES' && n.periodo.inicio === n.periodo.fim; return <CartaoNumero key={n.chave} chave={n.chave} nome={n.nome} valor={n.valor} unidade={n.unidade} status={comecou ? undefined : n.status} sub={comecou ? 'o mês começou hoje' : subDoNumero(n)} aviso={n.naoDefinido ? 'Ainda sem fonte no sistema' : null} /> })}
     </section>
   )
 }
 
 // --- Lente do ARIES ---
+// "Nada fora do normal" contradizia os números críticos da própria aba: a Lente
+// vazia quer dizer só que não há Recomendação nova, e o texto agora diz isso (01/12).
+function textoVazio(m: string | null | undefined) {
+  return !m || /^Nada fora do normal/i.test(m) ? 'Nenhuma recomendação nova nesta aba' : m
+}
 export function Lente({ aba, dados, aoMudar, compacta }: { aba: string; dados?: LenteDados | null; aoMudar?: () => void; compacta?: boolean }) {
   const { registrarAcao } = useTelas()
   const [carregada, setL] = useState<LenteDados | null>(null)
@@ -143,7 +149,7 @@ export function Lente({ aba, dados, aoMudar, compacta }: { aba: string; dados?: 
   // Compacta: sem nada fora do normal, vira uma linha só (não ocupa uma coluna dizendo "nada").
   if (compacta && (!l || l.vazio)) return (
     <aside className="ar-lente compacta" aria-label="Lente do ARIES" data-lente={aba} data-lente-vazia={l ? '' : undefined}>
-      <span className="ar-marca" aria-hidden /><b>Lente do ARIES</b><span>{!l ? 'Carregando…' : l.mensagem ?? 'Nada fora do normal nesta aba'}</span>
+      <span className="ar-marca" aria-hidden /><b>Lente do ARIES</b><span>{!l ? 'Carregando…' : textoVazio(l.mensagem)}</span>
     </aside>
   )
   return (
@@ -152,7 +158,7 @@ export function Lente({ aba, dados, aoMudar, compacta }: { aba: string; dados?: 
       {!l && <p className="pl-hint" style={{ margin: 0 }}>Carregando…</p>}
       {l && l.vazio && (
         <div className="ar-lente-vazio" data-lente-vazia>
-          <p style={{ margin: '0 0 8px' }}>{l.mensagem ?? 'Nada fora do normal nesta aba'}</p>
+          <p style={{ margin: '0 0 8px' }}>{textoVazio(l.mensagem)}</p>
           {l.principal && <CartaoNumero chave={l.principal.chave} nome={l.principal.nome} valor={l.principal.valor} unidade={l.principal.unidade} status={l.principal.faixa} sub={l.principal.faixa === 'BOM' || !l.principal.faixa ? 'dentro do esperado' : subDaLeitura(l.principal)} />}
         </div>
       )}

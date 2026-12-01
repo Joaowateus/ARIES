@@ -295,7 +295,7 @@ export default function ProLaboreVendedoresPage() {
                     <td>
                       {v.metaMensal != null
                         ? <span className="pl-mono">{formatMoeda(v.metaMensal)}</span>
-                        : <span style={{ color: 'var(--pl-ink-muted)', fontSize: 13 }}>Padrão da conta{parametro ? ` (${formatMoeda(parametro.metaMensalPadrao)})` : ''}</span>}
+                        : <span style={{ color: 'var(--pl-ink-muted)', fontSize: 13 }}>{parametro && !parametro.metaMensalPadrao ? 'Sem meta definida' : <>Padrão da conta{parametro ? ` (${formatMoeda(parametro.metaMensalPadrao)})` : ''}</>}</span>}
                     </td>
                     <td>
                       {v.email

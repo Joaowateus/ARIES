@@ -57,7 +57,7 @@ export function MetasFunil({ d }: { d: IntelCentral }) {
           <Linha rotulo="Vendedores" valor={`${p.vendedores.planejados ?? '—'} planejados · ${p.vendedores.cadastrados} ativos`} />
           <Linha rotulo="Meta por vendedor" valor={metaPorVendedor != null ? `${num(metaPorVendedor, 1)} vendas` : '—'} nota="meta de vendas ÷ vendedores planejados" />
           <Linha rotulo="Dias úteis" valor={`${m.calendario.decorridos} de ${m.calendario.total} · faltam ${m.calendario.restantes}`} nota="o dia de hoje conta como decorrido" />
-          <Linha rotulo="Ritmo necessário" valor={m.ritmoVendas.porDia != null ? `${num(m.ritmoVendas.porDia, 2)} vendas/dia` : '—'} nota="vendas que faltam ÷ dias úteis restantes" />
+          <Linha rotulo="Ritmo necessário" valor={m.ritmoVendas.porDia != null ? `${num(m.ritmoVendas.porDia, 2)} ${m.ritmoVendas.porDia > 0 && m.ritmoVendas.porDia <= 1 ? 'venda' : 'vendas'}/dia` : '—'} nota="vendas que faltam ÷ dias úteis restantes" />
           <Linha rotulo="Faturamento necessário por dia" valor={brl(m.ritmoFaturamento.porDia)} />
           <Linha rotulo="Propostas em aberto" valor={`${m.pipeline.propostasAbertas} → ${num(m.pipeline.vendasEsperadas, 1)} vendas esperadas`} nota={m.pipeline.formula} />
         </section>

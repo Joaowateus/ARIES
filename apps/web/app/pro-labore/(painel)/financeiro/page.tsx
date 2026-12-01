@@ -127,6 +127,7 @@ export default function FinanceiroPage() {
           <div className="dp-vazio-grande">
             <h3>{atual.lancamentos.length ? 'Nenhum pagamento com esse filtro' : `Nenhum pagamento em ${mesExtenso(mes)}`}</h3>
             {pode && !atual.lancamentos.length && <p className="pl-hint">Use “Pagar ajudas de custo” para a folha da equipe ou “Novo pagamento” para custos, investimentos e outros gastos.</p>}
+            {!atual.lancamentos.length && mes === mesAtualLocal() && <button type="button" className="pl-btn" style={{ marginTop: 10 }} onClick={() => setMes(m => somarMes(m, -1))} data-fin-mes-anterior>Ver {mesExtenso(somarMes(mes, -1))}</button>}
           </div>
         ) : (
           <div className="pl-table-wrap">

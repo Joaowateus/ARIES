@@ -191,7 +191,7 @@ function pilarConversao(m: MetricasNegocio, metas: MetasCrescimento): Pilar {
     chave: 'conversao',
     nome: 'Conversão',
     estagio,
-    resumo: `${fmtValor(m.conversaoLeadVenda, 'PCT')} dos leads viram venda; ticket médio de ${m.ticketMedioAtual > 0 ? fmtValor(m.ticketMedioAtual, 'BRL') : 'sem vendas no mês'}.`,
+    resumo: `${fmtValor(m.conversaoLeadVenda, 'PCT')} dos leads viram venda; ${m.ticketMedioAtual > 0 ? `ticket médio de ${fmtValor(m.ticketMedioAtual, 'BRL')}` : 'ainda sem vendas no mês para medir o ticket'}.`,
     metricas: [
       { label: 'Leads no mês', valor: m.leadsAtual, formato: 'numero' },
       { label: 'Conversão lead → venda', valor: m.conversaoLeadVenda / 100, formato: 'percentual' },
