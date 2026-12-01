@@ -30,7 +30,7 @@ function lerOcultos(): Record<string, number> {
   } catch { return {} }
 }
 
-export function Fila({ pessoa, irPara }: { pessoa?: string; irPara: (a: AbaCopiloto, conversaId?: string) => void }) {
+export function Fila({ pessoa, irPara, equipe }: { pessoa?: string; irPara: (a: AbaCopiloto, conversaId?: string) => void; /** Visão do gestor: o texto diz QUEM está devendo a resposta. */ equipe?: boolean }) {
   const [fila, setFila] = useState<CpFila | null>(null)
   const [erro, setErro] = useState('')
   const [grupo, setGrupo] = useState<CpGrupoFila | ''>('')
@@ -99,8 +99,9 @@ export function Fila({ pessoa, irPara }: { pessoa?: string; irPara: (a: AbaCopil
                     <span>{[i.estagio ? ESTAGIO[i.estagio] ?? i.estagio : 'Fora do CRM', i.modelo, i.vendedor].filter(Boolean).join(' · ')}</span>
                     {i.pontuacao != null && <span className="cp-fila-nota" title="Nota do assistente pela conversa do WhatsApp">nota {i.pontuacao}</span>}
                   </div>
-                  <div className="cp-fila-motivo">{i.motivo.texto}</div>
-                  <div className="cp-fila-passo">{i.passo}</div>
+                  <div className="cp-fila-motivo">{equipe && i.vendedor ? i.motivo.texto.replace('Esperando sua resposta', `Esperando a resposta de ${i.vendedor}`) : i.motivo.texto}</div>
+                  {/* A dica do WhatsApp esperando era igual em todo cartão: fica só nas outras situações (01/12). */}
+                  {i.motivo.tipo !== 'WHATS_ESPERANDO' && <div className="cp-fila-passo">{i.passo}</div>}
                   {i.sinais.length > 0 && <div className="cp-fila-sinais">{i.sinais.map(s => <span key={s}>{s}</span>)}</div>}
                 </div>
                 <div className="cp-fila-botoes">

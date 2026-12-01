@@ -87,7 +87,7 @@ export function Hoje({ dados, pessoa, escrevendo, onDados, irPara, abrirPessoa, 
         {erro && <div className="pl-alert pl-alert-error" style={{ marginTop: 12 }}>{erro}</div>}
       </section>
 
-      <Fila pessoa={pessoa} irPara={irPara} />
+      <Fila pessoa={pessoa} irPara={irPara} equipe={equipe} />
 
       <section className="cp-card" aria-label="Plano de hoje">
         <div className="cp-card-cab">

@@ -1,7 +1,7 @@
 'use client'
 
 import { VendasAguardando } from './VendasAguardando'
-import { useEffect, useState, useCallback } from 'react'
+import { Fragment, useEffect, useState, useCallback } from 'react'
 import { temAcesso, proLaboreApi, Venda, ParametroLiquidez, Vendedor, type TipoPagamentoVenda, type VendaParecida } from '@/lib/proLaboreApi'
 import { formatMoeda } from '@/lib/format'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
@@ -632,8 +632,23 @@ export default function ProLaboreVendasPage() {
                 {visiveis.length === 0 && (
                   <tr><td colSpan={11} className="pl-cms-vazio">Nenhuma venda com esse filtro.</td></tr>
                 )}
-                {visiveis.map(v => (
-                  <tr key={v.id} style={selecionadas.has(v.id) ? { background: 'var(--pl-surface-2)' } : undefined}>
+                {visiveis.map((v, idx) => (
+                  <Fragment key={v.id}>
+                  {/* Cabeçalho de cada mês com o total (redesign 01/12). */}
+                  {(idx === 0 || visiveis[idx - 1].data.slice(0, 7) !== v.data.slice(0, 7)) && (() => {
+                    const doMes = visiveis.filter(x => x.data.slice(0, 7) === v.data.slice(0, 7))
+                    const soma = (f: (x: Venda) => number) => doMes.reduce((t, x) => t + f(x), 0)
+                    const nomeMes = new Date(`${v.data.slice(0, 7)}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+                    return (
+                      <tr className="pl-vd-mes" data-mes-vendas={v.data.slice(0, 7)}>
+                        <td colSpan={11}>
+                          <b>{nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1)}</b>
+                          <span>{doMes.length} {doMes.length === 1 ? 'venda' : 'vendas'} · {formatMoeda(soma(x => x.valorVenda))} · pró-labore {formatMoeda(soma(x => x.valorProLabore))} · comissão {formatMoeda(soma(x => x.valorComissao ?? 0))} · ficou no caixa {formatMoeda(soma(x => x.valorVenda - x.valorProLabore - (x.valorComissao ?? 0)))}</span>
+                        </td>
+                      </tr>
+                    )
+                  })()}
+                  <tr style={selecionadas.has(v.id) ? { background: 'var(--pl-surface-2)' } : undefined}>
                     <td>
                       <input type="checkbox" checked={selecionadas.has(v.id)} onChange={() => toggleSelecao(v.id)} style={{ accentColor: 'var(--pl-accent-3)' }} />
                     </td>
@@ -656,6 +671,7 @@ export default function ProLaboreVendasPage() {
                       </>}
                     </td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

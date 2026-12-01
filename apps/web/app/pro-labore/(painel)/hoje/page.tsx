@@ -147,7 +147,7 @@ function ItemFila({ i, aoMudar }: { i: ItemFilaHoje; aoMudar: () => void }) {
       setAberto(false); aoMudar()
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Não foi possível') }
   }
-  const botao = i.extensao ? <span className="pl-hint">Ponto de extensão</span>
+  const botao = i.extensao ? <span className="pl-hint">Em breve</span>
     : i.acao?.tipo === 'LINK' || i.acao?.tipo === 'REC' ? <Link className="pl-btn" href={i.acao.href ?? i.href ?? '#'} onClick={() => registrarAcao('hoje:link')}>{i.acao.rotulo}</Link>
       : i.acao ? <button type="button" className="pl-btn pl-btn-primary" onClick={() => setAberto(a => !a)} data-acao-fila={i.acao.tipo}>{i.acao.rotulo}</button> : null
   return (

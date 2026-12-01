@@ -498,6 +498,16 @@ function Biblioteca() {
                           ? 'Quando tiver uma apresentação ao vivo, ela aparece com o selo AO VIVO. Quer apresentar algo? Clique em "Nova apresentação".'
                           : 'Quando tiver uma apresentação ao vivo, ela aparece com o selo AO VIVO.'}
                     </p>
+                    {/* Geral vazio com apresentações nos departamentos (01/12): mostra onde elas estão. */}
+                    {!sel.dep && !pastaAtual && (() => {
+                      const comItens = (estrutura?.departamentos ?? []).map(d => ({ d, n: (lista ?? []).filter(x => x.departamentoId === d.id).length })).filter(x => x.n > 0)
+                      return comItens.length > 0 && (
+                        <div className="pl-rn-onde" data-reunioes-onde>
+                          <span>As apresentações estão nos departamentos:</span>
+                          {comItens.map(({ d, n }) => <button key={d.id} type="button" className="pl-btn" onClick={() => irPara({ dep: d.id, pasta: null })}>{d.nome} · {n}</button>)}
+                        </div>
+                      )
+                    })()}
                   </div>
                 )
               ) : (
