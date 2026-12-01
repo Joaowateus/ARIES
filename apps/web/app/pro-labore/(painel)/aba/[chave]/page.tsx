@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
-import { telasApi } from '@/lib/proLaboreApi'
+import { proLaboreApi, telasApi } from '@/lib/proLaboreApi'
 import { abaPorChave } from '@/lib/abasAries'
 import { Agora, Cabecalho, Detalhes, Lente, TelaVazia, fmtValor } from '../../_padrao/Padrao'
 
@@ -70,6 +70,18 @@ function OrcamentoAnuncio() {
   const [atual, setAtual] = useState<number | null | undefined>(undefined)
   const [valor, setValor] = useState(''), [just, setJust] = useState(''), [msg, setMsg] = useState<string | null>(null)
   useEffect(() => { telasApi.orcamentoAnuncio().then(r => setAtual(r.orcamentoAnuncioMensal)).catch(() => setAtual(null)) }, [])
+  // Sugestão (01/12): a projeção do mês que o Tráfego já calcula, arredondada para cima
+  // em centenas. Só preenche o campo; quem salva (e justifica) continua sendo o dono.
+  const [sugestao, setSugestao] = useState<{ valor: number; projecao: number; diario: number | null } | null>(null)
+  useEffect(() => {
+    let vivo = true
+    const h = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
+    proLaboreApi.trafego.conta()
+      .then(c => c.conectada ? proLaboreApi.trafego.analise({ inicio: `${h.slice(0, 8)}01`, fim: h }) : null)
+      .then(a => { const r = a?.ritmoMes; if (vivo && r && r.projecao > 0) setSugestao({ valor: Math.ceil(r.projecao / 100) * 100, projecao: r.projecao, diario: r.orcamentoDiarioAtivo }) })
+      .catch(() => undefined)
+    return () => { vivo = false }
+  }, [])
   async function salvar() {
     const v = valor.trim() ? Number(valor.replace(/\./g, '').replace(',', '.')) : null
     if (v != null && (!Number.isFinite(v) || v < 0)) { setMsg('Valor inválido'); return }
@@ -79,6 +91,12 @@ function OrcamentoAnuncio() {
     <section className="pl-card" style={{ marginTop: 14 }} data-orcamento-anuncio>
       <b>Orçamento de anúncio do mês</b>
       <p className="pl-hint" style={{ margin: '4px 0 8px' }}>Atual: {atual === undefined ? '…' : atual == null ? 'não definido' : fmtValor(atual, 'BRL')}. O Hoje do gestor de tráfego compara o gasto do mês com este valor.</p>
+      {sugestao && atual !== sugestao.valor && (
+        <div className="pl-orc-sugestao" data-orcamento-sugestao>
+          <span><b>Sugestão: {fmtValor(sugestao.valor, 'BRL')}.</b> No ritmo atual o Tráfego projeta {fmtValor(sugestao.projecao, 'BRL')} para o mês{sugestao.diario ? ` (${fmtValor(sugestao.diario, 'BRL')}/dia de orçamento ativo)` : ''}.</span>
+          <button type="button" className="pl-btn" onClick={() => { setValor(String(sugestao.valor)); if (!just.trim()) setJust('Sugestão do ARIES: projeção do mês no Tráfego') }}>Usar {fmtValor(sugestao.valor, 'BRL')}</button>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <input className="pl-input" style={{ width: 160 }} inputMode="decimal" placeholder="Novo valor (R$)" value={valor} onChange={e => setValor(e.target.value)} aria-label="Orçamento do mês" />
         <input className="pl-input" style={{ flex: 1, minWidth: 200 }} placeholder="Por que mudou" value={just} onChange={e => setJust(e.target.value)} aria-label="Justificativa" />

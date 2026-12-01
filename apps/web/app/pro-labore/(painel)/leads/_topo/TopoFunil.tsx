@@ -117,7 +117,7 @@ export function FaixaNumeros({ n, ativos, onNoFunil, onOportunidade, onParados, 
           <b className="pl-mono">{moedaCurta(n.oportunidade)}</b><span>oportunidade</span>
         </button>
         <button type="button" className={`fn-num ${ativos.parados ? 'ativo' : ''}`} aria-pressed={ativos.parados} onClick={onParados} title="Abertos há mais tempo que o máximo da etapa (Metas e premissas). Clique para ver só eles." data-num="parados">
-          <b className="pl-mono">{n.parados}</b><span>{n.parados === 1 ? 'parado' : 'parados'}</span>
+          <b className={`pl-mono ${n.parados > 0 ? 'fn-parado' : ''}`}>{n.parados}</b><span>{n.parados === 1 ? 'parado' : 'parados'}</span>
         </button>
         <span className="fn-num fn-num-duplo" title="Follows pendentes dos leads em andamento: de hoje (ainda no horário) e atrasados (data e hora já passaram)">
           <span className="fn-num-rot">Follows</span>
@@ -138,7 +138,7 @@ export function FaixaNumeros({ n, ativos, onNoFunil, onOportunidade, onParados, 
         <div className="fn-pop-wrap fn-lente-wrap" ref={ref}>
           <button type="button" className="fn-lente-selo" onClick={() => setLenteAberta(v => !v)} aria-expanded={lenteAberta} data-lente-selo>
             <i className={itens.length ? 'tem' : 'ok'} aria-hidden />
-            {!lente ? 'Lente do ARIES…' : itens.length ? `Lente do ARIES: ${itens.length} ${itens.length === 1 ? 'recomendação' : 'recomendações'}` : 'Lente do ARIES: nada fora do normal'}
+            {!lente ? 'Lente do ARIES…' : itens.length ? `Lente do ARIES: ${itens.length} ${itens.length === 1 ? 'recomendação' : 'recomendações'}` : 'Lente do ARIES: nenhuma recomendação nova'}
           </button>
           {lenteAberta && <div className="fn-pop fn-pop-lente"><Lente aba="crm" dados={lente} aoMudar={onLenteMudou} /></div>}
         </div>

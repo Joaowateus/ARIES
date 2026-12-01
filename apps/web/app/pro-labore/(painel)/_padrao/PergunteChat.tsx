@@ -9,12 +9,21 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { telasApi, type RespostaAries } from '@/lib/proLaboreApi'
+import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { StatusChip, useTelas } from './Padrao'
 
-const SUGESTOES = ['Como está a previsão de fechamento do mês?', 'Quais leads quentes estão parados há mais de 3 dias?', 'Quanto falta para eu bater a meta?', 'Quais motos estão há mais tempo no estoque?', 'Como funciona o financiamento com CNH em processo?']
+// Redesign 01/12: as sugestões vêm em dois grupos, como na proposta.
+const SUGESTOES = [
+  { grupo: 'Sobre a operação', itens: ['Como está a previsão de fechamento do mês?', 'Quais leads quentes estão parados há mais de 3 dias?', 'Quanto falta para eu bater a meta?', 'Quais motos estão há mais tempo no estoque?'] },
+  { grupo: 'Sobre o mundo', itens: ['Como funciona o financiamento com CNH em processo?'] },
+]
+const saudacao = () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24; return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite' }
 
 export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto?: boolean }) {
   const { registrarAcao } = useTelas()
+  const { usuario } = useProLaboreAuth()
+  const [ola] = useState(saudacao)
+  const primeiroNome = usuario?.nome?.trim().split(/\s+/)[0] ?? ''
   const [texto, setTexto] = useState(inicial ?? '')
   const [conversa, setConversa] = useState<RespostaAries[]>([])
   const [carregando, setCarregando] = useState(false)
@@ -32,12 +41,15 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
   return (
     <div data-pergunte>
       {conversa.length === 0 && !carregando && (
-        <div className="ar-vazio" style={{ marginBottom: 12 }}>
-          <h3>Pergunte qualquer coisa</h3>
-          <p style={{ margin: '0 0 10px' }}>Sobre a sua operação (leads, vendas, metas, estoque, atividades), o ARIES consulta o sistema com o seu acesso. Sobre qualquer outro assunto, responde como um chat e busca na internet quando precisa, citando as fontes.</p>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {SUGESTOES.map(s => <button key={s} type="button" className="pl-btn" style={{ fontSize: '.8rem' }} onClick={() => void perguntar(s)}>{s}</button>)}
-          </div>
+        <div className="ar-pg-vazio" style={{ marginBottom: 12 }} data-pergunte-vazio>
+          <h3>{compacto ? 'Pergunte qualquer coisa' : `${ola}${primeiroNome ? `, ${primeiroNome}` : ''}. O que você quer saber?`}</h3>
+          <p>Sobre a sua operação (leads, vendas, metas, estoque, atividades), o ARIES consulta o sistema com o seu acesso. Sobre qualquer outro assunto, responde como um chat e busca na internet quando precisa, citando as fontes.</p>
+          {SUGESTOES.map(g => (
+            <div key={g.grupo} className="ar-pg-grupo">
+              <span className="ar-pg-grupo-nome">{g.grupo}</span>
+              <div className="ar-pg-sugestoes">{g.itens.map(s => <button key={s} type="button" className="pl-btn" onClick={() => void perguntar(s)}>{s}</button>)}</div>
+            </div>
+          ))}
         </div>
       )}
       {conversa.map(r => <Resposta key={r.id} r={r} compacto={compacto} />)}
