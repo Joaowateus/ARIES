@@ -70,13 +70,13 @@ function Atendimento() {
   useEffect(() => {
     carregarLista()
     // Mensagens chegam pelo webhook: a lista se atualiza sozinha.
-    const t = setInterval(carregarLista, 20_000)
+    const t = setInterval(() => { if (!document.hidden) carregarLista() }, 20_000)
     return () => clearInterval(t)
   }, [carregarLista])
   useEffect(() => {
     if (!selId) return
     carregarConversa(selId)
-    const t = setInterval(() => carregarConversa(selId), 15_000)
+    const t = setInterval(() => { if (!document.hidden) carregarConversa(selId) }, 15_000)
     return () => clearInterval(t)
   }, [selId, carregarConversa])
 
