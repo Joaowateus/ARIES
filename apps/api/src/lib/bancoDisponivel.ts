@@ -4,7 +4,7 @@
 import { Prisma } from '@prisma/client'
 
 const CODIGOS = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024'])
-const TEXTOS = /quota|Can't reach database server|Timed out fetching a new connection|Connection terminated|Server has closed the connection|ECONNREFUSED|ETIMEDOUT|endpoint (is|has been) (disabled|suspended)/i
+const TEXTOS = /quota|Can't reach database server|Timed out fetching a new connection|Connection terminated|Server has closed the connection|ECONNREFUSED|ETIMEDOUT|endpoint (is|has been) (disabled|suspended)|Tenant or user not found|password authentication failed|Authentication failed against database|too many (clients|connections)|Max client connections|circuit breaker|ENOTFOUND|getaddrinfo/i
 
 export function bancoIndisponivel(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false
@@ -22,7 +22,14 @@ export function motivoDoBanco(err: unknown): string {
   if (/Can't reach database server|ECONNREFUSED|ETIMEDOUT/i.test(msg)) return 'Servidor do banco inacessível.'
   if (/Timed out|P1002|P2024/i.test(msg)) return 'Tempo esgotado ao conectar no banco.'
   if (/endpoint (is|has been) (disabled|suspended)/i.test(msg)) return 'Banco suspenso pelo provedor.'
-  return 'Erro ao consultar o banco.'
+  // Supabase com o projeto pausado (ou apagado): o pooler responde "Tenant or user not found".
+  if (/Tenant or user not found/i.test(msg)) return 'Projeto do banco pausado ou inexistente no provedor (Supabase: restaurar o projeto).'
+  if (/password authentication failed|Authentication failed against database/i.test(msg)) return 'Usuário ou senha do banco recusados (conferir DATABASE_URL).'
+  if (/too many (clients|connections)|Max client connections/i.test(msg)) return 'Limite de conexões do banco atingido.'
+  if (/circuit breaker/i.test(msg)) return 'Pooler do banco bloqueou novas conexões depois de falhas seguidas.'
+  if (/ENOTFOUND|getaddrinfo/i.test(msg)) return 'Endereço do banco não encontrado (projeto removido ou URL errada).'
+  const codigo = (err as { code?: unknown; errorCode?: unknown })?.code ?? (err as { errorCode?: unknown })?.errorCode
+  return typeof codigo === 'string' ? `Erro ao consultar o banco (código ${codigo}).` : 'Erro ao consultar o banco.'
 }
 
 export const MENSAGEM_BANCO_INDISPONIVEL = 'O sistema está sem acesso ao banco de dados no momento. Tente de novo em alguns minutos; se continuar, avise o responsável pelo sistema.'
