@@ -154,16 +154,52 @@ export async function listarMidias(usuarioId: string) {
   return ms.map(({ blobUrl, capaBlobUrl, ...m }) => ({ ...m, arquivoUrl: blobUrl ? links.get(blobUrl) ?? null : null, capaUrl: capaBlobUrl ? links.get(capaBlobUrl) ?? null : null, temCapa: !!(capaBlobUrl || m.capaMime) }))
 }
 
-/** O arquivo para o WhatsApp: link temporário (o servidor do WhatsApp baixa) ou o conteúdo (arquivo pequeno no banco). */
+// Saída de dados (02/12/2026: o Supabase gratuito estourou 19,8 GB de 5 GB). Antes, cada contato da
+// campanha fazia o servidor do WhatsApp baixar o arquivo de novo do Supabase, e cada envio relia a
+// linha inteira do banco (com o arquivo dentro). Agora: o banco só entrega o arquivo quando precisa;
+// arquivo de até 16 MB é lido UMA vez por instância do servidor, fica na memória e vai em base64
+// (o Supabase não é tocado a cada contato); acima disso, segue o link temporário, reaproveitado por 2 h.
+export const ENVIO_DIRETO_ATE = 16 * MB
+const CACHE_MAX_BYTES = 200 * MB
+const cacheArquivos = new Map<string, Buffer>()
+let cacheBytes = 0
+const cacheLinks = new Map<string, { url: string; ate: number }>()
+function guardarNaMemoria(id: string, dados: Buffer) {
+  if (dados.length > ENVIO_DIRETO_ATE || cacheArquivos.has(id)) return
+  cacheArquivos.set(id, dados); cacheBytes += dados.length
+  for (const [k, v] of cacheArquivos) { if (cacheBytes <= CACHE_MAX_BYTES) break; cacheArquivos.delete(k); cacheBytes -= v.length }
+}
+function daMemoria(id: string) {
+  const d = cacheArquivos.get(id)
+  if (d) { cacheArquivos.delete(id); cacheArquivos.set(id, d) } // mais recente vai para o fim (sai por último)
+  return d ?? null
+}
+export function limparCacheDeArquivos() { cacheArquivos.clear(); cacheLinks.clear(); cacheBytes = 0 }
+async function linkReaproveitado(blobUrl: string): Promise<string | null> {
+  const c = cacheLinks.get(blobUrl)
+  if (c && c.ate > Date.now()) return c.url
+  const url = (await linksTemporarios([blobUrl], 3 * 3600).catch(() => new Map<string, string>())).get(blobUrl) ?? null
+  if (url) cacheLinks.set(blobUrl, { url, ate: Date.now() + 2 * 3600_000 })
+  return url
+}
+
+/** O arquivo para o WhatsApp: o conteúdo (até 16 MB, da memória quando possível) e, se houver, o link temporário. */
 export async function arquivoParaEnvio(midiaId: string): Promise<{ mime: string; nomeArquivo: string; url: string | null; dados: Buffer | null } | null> {
-  const md = await prisma.disparoMidia.findUnique({ where: { id: midiaId } })
+  // Sem os campos do arquivo: a linha leve, sempre.
+  const md = await prisma.disparoMidia.findUnique({ where: { id: midiaId }, select: { status: true, mime: true, nome: true, tamanho: true, blobUrl: true, blobAcesso: true } })
   if (!md || md.status !== 'PRONTA') return null
-  if (md.blobUrl && md.blobAcesso === 'supabase') {
-    const url = (await linksTemporarios([md.blobUrl], 3 * 3600).catch(() => new Map<string, string>())).get(md.blobUrl) ?? null
-    if (url) return { mime: md.mime, nomeArquivo: md.nome, url, dados: null }
+  const url = md.blobUrl && md.blobAcesso === 'supabase' ? await linkReaproveitado(md.blobUrl) : null
+  if (md.tamanho <= ENVIO_DIRETO_ATE || !url) {
+    let dados = daMemoria(midiaId)
+    if (!dados) {
+      dados = md.blobUrl
+        ? await lerDoBlob(md.blobUrl, md.blobAcesso).catch(() => null)
+        : await prisma.disparoMidia.findUnique({ where: { id: midiaId }, select: { dados: true } }).then(r => (r?.dados ? Buffer.from(r.dados) : null))
+      if (dados) guardarNaMemoria(midiaId, dados)
+    }
+    if (dados) return { mime: md.mime, nomeArquivo: md.nome, url, dados }
   }
-  const dados = md.blobUrl ? await lerDoBlob(md.blobUrl, md.blobAcesso) : md.dados ? Buffer.from(md.dados) : null
-  return dados ? { mime: md.mime, nomeArquivo: md.nome, url: null, dados } : null
+  return url ? { mime: md.mime, nomeArquivo: md.nome, url, dados: null } : null
 }
 
 export async function capaDaMidia(usuarioId: string, id: string): Promise<{ mime: string; dados: Buffer } | null> {

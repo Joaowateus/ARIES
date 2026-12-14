@@ -274,19 +274,23 @@ export async function enviarImagem(instancia: string, destino: string, imagem: {
 // mensagem de voz. Usado pelo Disparo (a vitrine continua com enviarImagem).
 export async function enviarMidia(instancia: string, destino: string, midia: { tipo: 'image' | 'video' | 'audio' | 'document'; mime: string; dados?: Buffer | null; url?: string | null; nomeArquivo: string }, legenda: string, digitandoMs = 0, prazoMs = TIMEOUT_MS): Promise<string | null> {
   const numero = destino.includes('@') ? destino : destino.replace(/\D/g, '')
-  // Arquivo grande: o servidor do WhatsApp baixa pelo link temporário (nada de 64 MB em base64 no pedido).
-  const conteudo = midia.url ?? midia.dados?.toString('base64') ?? ''
+  // Arquivo de até 16 MB vai em base64 (o servidor do WhatsApp não baixa do armazenamento a cada contato,
+  // o que gerava saída de dados no Supabase); maior que isso, o servidor baixa pelo link temporário.
+  const direto = !!midia.dados && midia.dados.length <= 16 * 1024 * 1024
+  const conteudo = direto ? midia.dados!.toString('base64') : midia.url ?? midia.dados?.toString('base64') ?? ''
   if (midia.tipo === 'audio') {
     const r = await chamar<{ key?: { id?: string } }>('POST', `/message/sendWhatsAppAudio/${encodeURIComponent(instancia)}`, {
       number: numero, audio: conteudo, delay: Math.max(0, Math.round(digitandoMs)),
     }, prazoMs)
     return r?.key?.id ?? null
   }
-  const enviar = (delay: number) => chamar<{ key?: { id?: string } }>('POST', `/message/sendMedia/${encodeURIComponent(instancia)}`, {
-    number: numero, mediatype: midia.tipo, mimetype: midia.mime === 'video/quicktime' ? 'video/mp4' : midia.mime, caption: legenda, media: conteudo,
+  const enviar = (delay: number, media = conteudo) => chamar<{ key?: { id?: string } }>('POST', `/message/sendMedia/${encodeURIComponent(instancia)}`, {
+    number: numero, mediatype: midia.tipo, mimetype: midia.mime === 'video/quicktime' ? 'video/mp4' : midia.mime, caption: legenda, media,
     fileName: midia.nomeArquivo, delay,
   }, prazoMs)
   try { return (await enviar(Math.max(0, Math.round(digitandoMs))))?.key?.id ?? null } catch (e) {
+    // O servidor do WhatsApp recusou o tamanho do pedido (nada foi enviado): manda pelo link.
+    if (direto && midia.url && e instanceof ErroWhatsapp && e.status === 413) return (await enviar(Math.max(0, Math.round(digitandoMs)), midia.url))?.key?.id ?? null
     if (digitandoMs > 0 && e instanceof ErroWhatsapp && !e.talvezEnviado && ehQuedaDeConexao(e.message)) return (await enviar(0))?.key?.id ?? null
     throw e
   }
