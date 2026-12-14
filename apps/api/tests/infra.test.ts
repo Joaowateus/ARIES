@@ -59,7 +59,9 @@ test('nível do banco: alerta a partir de 400 MB e crítico a partir de 95% de 5
   const medir = async () => { consultas++; return 412 * 1024 * 1024 }
   const r1 = await tamanhoDoBanco(medir, 1_000_000)
   assert.equal(r1.usadoMB, 412)
-  assert.equal(r1.nivel, 'ALERTA')
+  // Supabase Pro: 8 GB inclusos; 412 MB está longe do limite (antes, no gratuito de 500 MB, era alerta).
+  assert.equal(r1.limiteMB, 8192); assert.equal(r1.alertaMB, 6554)
+  assert.equal(r1.nivel, 'OK')
   await tamanhoDoBanco(medir, 1_000_000 + 5 * 60_000)
   assert.equal(consultas, 1, 'a medida fica guardada por 10 minutos')
   await tamanhoDoBanco(medir, 1_000_000 + 11 * 60_000)
