@@ -171,6 +171,9 @@ test('recusa: conteúdo que não confere, tamanho acima do limite e formato não
   assert.equal((await api('POST', `/midias/${pequeno.corpo.id}/concluir`, { partes: 1 })).status, 200)
   const env = await arquivoParaEnvio(String(pequeno.corpo.id))
   assert.ok(env?.dados && !env.url, 'arquivo pequeno do banco vai pelo conteúdo')
+  // Saída de dados: o segundo contato da campanha não relê o arquivo do banco (vem da memória).
+  const env2 = await arquivoParaEnvio(String(pequeno.corpo.id))
+  assert.equal(env2?.dados, env.dados, 'mesmo arquivo, sem nova leitura')
 })
 
 test('Instagram: sem conta conectada explica; com conta lista e traz reels (com capa) e carrossel (cada foto)', async t => {

@@ -51,7 +51,8 @@ router.get('/imagens/:chave', async (req: Request, res: Response) => {
   // O site e a API ficam em domínios diferentes: libera o uso em <img>.
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
   res.setHeader('Content-Type', img.mime)
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  // s-maxage: a Vercel guarda a imagem no CDN; a mesma foto não volta a consultar o banco nem o armazenamento.
+  res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable')
   res.send(img.dados)
 })
 

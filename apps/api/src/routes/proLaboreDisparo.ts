@@ -708,13 +708,15 @@ router.get('/disparo/midias/:id/capa', ...ver, async (req, res) => {
 })
 // O arquivo só sai com login (a tela usa para a prévia). Arquivo no armazenamento externo: link temporário.
 router.get('/disparo/midias/:id/arquivo', ...ver, async (req, res) => {
-  const m = await prisma.disparoMidia.findFirst({ where: { id: String(req.params.id), usuarioId: quem(req).usuarioId } })
+  // A linha leve; o arquivo do banco só é lido quando for mesmo servido daqui (saída de dados, 02/12).
+  const m = await prisma.disparoMidia.findFirst({ where: { id: String(req.params.id), usuarioId: quem(req).usuarioId }, select: { id: true, mime: true, tamanho: true, blobUrl: true, blobAcesso: true } })
   if (!m) { res.status(404).json({ error: 'Arquivo não encontrado' }); return }
   if (m.tamanho > LIMITE_SEM_ARMAZENAMENTO && m.blobUrl) {
     const url = (await linksTemporarios([m.blobUrl], 2 * 3600).catch(() => new Map<string, string>())).get(m.blobUrl)
     if (url) { res.json({ url }); return }
   }
-  const dados = m.blobUrl ? await lerDoBlob(m.blobUrl, m.blobAcesso) : m.dados ? Buffer.from(m.dados) : null
+  const doBanco = m.blobUrl ? null : (await prisma.disparoMidia.findUnique({ where: { id: m.id }, select: { dados: true } }))?.dados
+  const dados = m.blobUrl ? await lerDoBlob(m.blobUrl, m.blobAcesso) : doBanco ? Buffer.from(doBanco) : null
   if (!dados) { res.status(410).json({ error: 'Arquivo indisponível no armazenamento' }); return }
   res.setHeader('Content-Type', m.mime)
   res.setHeader('Cache-Control', 'private, max-age=300')

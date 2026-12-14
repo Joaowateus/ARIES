@@ -8,7 +8,7 @@
 //   continua barrando o deploy.
 const { spawnSync } = require('child_process')
 
-const BANCO_FORA = /P1001|P1002|P1017|quota|Can't reach database server|Timed out|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|endpoint (is|has been) (disabled|suspended)/i
+const BANCO_FORA = /P1001|P1002|P1017|quota|Can't reach database server|Timed out|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|endpoint (is|has been) (disabled|suspended)|Tenant or user not found|getaddrinfo/i
 
 const env = { ...process.env }
 // Ambiente de teste (AMBIENTE=teste): migra o banco do teste (TESTE_DATABASE_URL). Sem ele, para
