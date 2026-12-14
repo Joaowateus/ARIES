@@ -49,7 +49,8 @@ export function VisaoGeral({ abrir }: { abrir: (id: string) => void }) {
     const ler = () => Promise.all([disparoApi.visaoGeral(dias, de), disparoApi.comparativo(dias, de)]).then(([v, c]) => { if (vivo) { setD(v); setComp(c); setErro(null) } }).catch(e => vivo && setErro(erroDe(e)))
     void ler()
     // Atualiza sozinha a cada 30 s (o envio acontece enquanto a tela está aberta).
-    const t = setInterval(() => void ler(), 30_000)
+    // Só com a aba visível: cada leitura recalcula dois relatórios no servidor (consumo de CPU na Vercel, 02/12).
+    const t = setInterval(() => { if (!document.hidden) void ler() }, 30_000)
     return () => { vivo = false; clearInterval(t) }
   }, [dias, de])
   const agora = useAgora(!!d?.agora?.proximoEnvioEm)

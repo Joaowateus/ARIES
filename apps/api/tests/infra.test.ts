@@ -66,3 +66,10 @@ test('nível do banco: alerta a partir de 400 MB e crítico a partir de 95% de 5
   assert.equal(consultas, 2)
   limparCacheDoBanco()
 })
+
+test('motivo do banco: Supabase pausado, senha recusada e código no genérico', () => {
+  assert.match(motivoDoBanco(new Error("FATAL: Tenant or user not found")), /pausado/)
+  assert.equal(bancoIndisponivel(new Error("FATAL: Tenant or user not found")), true)
+  assert.match(motivoDoBanco(new Error('password authentication failed for user "postgres"')), /senha/)
+  assert.match(motivoDoBanco(Object.assign(new Error('x'), { code: 'P9999' })), /código P9999/)
+})

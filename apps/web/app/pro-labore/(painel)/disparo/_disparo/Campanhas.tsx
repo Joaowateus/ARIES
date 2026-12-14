@@ -131,7 +131,7 @@ function Monitor({ id, voltar, editar, abrir, novaCom }: { id: string; voltar: (
     .catch(e => setErro(erroDe(e))), [id, filtro, busca, pagina])
   useEffect(() => { void carregar() }, [carregar])
   const ativa = !!c && ATIVAS.includes(c.status)
-  useEffect(() => { if (!ativa) return; const t = setInterval(() => void carregar(), 5000); return () => clearInterval(t) }, [ativa, carregar])
+  useEffect(() => { if (!ativa) return; const t = setInterval(() => { if (!document.hidden) void carregar() }, 5000); return () => clearInterval(t) }, [ativa, carregar])
   // Com a campanha aberta, a própria tela pede as rodadas do envio (a cada 20 s): o envio não fica
   // parado esperando a rotina automática. Uma rodada por vez; o servidor respeita intervalo e limites.
   const enviando = !!c && (['VALIDATING', 'QUEUED', 'RUNNING'].includes(c.status) || (c.status === 'SCHEDULED' && !!c.agendadaPara && new Date(c.agendadaPara) <= new Date()))

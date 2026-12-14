@@ -162,7 +162,7 @@ export default function Apresentador({ inicial }: { inicial: ApresentacaoDetalhe
     let cancelado = false
     const buscar = () => proLaboreApi.apresentacoes.espectadores(id).then(l => { if (!cancelado) setEspectadores(l) }).catch(() => undefined)
     void buscar()
-    const t = setInterval(() => { void buscar(); forcarRelogio(n => n + 1) }, 5000)
+    const t = setInterval(() => { if (!document.hidden) void buscar(); forcarRelogio(n => n + 1) }, 5000)
     return () => { cancelado = true; clearInterval(t) }
   }, [aoVivo, id])
 
