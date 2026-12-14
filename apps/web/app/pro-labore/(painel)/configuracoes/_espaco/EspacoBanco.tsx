@@ -1,7 +1,7 @@
 'use client'
 
-// Espaço do banco (plano gratuito: 500 MB; ao passar, o banco fica só de
-// leitura). Mostra o que mais ocupa e libera o que dá sem perder nada: apaga
+// Espaço do banco (Supabase Pro: 8 GB inclusos; o que passar é cobrado à
+// parte). Mostra o que mais ocupa e libera o que dá sem perder nada: apaga
 // os eventos brutos do Instagram já processados e leva fotos e áudios para o
 // armazenamento de arquivos (Vercel Blob). Cada ação roda em rodadas até acabar.
 import { useEffect, useState } from 'react'
@@ -53,7 +53,7 @@ export function EspacoBanco() {
       <div className="pl-card-head">
         <div>
           <div className="pl-card-title">Espaço do banco de dados</div>
-          <div className="pl-card-sub">No plano gratuito o limite é {num(dados.limiteMB)} MB. Ao passar, o banco fica só para leitura e o sistema não salva nada novo.</div>
+          <div className="pl-card-sub">O plano inclui {num(dados.limiteMB)} MB de banco. O que passar disso é cobrado à parte pelo provedor.</div>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
@@ -66,7 +66,7 @@ export function EspacoBanco() {
       <h3 style={{ margin: '18px 0 8px', fontSize: 14 }}>O que dá para liberar sem perder nada</h3>
       {!dados.supabaseConfigurado && (dados.liberar.imagens.quantidade > 0 || dados.liberar.midias.quantidade > 0 || dados.naVercel.quantidade > 0) && (
         <div className="pl-alert" style={{ marginBottom: 10 }} data-sem-blob>
-          Para mover fotos e áudios, ligue o armazenamento do <b>Supabase</b> (1 GB grátis, fora dos 500 MB do banco): na Vercel, projeto <b>ariessistemacomercial</b> → Settings → Environment Variables, crie <b>SUPABASE_URL</b> (o Project URL do Supabase) e <b>SUPABASE_SERVICE_ROLE_KEY</b> (a chave secreta do Supabase), marcadas para Production. Depois faça um Redeploy da Produção e volte aqui.
+          Para mover fotos e áudios, ligue o armazenamento do <b>Supabase</b> (fora do espaço do banco): na Vercel, projeto <b>ariessistemacomercial</b> → Settings → Environment Variables, crie <b>SUPABASE_URL</b> (o Project URL do Supabase) e <b>SUPABASE_SERVICE_ROLE_KEY</b> (a chave secreta do Supabase), marcadas para Production. Depois faça um Redeploy da Produção e volte aqui.
         </div>
       )}
       {dados.naVercel.quantidade > 0 && (

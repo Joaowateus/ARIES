@@ -34,11 +34,12 @@ export function motivoDoBanco(err: unknown): string {
 
 export const MENSAGEM_BANCO_INDISPONIVEL = 'O sistema está sem acesso ao banco de dados no momento. Tente de novo em alguns minutos; se continuar, avise o responsável pelo sistema.'
 
-// Tamanho do banco: no plano gratuito do Supabase o limite é 500 MB e, ao
-// passar, o banco fica só de leitura. O aviso aparece para o dono a partir
-// de BANCO_ALERTA_MB (padrão 400) e fica crítico perto do limite.
-export const LIMITE_BANCO_MB = () => Number(process.env.BANCO_LIMITE_MB) || 500
-export const ALERTA_BANCO_MB = () => Number(process.env.BANCO_ALERTA_MB) || 400
+// Tamanho do banco: o Supabase Pro (desde 14/12/2026) inclui 8 GB de disco; o que passar
+// disso é cobrado à parte. Antes, no plano gratuito, eram 500 MB e o banco ficava só de
+// leitura. O aviso aparece para o dono a partir de BANCO_ALERTA_MB (padrão 80% do limite)
+// e fica crítico perto do limite. As variáveis BANCO_LIMITE_MB / BANCO_ALERTA_MB mudam os valores.
+export const LIMITE_BANCO_MB = () => Number(process.env.BANCO_LIMITE_MB) || 8192
+export const ALERTA_BANCO_MB = () => Number(process.env.BANCO_ALERTA_MB) || Math.round(LIMITE_BANCO_MB() * 0.8)
 export type NivelBanco = 'OK' | 'ALERTA' | 'CRITICO'
 
 export function nivelDoBanco(usadoMB: number, limiteMB = LIMITE_BANCO_MB(), alertaMB = ALERTA_BANCO_MB()): NivelBanco {
