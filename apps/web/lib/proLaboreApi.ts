@@ -4336,12 +4336,15 @@ export function enviarComProgresso(destino: { api: string } | { url: string }, c
 export type EixoHome = 'atividade' | 'resposta' | 'follow_up' | 'conversao' | 'organizacao' | 'constancia'
 export type FaixaHome = 'EXCELENTE' | 'BOM' | 'ATENCAO' | 'CRITICO'
 export interface ItemFilaProducao { id: string; origem: 'follow' | 'ligacao' | 'conversa'; lead_id: string | null; nome: string; etapa: string | null; motivo: string; risco: number; quando: string; telefone: string | null; acoes: string[] }
-export interface PessoaEquipeHome { usuario_id: string; nome: string; score: number | null; faixa: FaixaHome | null; atrasadas: number; aguardando: number }
+export interface PessoaEquipeHome { usuario_id: string; nome: string; score: number | null; faixa: FaixaHome | null; esperado?: number; atrasadas: number; aguardando: number }
+export interface ItemProximoHome extends ItemFilaProducao { faixa: 'amanha' | 'proximos' }
 export interface EquipeHome { media: number | null; esperado: number; pessoas: PessoaEquipeHome[]; em_risco: number }
 export interface HomeProducao {
   usuario: { nome: string; papel: 'gestor' | 'vendedor'; pode_equipe: boolean }
   visao: 'eu' | 'equipe'
   gerado_em: string
+  periodo?: { eixos: string; conversao: string; constancia: string; fuso: string; horario: string }
+  parametros?: { glow_padrao: 'prata' | 'ambar' | 'vermelho' | 'ciano'; score_sempre_visivel: boolean; percentil_minimo_usuarios: number }
   sem_producao_propria?: boolean
   mensagem?: string
   equipe?: EquipeHome
@@ -4352,13 +4355,14 @@ export interface HomeProducao {
   eixos_sem_amostra?: EixoHome[]
   insights?: Array<{ texto: string; acao?: { tipo: string; filtro?: string; eixo?: string } }>
   fila_hoje?: ItemFilaProducao[]
+  proximos?: ItemProximoHome[]
   carga?: { total: number; atrasadas: number; hoje: number; proximos_7d: number; dias_de_fila: number | null; pct_atrasadas: number; alerta: boolean; acoes_dia_para_zerar_em_5: number; sem_proxima_acao: number }
   indicadores?: {
     atividade: { hoje: number; meta: number; media_7d: number; dias: Array<{ dia: string; follow_up: number; ligacao: number; mensagem: number }>; amostra: number }
     resposta: { mediana_min?: number | null; pct_no_sla?: number | null; sla_min: number; aguardando_agora: number; amostra?: number; amostra_pequena?: boolean; sem_dados?: boolean }
     follow_up: { pct_no_prazo: number | null; no_prazo: number; vencidos: number; meta: number; atrasados: number; hoje: number; amanha: number; proximos_7d: number; amostra_pequena: boolean }
     conversao: { etapas: Array<{ etapa: string; qtd: number }>; taxas: Array<number | null>; metas: number[]; gargalo: string | null; nota: number | null; amostra_pequena: boolean }
-    organizacao: { nota?: number; meta?: number; criterios?: Record<'proxima_acao' | 'etapa' | 'dados' | 'interacao', [number, number]>; maiorPerda?: string; semProximaAcao?: number; leads_ativos?: number; sem_dados?: boolean }
+    organizacao: { nota?: number; meta?: number; criterios?: Record<'proxima_acao' | 'etapa' | 'dados' | 'interacao', [number, number]>; maiorPerda?: string; semProximaAcao?: number; leads_ativos?: number; sem_acao?: Array<{ lead_id: string; nome: string; etapa: string }>; sem_dados?: boolean }
     constancia: { pct: number | null; meta: number; semanas: number[]; sequencia_dias: number }
     risco_top5: Array<{ lead_id: string; nome: string; etapa: string; dias_atraso: number; risco: number }>
     risco_resumo: { alto: number; ativos: number }
@@ -4368,6 +4372,8 @@ export interface HomeProducao {
     correlacao: { sem_padrao?: boolean; motivo?: string; conversao_por_faixa_atraso?: Array<number | null>; qtd_por_faixa?: number[]; r?: number | null; amostra_semanas?: number; amostra_leads?: number }
   }
 }
+type ParDelta = { antes: number | null; depois: number | null }
+export interface DeltaHome { atividade_hoje: ParDelta; follow_up_pct: ParDelta; score: ParDelta; fila: ParDelta; atrasadas: ParDelta }
 export interface ConfigPessoaHome { usuario_id: string; nome: string; papel: string; meta_atividade_dia: number | null; sla_resposta_min: number | null; score_esperado: number | null; ausencias: string[]; atualizado_por: string | null; atualizado_em: string | null }
 export interface ConfigHome { padrao: { meta_vendedor: number; meta_gestor: number; sla_resposta_min: number; score_esperado: number; score_esperado_rampa: number }; pessoas: ConfigPessoaHome[] }
 export type SalvarConfigHome = Pick<ConfigPessoaHome, 'meta_atividade_dia' | 'sla_resposta_min' | 'score_esperado' | 'ausencias'>
@@ -4375,5 +4381,8 @@ export const homeProducaoApi = {
   ver: (visao: 'eu' | 'equipe', usuarioId?: string | null) => request<HomeProducao>(`/pro-labore/home?visao=${visao}${usuarioId ? `&usuario_id=${encodeURIComponent(usuarioId)}` : ''}`),
   // Metas e ausências por pessoa (só gestor e dono).
   config: () => request<ConfigHome>('/pro-labore/home/config'),
+  // Concluir na fila sem sair da home: executa e devolve o delta e a home nova.
+  concluir: (data: { origem: 'follow'; id: string; resultado: string } | { origem: 'ligacao'; id: string; registro: RegistroLigacao }) =>
+    request<{ ok: true; delta: DeltaHome | null; home: HomeProducao }>('/pro-labore/home/fila/concluir', { method: 'POST', body: JSON.stringify(data) }),
   salvarConfig: (usuarioId: string, data: SalvarConfigHome) => request<ConfigPessoaHome>(`/pro-labore/home/config/${encodeURIComponent(usuarioId)}`, { method: 'PUT', body: JSON.stringify(data) }),
 }

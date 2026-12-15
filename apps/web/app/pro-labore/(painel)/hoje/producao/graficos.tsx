@@ -47,7 +47,8 @@ export function Radar({ eixos, meta = 75, onEixo }: { eixos: Record<EixoHome, nu
         const [lx, ly] = ponto(i, 122), v = eixos[e]
         const [px, py] = ponto(i, v ?? 0)
         return (
-          <g key={e} onClick={onEixo ? () => onEixo(e) : undefined} style={{ cursor: onEixo ? 'pointer' : 'default' }}>
+          <g key={e} onClick={onEixo ? () => onEixo(e) : undefined} style={{ cursor: onEixo ? 'pointer' : 'default' }}
+            {...(onEixo ? { tabIndex: 0, role: 'button', 'aria-label': `${NOME_EIXO[e]}: ${v ?? 'sem dados'}. Ver o detalhe`, onKeyDown: (k: React.KeyboardEvent) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); onEixo(e) } } } : {})}>
             {v != null && <circle cx={px} cy={py} r={e === fraco ? 4.5 : 2.6} fill={e === fraco ? 'var(--critico)' : 'var(--glow)'} />}
             <text x={lx} y={ly + 3} textAnchor="middle" fontSize="10.5" fontWeight={e === fraco ? 750 : 500} fill={e === fraco ? 'var(--critico)' : 'var(--texto-2)'}>{NOME_EIXO[e]} {v ?? 's/ dados'}</text>
           </g>
@@ -62,7 +63,7 @@ export function AtividadeBarras({ dias, meta, hoje }: { dias: Array<{ dia: strin
   const max = Math.max(meta * 1.2, ...dias.map(d => d.follow_up + d.ligacao + d.mensagem), 1)
   const nomeDia = (d: string) => (d === hoje ? 'hoje' : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(`${d}T12:00:00-03:00`).getUTCDay()])
   return (
-    <div>
+    <div role="img" aria-label={`Ações por dia, meta ${meta}: ${dias.map(d => `${nomeDia(d.dia)} ${d.follow_up + d.ligacao + d.mensagem}`).join(', ')}`}>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 104, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 14, padding: '0 4px' }}>
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700 }}>meta {meta}</span></div>
         {dias.map(d => {
@@ -88,7 +89,7 @@ export function BulletSla({ mediana, sla }: { mediana: number; sla: number }) {
   const escala = (m: number) => Math.min(100, (Math.min(m, 60) / 60) * 100)
   const faixas: Array<[number, number, string]> = [[0, sla, 'rgba(95,213,152,.75)'], [sla, 15, 'rgba(229,184,77,.55)'], [15, 30, 'rgba(229,140,77,.5)'], [30, 60, 'rgba(255,133,137,.45)']]
   return (
-    <div style={{ marginTop: 10 }}>
+    <div style={{ marginTop: 10 }} role="img" aria-label={`Mediana de primeira resposta: ${mediana} minutos; SLA de ${sla} minutos`}>
       <div style={{ position: 'relative', height: 20, borderRadius: 7, display: 'flex', overflow: 'visible' }}>
         {faixas.map(([a, b, cor], i) => <i key={i} style={{ display: 'block', height: '100%', width: `${escala(b) - escala(a)}%`, background: cor, borderRadius: i === 0 ? '7px 0 0 7px' : i === 3 ? '0 7px 7px 0' : 0 }} />)}
         <span style={{ position: 'absolute', top: -6, left: `calc(${escala(mediana)}% - 2px)`, width: 4, height: 32, background: '#fff', borderRadius: 2, boxShadow: '0 0 10px rgba(255,255,255,.6)' }} />
@@ -116,7 +117,7 @@ export function Funil({ etapas, taxas, metas, gargalo }: { etapas: Array<{ etapa
   const passagens = ['Lead→Abordado', 'Abordado→Negociação', 'Negociação→Vendido']
   const max = Math.max(1, etapas[0]?.qtd ?? 1)
   return (
-    <div style={{ marginTop: 10 }}>
+    <div className="hp-funil" role="img" aria-label={`Funil: ${etapas.map(e => `${nomes[e.etapa]} ${e.qtd}`).join(', ')}; taxas ${taxas.map(t => (t == null ? 'sem dados' : `${t}%`)).join(', ')}${gargalo ? `; gargalo ${gargalo}` : ''}`}>
       {etapas.map((e, i) => (
         <div key={e.etapa}>
           <div className="hp-etapa" style={{ width: `${Math.max(34, (e.qtd / max) * 100)}%`, background: e.etapa === 'vendido' ? 'rgba(95,213,152,.18)' : 'rgba(255,255,255,.09)' }}>{nomes[e.etapa]} <b>{e.qtd}</b></div>
@@ -146,10 +147,10 @@ export function BarraPontos({ criterios }: { criterios: Record<'proxima_acao' | 
 
 /** 8 · Constância e 12 · Atraso: colunas simples com rótulo e, opcional, linha de meta. */
 /** Coluna sem dado (valor null) mostra "—", nunca 0. */
-export function Colunas({ itens, meta, sufixo = '', altura = 110 }: { itens: Array<{ rotulo: string; valor: number | null; cor: string }>; meta?: number; sufixo?: string; altura?: number }) {
+export function Colunas({ itens, meta, sufixo = '', altura = 110, rotulo = 'Colunas' }: { itens: Array<{ rotulo: string; valor: number | null; cor: string }>; meta?: number; sufixo?: string; altura?: number; rotulo?: string }) {
   const max = Math.max(meta ?? 0, ...itens.map(i => i.valor ?? 0), 1) * 1.08
   return (
-    <div>
+    <div role="img" aria-label={`${rotulo}: ${itens.map(i => `${i.rotulo} ${i.valor == null ? 'sem dados' : `${i.valor}${sufixo}`}`).join(', ')}${meta != null ? `; meta ${meta}${sufixo}` : ''}`}>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: altura, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 18, padding: '0 6px' }}>
         {meta != null && <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700 }}>meta {meta}{sufixo}</span></div>}
         {itens.map((it, i) => (
@@ -178,12 +179,13 @@ export function Waffle({ atrasadas, hoje, proximos }: { atrasadas: number; hoje:
 
 /** 11 · Tendência: área de 30 dias + cenários (ritmo atual × corrigindo o pior eixo). */
 export function Tendencia({ serie, ritmo, corrigindo, esperado }: { serie: number[]; ritmo: number | null; corrigindo: number | null; esperado: number }) {
-  const W = 300, H = 140, x0 = 10, xHoje = 190, x1 = 290
+  // Proporção larga: o card tem 8 colunas; o texto fica no tamanho do resto da home.
+  const W = 620, H = 150, x0 = 10, xHoje = 400, x1 = 610
   const y = (v: number) => H - 14 - (v / 100) * (H - 30)
   const pts = serie.map((v, i) => [x0 + (serie.length === 1 ? 0 : (i / (serie.length - 1)) * (xHoje - x0)), y(v)])
   const ult = pts[pts.length - 1]
   return (
-    <svg viewBox={`0 0 ${W} ${H + 14}`} width="100%" role="img" aria-label="Tendência do score e projeção">
+    <svg viewBox={`0 0 ${W} ${H + 14}`} width="100%" style={{ maxHeight: 210, display: 'block' }} role="img" aria-label={`Tendência do score: hoje ${serie[serie.length - 1]}, esperado ${esperado}${ritmo != null ? `; em 30 dias no ritmo atual ${ritmo}` : ''}${corrigindo != null ? `; corrigindo o pior eixo ${corrigindo}` : ''}`}>
       <line x1={x0} x2={x1} y1={y(esperado)} y2={y(esperado)} stroke="var(--atencao)" strokeDasharray="5 4" />
       <text x={x0} y={y(esperado) - 5} fontSize="9.5" fill="var(--atencao)" fontWeight="700">esperado {esperado}</text>
       <polygon points={`${x0},${H - 14} ${pts.map(p => p.join(',')).join(' ')} ${ult[0]},${H - 14}`} fill="rgba(236,236,239,.10)" />
@@ -202,7 +204,7 @@ export function Tendencia({ serie, ritmo, corrigindo, esperado }: { serie: numbe
 export function Divergente({ deltas }: { deltas: Array<{ rotulo: string; delta: number | null }> }) {
   const max = Math.max(5, ...deltas.map(d => Math.abs(d.delta ?? 0)))
   return (
-    <div style={{ marginTop: 8 }}>
+    <div style={{ marginTop: 8 }} role="img" aria-label={`Mudança na semana: ${deltas.map(d => `${d.rotulo} ${d.delta == null ? 'sem dados' : d.delta > 0 ? `+${d.delta}` : d.delta}`).join(', ')}`}>
       {deltas.map(d => (
         <div key={d.rotulo} className="hp-row">
           <span className="lab">{d.rotulo}</span>

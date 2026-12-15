@@ -233,7 +233,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   return {
     pessoa: pessoa ? { id: pessoa.id, nome: pessoa.nome, papel: gestor ? 'gestor' : 'vendedor' } : null,
-    config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf },
+    config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf && (conf.metaAtividadeDia != null || conf.slaRespostaMin != null || conf.scoreEsperado != null) },
     comparativo: { score: sc.score, faixa: sc.faixa, esperado, delta: sc.score == null ? null : sc.score - esperado },
     eixos, eixosSemAmostra: F.EIXOS.filter(e => eixos[e] == null),
     corrigindo: F.scoreCorrigindoPiorEixo(eixos),
@@ -245,7 +245,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
       resposta: tempos.length ? { mediana_min: med, pct_no_sla: pctSla, sla_min: slaMin, aguardando_agora: aguardando.length, amostra: tempos.length, amostra_pequena: tempos.length < F.AMOSTRA_MINIMA } : { sem_dados: true, aguardando_agora: aguardando.length, sla_min: slaMin },
       follow_up: { pct_no_prazo: fu.pct, no_prazo: fu.noPrazo, vencidos: fu.vencidos, meta: 90, atrasados: atrasadas.length, hoje: deHoje.length, amanha: prox7.filter(p => p.quando < new Date(fimHoje.getTime() + DIA)).length, proximos_7d: prox7.length, amostra_pequena: fu.vencidos < F.AMOSTRA_MINIMA },
       conversao: { etapas: [{ etapa: 'lead', qtd: qtd.lead }, { etapa: 'abordado', qtd: qtd.abordado }, { etapa: 'negociacao', qtd: qtd.negociacao }, { etapa: 'vendido', qtd: qtd.vendido }], taxas: conv.taxas, metas: conv.metas, gargalo: conv.gargalo, nota: conv.nota, amostra_pequena: coorte.length < F.AMOSTRA_MINIMA },
-      organizacao: org ? { ...org, leads_ativos: ativos.length } : { sem_dados: true },
+      organizacao: org ? { ...org, leads_ativos: ativos.length, sem_acao: ativos.filter(l => !comAcao.has(l.id)).sort((a, b) => indiceEtapa(b.etapa ?? b.estagio) - indiceEtapa(a.etapa ?? a.estagio)).slice(0, 8).map(l => ({ lead_id: l.id, nome: l.nomeCliente, etapa: etapaHome(indiceEtapa(l.etapa ?? l.estagio)) })) } : { sem_dados: true },
       constancia: { pct: eixoConstancia, meta: 90, semanas, sequencia_dias: sequencia },
       risco_top5: riscos.slice(0, 5),
       risco_resumo: { alto: riscos.filter(r => r.risco >= 60).length, ativos: ativos.length },
