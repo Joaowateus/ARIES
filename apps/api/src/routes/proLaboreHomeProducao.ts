@@ -28,7 +28,7 @@ function insights(h: HomePessoa) {
   }
   const r = h.indicadores.resposta as { aguardando_agora?: number }
   const esperando = h.fila_hoje.filter(f => f.origem === 'conversa')
-  if ((r.aguardando_agora ?? 0) > 0) out.push({ texto: `${r.aguardando_agora} ${r.aguardando_agora === 1 ? 'cliente aguarda' : 'clientes aguardam'} primeira resposta${esperando[0] ? `; ${esperando[0].motivo.replace('aguardando resposta ', 'o mais antigo ')}` : ''}.`, acao: { tipo: 'filtrar_fila', filtro: 'aguardando' } })
+  if ((r.aguardando_agora ?? 0) > 0) out.push({ texto: `${r.aguardando_agora} ${r.aguardando_agora === 1 ? 'cliente aguarda' : 'clientes aguardam'} primeira resposta${esperando[0] ? `; ${esperando[0].motivo.replace('aguardando resposta ', 'o mais antigo espera ')}` : ''}.`, acao: { tipo: 'filtrar_fila', filtro: 'aguardando' } })
   const cor = h.indicadores.correlacao as { sem_padrao?: boolean; conversao_por_faixa_atraso?: Array<number | null> }
   if (!cor.sem_padrao && cor.conversao_por_faixa_atraso) {
     const [rapido, , , lento] = cor.conversao_por_faixa_atraso

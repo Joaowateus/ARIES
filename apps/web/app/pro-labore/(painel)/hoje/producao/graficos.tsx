@@ -152,7 +152,7 @@ export function Colunas({ itens, meta, sufixo = '', altura = 110, rotulo = 'Colu
   return (
     <div role="img" aria-label={`${rotulo}: ${itens.map(i => `${i.rotulo} ${i.valor == null ? 'sem dados' : `${i.valor}${sufixo}`}`).join(', ')}${meta != null ? `; meta ${meta}${sufixo}` : ''}`}>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: altura, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 18, padding: '0 6px' }}>
-        {meta != null && <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700 }}>meta {meta}{sufixo}</span></div>}
+        {meta != null && <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', left: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700, background: 'var(--bg)', paddingRight: 4 }}>meta {meta}{sufixo}</span></div>}
         {itens.map((it, i) => (
           <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
             <span style={{ fontSize: 10.5, fontWeight: 750, marginBottom: 4, color: it.valor == null ? 'var(--texto-3)' : undefined }} title={it.valor == null ? 'Sem dados nesta faixa' : undefined}>{it.valor == null ? '—' : `${it.valor}${sufixo}`}</span>

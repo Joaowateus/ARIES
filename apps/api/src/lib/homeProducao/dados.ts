@@ -136,7 +136,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   // Fila de hoje: atrasadas e de hoje + clientes esperando resposta; por risco e vencimento.
   const fila = [
-    ...aguardando.map(a => ({ id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: `aguardando resposta há ${F.minutosComerciais(a.aguardandoVendedorEm!, agora)} min`, risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
+    ...aguardando.map(a => ({ id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: (() => { const m = F.minutosComerciais(a.aguardandoVendedorEm!, agora); return m > 0 ? `aguardando resposta há ${m} min` : `aguardando resposta desde ${a.aguardandoVendedorEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Belem' })} (fora do horário)` })(), risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
     ...[...atrasadas, ...deHoje].map(p => {
       const atraso = diasAtraso(p.quando)
       return {
