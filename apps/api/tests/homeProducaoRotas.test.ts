@@ -1,0 +1,104 @@
+// Home de produção pela API: números reais calculados do banco e as regras de acesso do pacote
+// (vendedor nunca recebe equipe nem dado de outro; sem amostra = sem dados, nunca zero).
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'crypto'
+import type { Server } from 'http'
+import type { AddressInfo } from 'net'
+import { prisma } from '../src/lib/prisma'
+import { signProLaboreToken } from '../src/lib/jwtProLabore'
+import { registrarScoresDoDia } from '../src/lib/homeProducao/historico'
+import app from '../src/app'
+
+let temBanco = false
+let servidor: Server
+let base = ''
+const loja = { id: '', ana: '', bia: '', sup: '' }
+const DIA = 864e5
+
+before(async () => {
+  try { await prisma.$queryRaw`SELECT 1 FROM pro_labore_home_score_dia LIMIT 1`; temBanco = true } catch { return }
+  const u = await prisma.proLaboreUsuario.create({ data: { nome: 'Loja Home', email: `home-${randomUUID()}@t.local`, senhaHash: 'x' } })
+  loja.id = u.id
+  const cria = (nome: string, papel: string) => prisma.vendedor.create({ data: { usuarioId: u.id, nome, papel, email: `${randomUUID()}@t.local`, senhaHash: 'x' } })
+  loja.ana = (await cria('Ana', 'VENDEDOR')).id
+  loja.bia = (await cria('Bia', 'VENDEDOR')).id
+  loja.sup = (await cria('Sara', 'SUPERVISOR')).id
+  const agora = Date.now()
+  // Ana: 12 leads novos (coorte), 8 abordados, 3 em negociação; follows: 6 feitos com resultado hoje e 4 atrasados.
+  for (let i = 0; i < 12; i++) {
+    const etapa = i < 3 ? 'NEGOCIACAO' : i < 8 ? 'ABORDADO' : 'LEAD'
+    const l = await prisma.lead.create({ data: { usuarioId: u.id, vendedorId: loja.ana, nomeCliente: `Cliente ${i}`, telefone: `9199000${String(i).padStart(4, '0')}`, modeloInteresse: i % 2 ? 'CG 160' : null, etapa, estagio: etapa === 'LEAD' ? 'LEAD' : etapa === 'ABORDADO' ? 'ABORDADO' : 'NEGOCIACAO', criadoEm: new Date(agora - (i + 1) * DIA) } })
+    if (i < 6) await prisma.leadFollow.create({ data: { usuarioId: u.id, leadId: l.id, vendedorId: loja.ana, agendadoPara: new Date(agora - 3600e3), status: 'FEITO', feitoEm: new Date(agora - 1800e3), resultado: 'falou com o cliente' } })
+    else if (i < 10) await prisma.leadFollow.create({ data: { usuarioId: u.id, leadId: l.id, vendedorId: loja.ana, agendadoPara: new Date(agora - (i - 4) * DIA), status: 'PENDENTE' } })
+  }
+  // Bia: um lead com follow atrasado (não pode aparecer para a Ana).
+  const lb = await prisma.lead.create({ data: { usuarioId: u.id, vendedorId: loja.bia, nomeCliente: 'Cliente da Bia', telefone: '91990009999', etapa: 'LEAD' } })
+  await prisma.leadFollow.create({ data: { usuarioId: u.id, leadId: lb.id, vendedorId: loja.bia, agendadoPara: new Date(agora - 5 * DIA), status: 'PENDENTE' } })
+  servidor = app.listen(0)
+  base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/pro-labore`
+})
+after(async () => { servidor?.close() })
+
+const token = (quem: 'DONO' | 'ANA' | 'SUP') => quem === 'DONO'
+  ? signProLaboreToken({ sub: loja.id, email: 'd@t.local', nome: 'Dono', papel: 'DONO' })
+  : signProLaboreToken({ sub: loja.id, email: 'x@t.local', nome: quem, papel: quem === 'SUP' ? 'SUPERVISOR' : 'VENDEDOR', vendedorId: quem === 'SUP' ? loja.sup : loja.ana })
+async function home(quem: 'DONO' | 'ANA' | 'SUP', qs = '') {
+  const r = await fetch(`${base}/home${qs}`, { headers: { authorization: `Bearer ${token(quem)}` } })
+  return { status: r.status, corpo: await r.json() as Record<string, any> }
+}
+
+test('vendedora: só a própria produção; pedir Equipe ou outra pessoa não traz nada de outro', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const r = await home('ANA')
+  assert.equal(r.status, 200)
+  assert.equal(r.corpo.pessoa.id, loja.ana)
+  assert.equal(r.corpo.equipe, undefined, 'sem bloco de equipe')
+  assert.ok(!JSON.stringify(r.corpo).includes('Cliente da Bia'), 'nenhum lead da Bia')
+  const eq = await home('ANA', '?visao=equipe')
+  assert.equal(eq.corpo.equipe, undefined); assert.equal(eq.corpo.pessoa.id, loja.ana)
+  const outra = await home('ANA', `?usuario_id=${loja.bia}`)
+  assert.equal(outra.corpo.pessoa.id, loja.ana, 'pedido de outra pessoa é ignorado')
+  assert.equal(r.corpo.usuario.pode_equipe, false)
+})
+
+test('números calculados do banco: atividade de hoje, carga, fila, conversão e "sem dados" onde não há amostra', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const c = (await home('ANA')).corpo
+  assert.equal(c.indicadores.atividade.hoje, 6, '6 follows feitos com resultado hoje')
+  assert.equal(c.carga.atrasadas, 4); assert.equal(c.indicadores.follow_up.atrasados, 4)
+  assert.equal(c.fila_hoje.length, 4); assert.ok(c.fila_hoje[0].risco >= c.fila_hoje[3].risco, 'fila por risco')
+  assert.deepEqual(c.indicadores.conversao.etapas.map((e: { qtd: number }) => e.qtd), [12, 8, 3, 0])
+  assert.deepEqual(c.indicadores.conversao.taxas, [67, 38, 0])
+  assert.equal(c.eixos.resposta, null, 'sem respostas: sem dados, não zero')
+  assert.equal(c.indicadores.resposta.sem_dados, true)
+  assert.ok(c.eixos_sem_amostra.includes('resposta'))
+  assert.equal(c.indicadores.organizacao.leads_ativos, 12)
+  assert.equal(typeof c.comparativo.score, 'number')
+  assert.equal(c.comparativo.percentil, null, 'menos de 5 pessoas: sem percentil')
+  assert.equal(c.indicadores.tendencia.sem_historico, true)
+})
+
+test('gestor: alterna Eu | Equipe e abre a home de uma pessoa; dono sem produção própria vê a orientação', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const eq = await home('SUP', '?visao=equipe')
+  assert.equal(eq.corpo.visao, 'equipe')
+  assert.deepEqual(eq.corpo.equipe.pessoas.map((p: { nome: string }) => p.nome).sort(), ['Ana', 'Bia', 'Sara'])
+  const daAna = await home('SUP', `?usuario_id=${loja.ana}`)
+  assert.equal(daAna.corpo.pessoa.id, loja.ana)
+  const dono = await home('DONO')
+  assert.equal(dono.corpo.sem_producao_propria, true)
+  assert.equal((await home('DONO', '?visao=equipe')).corpo.equipe.pessoas.length, 3)
+  assert.equal((await home('SUP', '?usuario_id=inexistente')).status, 404)
+})
+
+test('retrato do dia grava o score e a home passa a mostrar a tendência', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  await registrarScoresDoDia(new Date())
+  const ontem = await prisma.homeScoreDia.findFirst({ where: { vendedorId: loja.ana } })
+  assert.ok(ontem, 'retrato gravado')
+  const c = (await home('ANA')).corpo
+  assert.ok(Array.isArray(c.indicadores.tendencia.serie_30d), 'com 2 pontos já há série')
+  await registrarScoresDoDia(new Date())
+  assert.equal(await prisma.homeScoreDia.count({ where: { vendedorId: loja.ana } }), 1, 'rodar de novo atualiza, não duplica')
+})
