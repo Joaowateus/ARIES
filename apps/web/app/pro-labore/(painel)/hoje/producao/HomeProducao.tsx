@@ -11,12 +11,6 @@ import { homeProducaoApi, proLaboreApi, type EixoHome, type HomeProducao as Dado
 import { linkTel } from '../../_ligacoes/Ligacoes'
 import * as G from './graficos'
 
-type Glow = 'prata' | 'ambar' | 'vermelho' | 'ciano'
-const GLOWS: Array<{ id: Glow; cor: string; nome: string }> = [
-  { id: 'prata', cor: '#ececef', nome: 'Prata neutro' }, { id: 'ambar', cor: '#e8b84b', nome: 'Âmbar' },
-  { id: 'vermelho', cor: '#e5484d', nome: 'Vermelho Aries' }, { id: 'ciano', cor: '#35c4d8', nome: 'Ciano' },
-]
-const CHAVE_GLOW = 'aries_home_glow'
 type FiltroFila = null | 'aguardando' | 'atrasados'
 
 const FORMULA: Record<EixoHome, string> = {
@@ -34,11 +28,8 @@ export function HomeProducao() {
   const [d, setD] = useState<Dados | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [filtro, setFiltro] = useState<FiltroFila>(null)
-  // Só monta no cliente (o Início lê o papel do navegador antes), então ler o tema aqui não quebra a hidratação.
-  const [glow, setGlow] = useState<Glow>(() => { try { const g = localStorage.getItem(CHAVE_GLOW) as Glow | null; return g && GLOWS.some(x => x.id === g) ? g : 'prata' } catch { return 'prata' } })
   const pedido = useRef(0)
 
-  const trocarGlow = (g: Glow) => { setGlow(g); try { localStorage.setItem(CHAVE_GLOW, g) } catch { /* sem armazenamento */ } }
 
   const carregar = useCallback(() => {
     const n = ++pedido.current
@@ -56,15 +47,14 @@ export function HomeProducao() {
   const abrirPessoa = (id: string) => { setPessoaId(id); setVisao('eu'); setFiltro(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const irPara = (eixo: EixoHome) => document.getElementById(`hp-eixo-${eixo}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 
-  const glowAttr = glow === 'prata' ? undefined : glow
-  if (erro && !d) return <div className="hp" data-glow={glowAttr}><p className="hp-vazio">Não deu para montar a sua home agora: {erro}</p><button type="button" className="hp-btn" onClick={carregar} style={{ alignSelf: 'center' }}>Tentar de novo</button></div>
-  if (!d) return <div className="hp" data-glow={glowAttr} aria-busy="true"><p className="hp-vazio">Calculando a sua produção…</p></div>
+  if (erro && !d) return <div className="hp"><p className="hp-vazio">Não deu para montar a sua home agora: {erro}</p><button type="button" className="hp-btn" onClick={carregar} style={{ alignSelf: 'center' }}>Tentar de novo</button></div>
+  if (!d) return <div className="hp" aria-busy="true"><p className="hp-vazio">Calculando a sua produção…</p></div>
 
   const vendoOutro = !!pessoaId && !!d.pessoa
   return (
-    <div className="hp" data-glow={glowAttr} data-home-producao data-visao={d.visao}>
-      <Barra d={d} visao={visao} vendoOutro={vendoOutro} glow={glow}
-        onVisao={v => { setVisao(v); setPessoaId(null); setFiltro(null) }} onVoltar={() => setPessoaId(null)} onGlow={trocarGlow} />
+    <div className="hp" data-home-producao data-visao={d.visao}>
+      <Barra d={d} visao={visao} vendoOutro={vendoOutro}
+        onVisao={v => { setVisao(v); setPessoaId(null); setFiltro(null) }} onVoltar={() => setPessoaId(null)} />
       {d.visao === 'equipe' ? <VisaoEquipe d={d} onPessoa={abrirPessoa} />
         : d.sem_producao_propria ? (
           <div className="hp-card"><p className="hp-vazio">{d.mensagem}</p>{d.usuario.pode_equipe && <p style={{ textAlign: 'center' }}><button type="button" className="hp-btn cheio" onClick={() => setVisao('equipe')}>Abrir a visão Equipe</button></p>}</div>
@@ -77,7 +67,7 @@ export function HomeProducao() {
   )
 }
 
-function Barra({ d, visao, vendoOutro, glow, onVisao, onVoltar, onGlow }: { d: Dados; visao: 'eu' | 'equipe'; vendoOutro: boolean; glow: Glow; onVisao: (v: 'eu' | 'equipe') => void; onVoltar: () => void; onGlow: (g: Glow) => void }) {
+function Barra({ d, visao, vendoOutro, onVisao, onVoltar }: { d: Dados; visao: 'eu' | 'equipe'; vendoOutro: boolean; onVisao: (v: 'eu' | 'equipe') => void; onVoltar: () => void }) {
   const c = d.comparativo
   const titulo = d.visao === 'equipe' ? 'Produção da equipe' : vendoOutro ? `Produção de ${d.pessoa?.nome}` : 'Minha produção'
   return (
@@ -102,9 +92,6 @@ function Barra({ d, visao, vendoOutro, glow, onVisao, onVoltar, onGlow }: { d: D
         </span>
       )}
       {d.visao === 'equipe' && d.equipe && <span className="hp-cmp">Média <b>{d.equipe.media ?? '—'}</b> · esperado {d.equipe.esperado}{d.equipe.em_risco > 0 && <> · <span className="hp-cr">{d.equipe.em_risco} em risco</span></>}</span>}
-      <div className="hp-temas" role="group" aria-label="Cor do destaque" style={d.visao === 'eu' && c ? undefined : { marginLeft: 'auto' }}>
-        {GLOWS.map(g => <button key={g.id} type="button" title={g.nome} aria-label={`Cor do destaque: ${g.nome}`} aria-pressed={glow === g.id} style={{ background: g.cor }} onClick={() => onGlow(g.id)} />)}
-      </div>
     </div>
   )
 }
