@@ -49,9 +49,9 @@ export function Configuracoes({ aoSalvar }: { aoSalvar: () => void }) {
             <details className="dp-detalhes">
               <summary>Para o técnico: como ligar (uma vez só)</summary>
               <ul className="pl-hint">
-                <li>No cron-job.org, crie uma tarefa igual às do ARIES que já existem.</li>
-                <li>Endereço: <span className="pl-mono">https://api.ariessalessystems.app/pro-labore/sm/cron/disparo</span></li>
-                <li>Método POST, a cada 1 minuto, com o cabeçalho <span className="pl-mono">x-cron-secret</span> igual ao das outras tarefas.</li>
+                <li>O envio automático roda pelo agendador da Vercel (a cada 1 minuto), definido em <span className="pl-mono">apps/api/vercel.json</span>.</li>
+                <li>Ele só funciona se o projeto da API tiver a variável <span className="pl-mono">CRON_SECRET</span> (e a <span className="pl-mono">SOCIAL_MEDIA_CRON_SECRET</span>) e um deploy de produção depois delas.</li>
+                <li>Alternativa: uma tarefa externa chamando <span className="pl-mono">https://api.ariessalessystems.app/pro-labore/sm/cron/disparo</span> por POST, a cada 1 minuto, com o cabeçalho <span className="pl-mono">x-cron-secret</span>.</li>
               </ul>
             </details>
           )}
