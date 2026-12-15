@@ -107,3 +107,67 @@ test('retrato do dia grava o score e a home passa a mostrar a tendência', async
   await registrarScoresDoDia(new Date())
   assert.equal(await prisma.homeScoreDia.count({ where: { vendedorId: loja.ana } }), 1, 'rodar de novo atualiza, não duplica')
 })
+
+async function chamar(quem: 'DONO' | 'ANA' | 'SUP', metodo: string, caminho: string, corpo?: unknown) {
+  const r = await fetch(`${base}${caminho}`, { method: metodo, headers: { authorization: `Bearer ${token(quem)}`, 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined })
+  return { status: r.status, corpo: await r.json() as Record<string, any> }
+}
+
+test('follow remarcado: antes do vencimento com motivo sai da conta; depois do vencimento conta como não feito no prazo', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const agora = Date.now()
+  const antes = (await home('SUP', `?usuario_id=${loja.bia}`)).corpo.indicadores.follow_up
+  const l = await prisma.lead.create({ data: { usuarioId: loja.id, vendedorId: loja.bia, nomeCliente: 'Remarcações', telefone: '91990001111', etapa: 'ABORDADO', estagio: 'ABORDADO' } })
+  await prisma.leadFollow.create({ data: { usuarioId: loja.id, leadId: l.id, vendedorId: loja.bia, agendadoPara: new Date(agora - 2 * DIA), status: 'CANCELADO', resultado: 'Reagendado: cliente viajando', reagendadoEm: new Date(agora - 3 * DIA), motivoReagendamento: 'cliente viajando' } })
+  await prisma.leadFollow.create({ data: { usuarioId: loja.id, leadId: l.id, vendedorId: loja.bia, agendadoPara: new Date(agora - 2 * DIA), status: 'CANCELADO', resultado: 'Reagendado', reagendadoEm: new Date(agora - 1 * DIA) } })
+  await prisma.leadFollow.create({ data: { usuarioId: loja.id, leadId: l.id, vendedorId: loja.bia, agendadoPara: new Date(agora - 2 * DIA), status: 'CANCELADO', resultado: 'Cancelado' } })
+  const depois = (await home('SUP', `?usuario_id=${loja.bia}`)).corpo.indicadores.follow_up
+  assert.equal(depois.vencidos, antes.vencidos + 1, 'só o remarcado depois de vencer entra; o com motivo e o cancelado ficam fora')
+  assert.equal(depois.no_prazo, antes.no_prazo)
+
+  // A API grava quando e por que o follow foi trocado.
+  const l2 = await prisma.lead.create({ data: { usuarioId: loja.id, vendedorId: loja.bia, nomeCliente: 'Remarca pela API', telefone: '91990002222', etapa: 'LEAD', estagio: 'LEAD' } })
+  const velho = await prisma.leadFollow.create({ data: { usuarioId: loja.id, leadId: l2.id, vendedorId: loja.bia, agendadoPara: new Date(agora + 2 * DIA), status: 'PENDENTE' } })
+  const r = await chamar('DONO', 'POST', `/leads/${l2.id}/follows`, { agendadoPara: new Date(agora + 5 * DIA).toISOString(), motivoReagendamento: 'pediu para falar depois do pagamento' })
+  assert.equal(r.status, 201)
+  const trocado = await prisma.leadFollow.findUnique({ where: { id: velho.id } })
+  assert.equal(trocado!.status, 'CANCELADO'); assert.ok(trocado!.reagendadoEm)
+  assert.equal(trocado!.motivoReagendamento, 'pediu para falar depois do pagamento')
+  assert.equal(trocado!.resultado, 'Reagendado: pediu para falar depois do pagamento')
+})
+
+test('metas por pessoa: só gestor ajusta; meta, SLA, esperado e ausências entram no cálculo', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  assert.equal((await chamar('ANA', 'GET', '/home/config')).status, 403, 'vendedora não vê as metas da equipe')
+  assert.equal((await chamar('ANA', 'PUT', `/home/config/${loja.ana}`, { meta_atividade_dia: 1, sla_resposta_min: null, score_esperado: null, ausencias: [] })).status, 403)
+  assert.equal((await chamar('SUP', 'PUT', `/home/config/${loja.ana}`, { meta_atividade_dia: 0, sla_resposta_min: null, score_esperado: null, ausencias: [] })).status, 400)
+  assert.equal((await chamar('SUP', 'PUT', '/home/config/outra-loja', { meta_atividade_dia: 10, sla_resposta_min: null, score_esperado: null, ausencias: [] })).status, 404)
+
+  const antes = (await home('ANA')).corpo
+  assert.equal(antes.config.personalizada, false); assert.equal(antes.indicadores.atividade.meta, 30)
+  // Ausência: os 3 últimos dias úteis saem da janela de atividade (a média deixa de contar esses dias).
+  const dias: string[] = []
+  for (let t2 = Date.now() - DIA; dias.length < 3; t2 -= DIA) { const d = new Date(t2 - 3 * 3600e3); if (d.getUTCDay() !== 0) dias.push(d.toISOString().slice(0, 10)) }
+  const put = await chamar('SUP', 'PUT', `/home/config/${loja.ana}`, { meta_atividade_dia: 10, sla_resposta_min: 10, score_esperado: 70, ausencias: [dias[0], dias[1], dias[2], dias[0]] })
+  assert.equal(put.status, 200); assert.equal(put.corpo.ausencias.length, 3, 'datas repetidas viram uma')
+  const lista = await chamar('SUP', 'GET', '/home/config')
+  assert.equal(lista.corpo.pessoas.find((p: { usuario_id: string }) => p.usuario_id === loja.ana).meta_atividade_dia, 10)
+
+  const depois = (await home('ANA')).corpo
+  assert.equal(depois.config.personalizada, true)
+  assert.equal(depois.indicadores.atividade.meta, 10)
+  assert.equal(depois.indicadores.resposta.sla_min, 10)
+  assert.equal(depois.comparativo.esperado, 70)
+  assert.equal(depois.config.ausencias_na_janela, 3)
+  assert.ok(!depois.indicadores.atividade.dias.some((d: { dia: string }) => dias.includes(d.dia)), 'dia de ausência fora do gráfico da semana')
+  await chamar('SUP', 'PUT', `/home/config/${loja.ana}`, { meta_atividade_dia: null, sla_resposta_min: null, score_esperado: null, ausencias: [] })
+  assert.equal((await home('ANA')).corpo.indicadores.atividade.meta, 30, 'limpar volta ao padrão do papel')
+})
+
+test('correlação real: com pouca amostra explica por quê, nunca mostra zero', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const c = (await home('ANA')).corpo.indicadores.correlacao
+  assert.equal(c.sem_padrao, true)
+  assert.match(c.motivo, /Ainda sem 8 semanas ou 30 leads acompanhados \(\d+ leads? em \d+ semanas?\)/)
+  assert.equal(c.conversao_por_faixa_atraso, undefined)
+})

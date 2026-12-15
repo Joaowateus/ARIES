@@ -61,6 +61,8 @@ const novoFollowSchema = z.object({
   agendadoPara: z.string().datetime({ offset: true, message: 'Data e hora do follow inválidas' }),
   canal: z.enum(CANAIS_FOLLOW).optional(),
   nota: z.string().trim().max(1000).optional(),
+  // Ao trocar o follow pendente por outro: por que foi remarcado (antes do vencimento e com motivo, não conta como atraso).
+  motivoReagendamento: z.string().trim().max(300).optional(),
 })
 
 /** Agenda o próximo follow do lead. Um lead tem um follow comum pendente por vez: o anterior vira "reagendado" (a nova análise de crédito fica). */
@@ -70,7 +72,8 @@ router.post('/leads/:id/follows', requireProLaboreAuth, requireModulo('crm', 'ED
   const lead = await prisma.lead.findFirst({ where: { id: String(req.params.id), ...leadWhereBase(req) }, select: { id: true, usuarioId: true, vendedorId: true } })
   if (!lead) { res.status(404).json({ error: 'Lead não encontrado' }); return }
   const follow = await prisma.$transaction(async tx => {
-    await tx.leadFollow.updateMany({ where: { leadId: lead.id, status: 'PENDENTE', tipo: 'CONTATO' }, data: { status: 'CANCELADO', resultado: 'Reagendado' } })
+    const motivo = p.data.motivoReagendamento || null
+    await tx.leadFollow.updateMany({ where: { leadId: lead.id, status: 'PENDENTE', tipo: 'CONTATO' }, data: { status: 'CANCELADO', resultado: motivo ? `Reagendado: ${motivo}` : 'Reagendado', reagendadoEm: new Date(), motivoReagendamento: motivo } })
     return tx.leadFollow.create({
       data: { usuarioId: lead.usuarioId, leadId: lead.id, vendedorId: lead.vendedorId, agendadoPara: new Date(p.data.agendadoPara), canal: p.data.canal ?? null, nota: p.data.nota || null, criadoPor: autor(req) },
       select: FOLLOW_SELECT,
@@ -174,7 +177,7 @@ router.post('/follows/:id/whatsapp', requireProLaboreAuth, requireModulo('crm', 
   const r = await prisma.$transaction(async tx => {
     const feito = await tx.leadFollow.update({ where: { id: f.id }, data: { status: 'FEITO', feitoEm: agora, resultado: `Mandou pelo WhatsApp: "${trecho}"` }, select: FOLLOW_SELECT })
     const prox = p.data.proximo
-    if (prox) await tx.leadFollow.updateMany({ where: { leadId: f.leadId, status: 'PENDENTE', tipo: 'CONTATO' }, data: { status: 'CANCELADO', resultado: 'Reagendado' } })
+    if (prox) await tx.leadFollow.updateMany({ where: { leadId: f.leadId, status: 'PENDENTE', tipo: 'CONTATO' }, data: { status: 'CANCELADO', resultado: 'Reagendado', reagendadoEm: new Date() } })
     const proximo = prox
       ? await tx.leadFollow.create({ data: { usuarioId: f.lead.usuarioId, leadId: f.leadId, vendedorId: f.lead.vendedorId, agendadoPara: new Date(prox.agendadoPara), canal: prox.canal ?? null, nota: prox.nota || null, criadoPor: autor(req) }, select: FOLLOW_SELECT })
       : null

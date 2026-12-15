@@ -41,7 +41,7 @@ export async function agendarNovaAnalise(conversaId: string, dias: number, autor
   const recusadoEm = recusas.reduce<Date | null>((m, a) => (a.respondidoEm && (!m || a.respondidoEm > m) ? a.respondidoEm : m), null) ?? agora
   const contexto: ContextoCredito = { conversaId, bancos: recusas.map(a => a.banco), recusadoEm: recusadoEm.toISOString() }
   return prisma.$transaction(async tx => {
-    await tx.leadFollow.updateMany({ where: { leadId: c.lead!.id, tipo: 'CREDITO', status: 'PENDENTE' }, data: { status: 'CANCELADO', resultado: 'Reagendado' } })
+    await tx.leadFollow.updateMany({ where: { leadId: c.lead!.id, tipo: 'CREDITO', status: 'PENDENTE' }, data: { status: 'CANCELADO', resultado: 'Reagendado', reagendadoEm: new Date() } })
     return tx.leadFollow.create({
       data: {
         usuarioId: c.lead!.usuarioId, leadId: c.lead!.id, vendedorId: c.lead!.vendedorId ?? c.assistente.vendedorId, tipo: 'CREDITO', canal: 'WHATSAPP',

@@ -192,6 +192,8 @@ export function FollowModal({ lead, pendentes, inicial, onFechar, onMudou }: {
   const [modo, setModo] = useState<'ver' | 'agendar' | 'feito' | 'mensagem'>(pendente ? 'ver' : 'agendar')
   const [valor, setValor] = useState(novoValor)
   const [resultado, setResultado] = useState('')
+  // Motivo da remarcação: antes do vencimento e com motivo, não conta como atraso na home de produção.
+  const [motivo, setMotivo] = useState('')
   const [agendarProximo, setAgendarProximo] = useState(true)
   const [historico, setHistorico] = useState<FollowLead[] | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -209,7 +211,7 @@ export function FollowModal({ lead, pendentes, inicial, onFechar, onMudou }: {
     setSalvando(true); setErro('')
     try { await fn(); onMudou(); onFechar() } catch (e) { setErro((e as Error).message) } finally { setSalvando(false) }
   }
-  const agendar = () => rodar(() => proLaboreApi.follows.agendar(lead.id, paraEnvio(valor)))
+  const agendar = () => rodar(() => proLaboreApi.follows.agendar(lead.id, { ...paraEnvio(valor), motivoReagendamento: pendente && motivo.trim() ? motivo.trim() : undefined }))
   const concluir = () => rodar(() => proLaboreApi.follows.encerrar(pendente!.id, { status: 'FEITO', resultado: resultado.trim() || undefined, proximo: agendarProximo ? paraEnvio(valor) : undefined }))
   const cancelar = () => rodar(() => proLaboreApi.follows.encerrar(pendente!.id, { status: 'CANCELADO' }))
   const sit = pendente ? situacaoFollow(pendente) : null
@@ -270,6 +272,15 @@ export function FollowModal({ lead, pendentes, inicial, onFechar, onMudou }: {
         {!credito && modo === 'agendar' && (
           <>
             {pendente && <p className="fw-legenda">O follow de agora será trocado pelo novo.</p>}
+            {pendente && sit && (
+              <div className="pl-field">
+                <label htmlFor="fw-motivo">Por que remarcar?{sit.tipo === 'ATRASADO' ? ' (opcional)' : ''}</label>
+                <input id="fw-motivo" className="pl-input" maxLength={300} value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ex.: cliente pediu para falar depois do dia 20" data-motivo-reagendamento />
+                <p className="fw-legenda" style={{ marginTop: 4 }}>{sit.tipo === 'ATRASADO'
+                  ? 'Este follow já venceu: remarcar agora conta como não feito no prazo no seu score.'
+                  : 'Com motivo, remarcar antes do vencimento não conta como atraso no seu score.'}</p>
+              </div>
+            )}
             <Agendador valor={valor} onChange={setValor} />
             <div className="fw-botoes">
               {pendente && <button type="button" className="pl-btn pl-btn-ghost" onClick={() => setModo('ver')}>Voltar</button>}

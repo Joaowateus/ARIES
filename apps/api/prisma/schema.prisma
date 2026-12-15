@@ -4295,6 +4295,10 @@ model LeadFollow {
   status         String    @default("PENDENTE") // PENDENTE | FEITO | CANCELADO
   feitoEm        DateTime?
   resultado      String?
+  // Remarcação (home de produção): quando o follow foi trocado por outro e o motivo informado.
+  // Remarcado antes do vencimento com motivo sai do denominador do follow-up no prazo.
+  reagendadoEm        DateTime?
+  motivoReagendamento String?
   criadoPor      String?
   criadoEm       DateTime  @default(now())
   atualizadoEm   DateTime  @updatedAt
@@ -5528,4 +5532,19 @@ model HomeScoreDia {
   @@unique([vendedorId, dia])
   @@index([usuarioId, dia])
   @@map("pro_labore_home_score_dia")
+}
+
+/// Metas da home de produção por pessoa (o gestor ajusta; vazio = padrão do papel) e ausências justificadas.
+model HomeConfigPessoa {
+  vendedorId       String   @id
+  usuarioId        String
+  metaAtividadeDia Int? // padrão: vendedor 30, supervisor/dono 15
+  slaRespostaMin   Int? // padrão: 5 minutos
+  scoreEsperado    Int? // padrão: 75 (60 nos primeiros 30 dias)
+  ausencias        String[] @default([]) // dias AAAA-MM-DD (America/Belem) que saem das janelas de atividade e constância
+  atualizadoPor    String?
+  atualizadoEm     DateTime @updatedAt
+
+  @@index([usuarioId])
+  @@map("pro_labore_home_config_pessoa")
 }

@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { homeProducaoApi, proLaboreApi, type EixoHome, type HomeProducao as Dados, type ItemFilaProducao, type ResultadoLigacao } from '@/lib/proLaboreApi'
 import { linkTel } from '../../_ligacoes/Ligacoes'
 import * as G from './graficos'
+import { MetasEquipe } from './MetasEquipe'
 
 type FiltroFila = null | 'aguardando' | 'atrasados'
 
@@ -55,7 +56,7 @@ export function HomeProducao() {
     <div className="hp" data-home-producao data-visao={d.visao}>
       <Barra d={d} visao={visao} vendoOutro={vendoOutro}
         onVisao={v => { setVisao(v); setPessoaId(null); setFiltro(null) }} onVoltar={() => setPessoaId(null)} />
-      {d.visao === 'equipe' ? <VisaoEquipe d={d} onPessoa={abrirPessoa} />
+      {d.visao === 'equipe' ? <VisaoEquipe d={d} onPessoa={abrirPessoa} aoAtualizar={carregar} />
         : d.sem_producao_propria ? (
           <div className="hp-card"><p className="hp-vazio">{d.mensagem}</p>{d.usuario.pode_equipe && <p style={{ textAlign: 'center' }}><button type="button" className="hp-btn cheio" onClick={() => setVisao('equipe')}>Abrir a visão Equipe</button></p>}</div>
         ) : <VisaoEu d={d} filtro={filtro} setFiltro={setFiltro} irPara={irPara} somenteLeitura={vendoOutro} aoAgir={carregar} onPessoa={abrirPessoa} />}
@@ -171,7 +172,7 @@ function VisaoEu({ d, filtro, setFiltro, irPara, somenteLeitura, aoAgir, onPesso
         <section className="hp-card" id="hp-eixo-atividade" data-card="atividade">
           <Titulo texto="3 · Atividade" formula={FORMULA.atividade} extra={<b>hoje {at.hoje} / {at.meta}</b>} />
           {at.amostra === 0 ? <p className="hp-vazio">Sem ações registradas nos últimos dias.</p> : <G.AtividadeBarras dias={at.dias} meta={at.meta} hoje={hoje} />}
-          <p className="hp-leitura">Média de <b>{at.media_7d}</b> ações por dia útil · nota <b>{eixos.atividade ?? '—'}</b>.</p>
+          <p className="hp-leitura">Média de <b>{num(at.media_7d)}</b> ações por dia útil · nota <b>{eixos.atividade ?? '—'}</b>{d.config?.personalizada && <> · meta ajustada pelo gestor</>}{(d.config?.ausencias_na_janela ?? 0) > 0 && <> · {d.config!.ausencias_na_janela} {d.config!.ausencias_na_janela === 1 ? 'dia de ausência fora' : 'dias de ausência fora'} da conta</>}.</p>
         </section>
 
         <section className="hp-card" id="hp-eixo-resposta" data-card="resposta">
@@ -241,9 +242,11 @@ function VisaoEu({ d, filtro, setFiltro, irPara, somenteLeitura, aoAgir, onPesso
         </section>
 
         <section className="hp-card" data-card="correlacao">
-          <Titulo texto="14 · Atraso × conversão" formula="Conversão por faixa de atraso do primeiro contato. Só aparece com 8 semanas de histórico ou 30 leads e correlação |r| ≥ 0,3." />
-          {ind.correlacao.sem_padrao || !ind.correlacao.conversao_por_faixa_atraso ? <p className="hp-vazio">Sem padrão ainda. {ind.correlacao.motivo}</p>
-            : <G.Colunas itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: ind.correlacao.conversao_por_faixa_atraso![i], cor: 'var(--glow)' }))} sufixo="%" />}
+          <Titulo texto="14 · Atraso × conversão" formula="Leads das últimas 12 semanas pelo maior atraso das ações vencidas deles: % que chegou à negociação em cada faixa. Spearman lead a lead; só aparece com 8 semanas ou 30 leads e |r| ≥ 0,3." extra={ind.correlacao.r != null && !ind.correlacao.sem_padrao ? <b>r = {num(ind.correlacao.r)}</b> : undefined} />
+          {ind.correlacao.sem_padrao || !ind.correlacao.conversao_por_faixa_atraso ? <p className="hp-vazio">{ind.correlacao.motivo ?? 'Sem padrão claro ainda.'}</p> : <>
+            <G.Colunas itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: ind.correlacao.conversao_por_faixa_atraso![i], cor: 'var(--glow)' }))} sufixo="%" />
+            <p className="hp-leitura">{(() => { const t = ind.correlacao.conversao_por_faixa_atraso!; return t[0] != null && t[3] != null ? <>Atendido em até 1 dia: <b>{t[0]}%</b> avançam; com 30+ dias de atraso: <b>{t[3]}%</b>.</> : null })()} Base: {ind.correlacao.amostra_leads} leads em {ind.correlacao.amostra_semanas} semanas{ind.correlacao.qtd_por_faixa?.some(q => q === 0) ? ' · faixa vazia = sem leads, não 0%' : ''}.</p>
+          </>}
         </section>
 
         {d.equipe && !somenteLeitura && (
@@ -356,11 +359,12 @@ function LinhaFila({ agora, i, somenteLeitura, onFeito }: { agora: number; i: It
   )
 }
 
-function VisaoEquipe({ d, onPessoa }: { d: Dados; onPessoa: (id: string) => void }) {
+function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: string) => void; aoAtualizar: () => void }) {
   const e = d.equipe
   if (!e) return <p className="hp-vazio">Sem dados da equipe.</p>
   const maxAtr = Math.max(1, ...e.pessoas.map(p => p.atrasadas))
   return (
+    <>
     <div className="hp-acao">
       <section className="hp-card" data-card="equipe">
         <Titulo texto="15 · Score da equipe" formula="Score de cada pessoa contra o esperado. Visível só para gestor e dono; não aparece para os vendedores. Clique numa pessoa para abrir a home dela." extra={<b>média {e.media ?? '—'}</b>} />
@@ -378,5 +382,7 @@ function VisaoEquipe({ d, onPessoa }: { d: Dados; onPessoa: (id: string) => void
         <p className="hp-leitura">Barras = pendências atrasadas.</p>
       </section>
     </div>
+    <MetasEquipe aoSalvar={aoAtualizar} />
+    </>
   )
 }
