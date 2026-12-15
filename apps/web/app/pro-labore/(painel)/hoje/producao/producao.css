@@ -153,7 +153,10 @@
 .hp-lolli-linha b { width: 40px; flex: none; text-align: right; color: #fff; }
 
 /* Visão Equipe: números do dia e tabela dos eixos */
-.hp-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.hp-resp { flex: none; border: 1px solid var(--borda); background: rgba(255, 255, 255, .04); color: var(--texto-2); border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.hp-resp:hover { color: #fff; border-color: var(--borda-forte); }
+.hp-extras-titulo { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--texto-3); font-weight: 750; margin: 6px 2px 0; }
+.hp-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .hp-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; background: rgba(255, 255, 255, .02); min-width: 0; }
 .hp-kpi span { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-3); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-kpi b { font-size: 24px; font-weight: 800; color: #fff; line-height: 1.15; }
@@ -167,7 +170,6 @@
 .hp-tabela tbody tr:hover, .hp-tabela tbody tr:focus-visible { background: rgba(255, 255, 255, .04); }
 .hp-tabela small { color: var(--texto-3); }
 .hp-celula { display: inline-block; min-width: 38px; padding: 2px 8px; border: 1px solid; border-radius: 999px; font-weight: 750; }
-@media (max-width: 1279px) { .hp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .hp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Metas e ausências (visão Equipe, só gestor) */

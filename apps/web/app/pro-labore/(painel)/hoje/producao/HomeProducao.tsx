@@ -48,7 +48,7 @@ function textoDelta(dl: DeltaHome | null) {
   return `Feito · ${partes.join(' · ')}`
 }
 
-/** visaoInicial: o dono abre na visão Equipe (pacote: "o dono vê a visão Equipe"); o gestor alterna. */
+/** visaoInicial: dono e gestor abrem na visão Equipe (a home completa com a produção do time) e alternam para Eu. */
 export function HomeProducao({ visaoInicial = 'eu' }: { visaoInicial?: 'eu' | 'equipe' }) {
   const [visao, setVisao] = useState<'eu' | 'equipe'>(visaoInicial)
   const [pessoaId, setPessoaId] = useState<string | null>(null)
@@ -114,7 +114,15 @@ export function HomeProducao({ visaoInicial = 'eu' }: { visaoInicial?: 'eu' | 'e
       <Barra d={d} visao={visao} vendoOutro={vendoOutro} onVisao={v => { setVisao(v); setPessoaId(null); setFiltro('todos') }} onVoltar={() => setPessoaId(null)} />
       {aviso && <div className={`hp-aviso${aviso.erro ? ' erro' : ''}`} role="status" aria-live="polite">{aviso.texto}<button type="button" className="hp-acao-link" onClick={() => setAviso(null)} aria-label="Fechar o aviso">✕</button></div>}
       {erro && <div className="hp-aviso erro" role="alert">Não deu para atualizar: {erro} <button type="button" className="hp-acao-link" onClick={carregar}>Tentar de novo</button></div>}
-      {d.visao === 'equipe' ? <VisaoEquipe d={d} onPessoa={abrirPessoa} aoAtualizar={carregar} />
+      {d.visao === 'equipe' ? (
+        <>
+          {d.comparativo && (
+            <VisaoEu d={d} ehEquipe filtro={filtro} filtrar={filtrar} setFiltro={setFiltro} irPara={irPara} somenteLeitura onPessoa={abrirPessoa}
+              scoreVisivel abrirScore={() => setScoreAberto(true)} aoConcluir={(home, delta) => { setD(home); mostrarAviso(textoDelta(delta)) }} aoAgir={(texto) => { carregar(); mostrarAviso(texto) }} />
+          )}
+          <VisaoEquipe d={d} onPessoa={abrirPessoa} aoAtualizar={carregar} />
+        </>
+      )
         : d.sem_producao_propria ? (
           <div className="hp-card"><p className="hp-vazio">{d.mensagem}</p></div>
         ) : (
@@ -169,7 +177,12 @@ function Barra({ d, visao, vendoOutro, onVisao, onVoltar }: { d: Dados; visao: '
           {c.delta != null && <> · <span className={c.delta >= 0 ? 'hp-ok' : 'hp-cr'}>{sinal(c.delta)}</span></>}
         </span>
       )}
-      {d.visao === 'equipe' && d.equipe && <span className="hp-cmp">Média <b>{d.equipe.media ?? '—'}</b> · esperado {d.equipe.esperado}{d.equipe.em_risco > 0 && <> · <span className="hp-cr">{d.equipe.em_risco} em risco</span></>}</span>}
+      {d.visao === 'equipe' && d.equipe && (
+        <span className="hp-cmp" data-comparativo>
+          {c && <>Produção da equipe <b>{c.score ?? '—'}</b> · esperado {c.esperado}{c.delta != null && <> · <span className={c.delta >= 0 ? 'hp-ok' : 'hp-cr'}>{sinal(c.delta)}</span></>} · </>}
+          média das pessoas {d.equipe.media ?? '—'}{d.equipe.em_risco > 0 && <> · <span className="hp-cr">{d.equipe.em_risco} em risco</span></>}
+        </span>
+      )}
     </div>
   )
 }
@@ -183,13 +196,13 @@ function AcaoRuim({ children, onClick, href }: { children: React.ReactNode; onCl
   return <p className="hp-acao-card">→ {href ? <a className="hp-acao-link" href={href}>{children}</a> : <button type="button" className="hp-acao-link" onClick={onClick}>{children}</button>}</p>
 }
 
-function VisaoEu({ d, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPessoa, scoreVisivel, abrirScore, aoConcluir, aoAgir }: {
-  d: Dados; filtro: FiltroFila; filtrar: (f: FiltroFila) => void; setFiltro: (f: FiltroFila) => void; irPara: (e: EixoHome) => void; somenteLeitura: boolean; onPessoa: (id: string) => void
+function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPessoa, scoreVisivel, abrirScore, aoConcluir, aoAgir }: {
+  d: Dados; ehEquipe?: boolean; filtro: FiltroFila; filtrar: (f: FiltroFila) => void; setFiltro: (f: FiltroFila) => void; irPara: (e: EixoHome) => void; somenteLeitura: boolean; onPessoa: (id: string) => void
   scoreVisivel: boolean; abrirScore: () => void; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void
 }) {
   const c = d.comparativo!, eixos = d.eixos!, ind = d.indicadores!, carga = d.carga!
   const semAmostra = new Set(d.eixos_sem_amostra ?? [])
-  const nomePrimeiro = (d.pessoa?.nome ?? d.usuario.nome).split(' ')[0]
+  const nomePrimeiro = ehEquipe ? 'Equipe' : (d.pessoa?.nome ?? d.usuario.nome).split(' ')[0]
   const at = ind.atividade, re = ind.resposta, fu = ind.follow_up, cv = ind.conversao, og = ind.organizacao, ct = ind.constancia, tend = ind.tendencia, mud = ind.mudanca_semana, cor = ind.correlacao
   const agora = new Date(d.gerado_em).getTime()
   const hoje = new Date(agora - 3 * 3_600_000).toISOString().slice(0, 10)
@@ -207,7 +220,7 @@ function VisaoEu({ d, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPess
     <div className="hp-bento">
       {/* ---------- Herói ---------- */}
       <section className="hp-card hp-dial c3 o-score" data-card="score" aria-label="Score de produção">
-        <Titulo texto="Score de produção" formula="0,25·Conversão + 0,20·Atividade + 0,20·Follow-up + 0,15·Resposta + 0,10·Organização + 0,10·Constância. Eixo com amostra pequena sai e o peso é redistribuído. Faixas: ≥85 excelente, 70–84 bom, 50–69 atenção, <50 crítico." />
+        <Titulo texto={ehEquipe ? 'Score da equipe' : 'Score de produção'} formula={`0,25·Conversão + 0,20·Atividade + 0,20·Follow-up + 0,15·Resposta + 0,10·Organização + 0,10·Constância. Eixo com amostra pequena sai e o peso é redistribuído. Faixas: ≥85 excelente, 70–84 bom, 50–69 atenção, <50 crítico.${ehEquipe ? ' Equipe: as mesmas fórmulas sobre os dados de todo o time (ações somadas contra a meta somada, follow-ups, respostas, coorte e carteira de todos); não é a média das notas.' : ''}`} />
         {scoreVisivel ? <G.DialScore score={c.score} esperado={c.esperado} faixa={c.faixa} />
           : <button type="button" className="hp-btn hp-mostrar-score" onClick={abrirScore}>Mostrar meu score</button>}
         <p className="hp-leitura">
@@ -240,7 +253,7 @@ function VisaoEu({ d, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPess
       </section>
 
       {/* ---------- Ação ---------- */}
-      <FilaDeHoje agora={agora} d={d} filtro={filtro} setFiltro={setFiltro} somenteLeitura={somenteLeitura} aoConcluir={aoConcluir} aoAgir={aoAgir} />
+      <FilaDeHoje agora={agora} d={d} ehEquipe={ehEquipe} filtro={filtro} setFiltro={setFiltro} somenteLeitura={somenteLeitura} onPessoa={onPessoa} aoConcluir={aoConcluir} aoAgir={aoAgir} />
 
       <section className="hp-card c4 carga o-carga" data-card="carga" aria-label="Carga de trabalho">
         <Titulo texto="Carga" formula="Pendências abertas: atrasadas, de hoje e dos próximos 7 dias. Dias de fila = total ÷ meta diária. Alerta com atrasadas acima de 10% do total ou mais de 20." extra={<b>{carga.total} {carga.total === 1 ? 'ação' : 'ações'}</b>} />
@@ -341,7 +354,7 @@ function VisaoEu({ d, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPess
 
       <section className="hp-card c4 o-resto" data-card="correlacao">
         <Titulo texto="Atraso × conversão" formula="Leads das últimas 12 semanas pelo maior atraso das ações vencidas deles: % que chegou à negociação em cada faixa. Spearman lead a lead; só aparece com 8 semanas ou 30 leads e |r| ≥ 0,3." extra={cor.r != null && !cor.sem_padrao ? <b>r = {num(cor.r)}</b> : undefined} />
-        {cor.sem_padrao || !cor.conversao_por_faixa_atraso ? <p className="hp-vazio">Sem padrão claro. {cor.motivo}</p> : <>
+        {cor.sem_padrao || !cor.conversao_por_faixa_atraso ? <p className="hp-vazio">{cor.motivo ?? 'Sem padrão claro ainda.'}</p> : <>
           <G.Colunas rotulo="Conversão por faixa de atraso" itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: cor.conversao_por_faixa_atraso![i], cor: 'var(--glow)' }))} sufixo="%" altura={92} />
           <p className="hp-leitura">{(() => {
             const t = cor.conversao_por_faixa_atraso!
@@ -360,7 +373,7 @@ function VisaoEu({ d, filtro, filtrar, setFiltro, irPara, somenteLeitura, onPess
           </>}
       </section>
 
-      {d.equipe && !somenteLeitura ? (
+      {d.equipe && (ehEquipe || !somenteLeitura) ? (
         <section className="hp-card c8 o-resto" data-card="equipe">
           <Titulo texto="Score da equipe" formula="Score de cada pessoa contra o esperado e a média do time. Só gestor e dono veem; nunca vira ranking para a equipe. Clique numa pessoa para abrir a home dela." extra={<b>média {d.equipe.media ?? '—'}{d.equipe.em_risco > 0 && <span className="hp-cr"> · {d.equipe.em_risco} em risco</span>}</b>} />
           {d.equipe.pessoas.length ? <G.Lollipop pessoas={d.equipe.pessoas} esperado={d.equipe.esperado} onPessoa={onPessoa} /> : <p className="hp-vazio">Sem pessoas na equipe.</p>}
@@ -397,7 +410,7 @@ function quandoTexto(i: ItemFilaProducao, agora: number) {
   return { texto: new Date(t).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Belem' }), atrasado: false }
 }
 
-function FilaDeHoje({ agora, d, filtro, setFiltro, somenteLeitura, aoConcluir, aoAgir }: { agora: number; d: Dados; filtro: FiltroFila; setFiltro: (f: FiltroFila) => void; somenteLeitura: boolean; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void }) {
+function FilaDeHoje({ agora, d, ehEquipe = false, filtro, setFiltro, somenteLeitura, onPessoa, aoConcluir, aoAgir }: { agora: number; d: Dados; ehEquipe?: boolean; filtro: FiltroFila; setFiltro: (f: FiltroFila) => void; somenteLeitura: boolean; onPessoa: (id: string) => void; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void }) {
   const hojeItens = d.fila_hoje ?? []
   const proximos = d.proximos ?? []
   const visiveis: ItemFilaProducao[] = filtro === 'amanha' || filtro === 'proximos' ? proximos.filter(p => p.faixa === filtro || (filtro === 'proximos'))
@@ -405,17 +418,17 @@ function FilaDeHoje({ agora, d, filtro, setFiltro, somenteLeitura, aoConcluir, a
       : filtro === 'atrasados' ? ehAtrasado(i, agora)
         : filtro === 'hoje' ? i.origem !== 'conversa' && !ehAtrasado(i, agora) : true)
   const atrasados = hojeItens.filter(i => ehAtrasado(i, agora)).length
-  const titulo = filtro === 'amanha' || filtro === 'proximos' ? 'Próximas ações' : 'Fila de hoje'
+  const titulo = (filtro === 'amanha' || filtro === 'proximos' ? 'Próximas ações' : 'Fila de hoje') + (ehEquipe ? ' da equipe' : '')
   return (
     <section className="hp-card c8 fila o-fila" id="hp-fila" data-card="fila" aria-label="Fila de hoje">
       <Titulo texto={titulo} formula="Clientes aguardando resposta primeiro; depois follow-ups e ligações atrasados e de hoje, pelo risco (atraso × etapa × valor) e pelo vencimento." extra={<b>{visiveis.length} {visiveis.length === 1 ? 'item' : 'itens'}{filtro === 'todos' && atrasados > 0 && <span className="hp-cr"> · {atrasados} atrasados</span>}</b>} />
       <div className="hp-filtros" role="group" aria-label="Filtrar a fila">
         {(Object.keys(NOME_FILTRO) as FiltroFila[]).map(f => <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{NOME_FILTRO[f]}</button>)}
       </div>
-      {somenteLeitura && <p className="hp-leitura" style={{ marginTop: 6 }}>Você está vendo a fila de outra pessoa: só leitura.</p>}
+      {somenteLeitura && <p className="hp-leitura" style={{ marginTop: 6 }}>{ehEquipe ? 'Fila de todo o time, com o responsável de cada item (só leitura: quem age é o responsável; clique no nome para abrir a home da pessoa).' : 'Você está vendo a fila de outra pessoa: só leitura.'}</p>}
       <div className="hp-fila">
         {visiveis.length === 0 && <p className="hp-vazio">{filtro !== 'todos' ? 'Nada neste filtro.' : 'Fila zerada para hoje.'}</p>}
-        {visiveis.map(i => <LinhaFila key={`${i.origem}-${i.id}`} agora={agora} i={i} somenteLeitura={somenteLeitura} aoConcluir={aoConcluir} aoAgir={aoAgir} />)}
+        {visiveis.map(i => <LinhaFila key={`${i.origem}-${i.id}`} agora={agora} i={i} somenteLeitura={somenteLeitura} onPessoa={onPessoa} aoConcluir={aoConcluir} aoAgir={aoAgir} />)}
       </div>
     </section>
   )
@@ -424,7 +437,7 @@ function FilaDeHoje({ agora, d, filtro, setFiltro, somenteLeitura, aoConcluir, a
 const RESULTADOS_FOLLOW = ['Falei com o cliente', 'Mandei mensagem', 'Sem resposta', 'Cliente pediu para retornar depois']
 const RESULTADOS_LIGACAO: Array<[ResultadoLigacao, string]> = [['ATENDEU', 'Atendeu'], ['NAO_ATENDEU', 'Não atendeu'], ['CAIXA_POSTAL', 'Caixa postal'], ['OCUPADO', 'Ocupado'], ['NUMERO_ERRADO', 'Número errado']]
 
-function LinhaFila({ agora, i, somenteLeitura, aoConcluir, aoAgir }: { agora: number; i: ItemFilaProducao; somenteLeitura: boolean; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void }) {
+function LinhaFila({ agora, i, somenteLeitura, onPessoa, aoConcluir, aoAgir }: { agora: number; i: ItemFilaProducao; somenteLeitura: boolean; onPessoa: (id: string) => void; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void }) {
   const [painel, setPainel] = useState<null | 'whatsapp' | 'concluir'>(null)
   const [texto, setTexto] = useState('')
   const [conversa, setConversa] = useState<{ ok: boolean; motivo: string | null } | null>(null)
@@ -459,6 +472,7 @@ function LinhaFila({ agora, i, somenteLeitura, aoConcluir, aoAgir }: { agora: nu
         {!somenteLeitura && i.acoes.includes('whatsapp') && <button type="button" className="hp-btn cheio" aria-expanded={painel === 'whatsapp'} onClick={abrirWhatsapp}>WhatsApp</button>}
         {!somenteLeitura && i.acoes.includes('ligar') && tel && <a className="hp-btn" href={tel} onClick={() => { if (i.origem === 'ligacao') { proLaboreApi.ligacoes.discar(i.id).catch(() => undefined); setPainel('concluir') } }}>Ligar</a>}
         {!somenteLeitura && i.acoes.includes('concluir') && <button type="button" className="hp-btn" aria-expanded={painel === 'concluir'} onClick={() => setPainel(p => (p === 'concluir' ? null : 'concluir'))}>Concluir</button>}
+        {i.responsavel && (i.responsavel_id ? <button type="button" className="hp-resp" onClick={() => onPessoa(i.responsavel_id!)} title={`Abrir a home de ${i.responsavel}`}>{i.responsavel.split(' ')[0]}</button> : <span className="hp-resp">{i.responsavel}</span>)}
         {somenteLeitura && q?.atrasado && <span className="hp-cr" style={{ fontSize: 11 }}>atrasado</span>}
       </div>
       {painel === 'whatsapp' && (
@@ -502,7 +516,7 @@ function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: st
   const emRisco = e.pessoas.filter(p => p.score != null && p.score < 50)
   const t = e.totais
   const kpis: Array<{ rotulo: string; valor: React.ReactNode; detalhe: string; cor?: string }> = t ? [
-    { rotulo: 'Score médio', valor: e.media ?? '—', detalhe: `esperado ${e.esperado}`, cor: corNota(e.media) },
+    { rotulo: 'Média das pessoas', valor: e.media ?? '—', detalhe: `score de cada um · esperado ${e.esperado}`, cor: corNota(e.media) },
     { rotulo: 'Ações hoje', valor: t.acoes_hoje, detalhe: `meta somada ${t.meta_dia}`, cor: t.acoes_hoje >= t.meta_dia ? 'var(--ok)' : undefined },
     { rotulo: 'Atrasadas', valor: t.atrasadas, detalhe: `de ${t.pendencias} pendências`, cor: t.atrasadas > 0 ? 'var(--critico)' : 'var(--ok)' },
     { rotulo: 'Na fila hoje', valor: t.fila, detalhe: 'atrasadas + de hoje + esperando' },
@@ -510,20 +524,17 @@ function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: st
     { rotulo: 'Em risco', valor: emRisco.length, detalhe: `de ${t.pessoas} pessoas (score < 50)`, cor: emRisco.length > 0 ? 'var(--critico)' : 'var(--ok)' },
   ] : []
   return (
+    <>
+    <h2 className="hp-extras-titulo">Equipe por pessoa</h2>
     <div className="hp-bento">
       {t && (
-        <section className="hp-card c12" style={{ gridColumn: 'span 12' }} data-card="equipe-numeros" aria-label="Números da equipe hoje">
+        <section className="hp-card c8" data-card="equipe-numeros" aria-label="Números da equipe hoje">
           <Titulo texto="Números da equipe hoje" formula="Somas e médias das pessoas da equipe, pelas mesmas fórmulas da home de cada um. Só gestor e dono veem." />
           <div className="hp-kpis">
             {kpis.map(k => <div key={k.rotulo} className="hp-kpi"><span>{k.rotulo}</span><b style={k.cor ? { color: k.cor } : undefined}>{k.valor}</b><small>{k.detalhe}</small></div>)}
           </div>
         </section>
       )}
-      <section className="hp-card c8" data-card="equipe">
-        <Titulo texto="Score da equipe" formula="Score de cada pessoa contra o esperado. Só gestor e dono veem; não aparece para os vendedores. Clique numa pessoa para abrir a home dela." extra={<b>média {e.media ?? '—'}</b>} />
-        {e.pessoas.length ? <G.Lollipop pessoas={e.pessoas} esperado={e.esperado} onPessoa={onPessoa} /> : <p className="hp-vazio">Sem pessoas na equipe.</p>}
-        <p className="hp-leitura">{emRisco.length > 0 ? <><b className="hp-cr">{emRisco.length}</b> {emRisco.length === 1 ? 'pessoa abaixo' : 'pessoas abaixo'} de 50 (crítico): {emRisco.map(p => p.nome.split(' ')[0]).join(', ')}.</> : 'Ninguém em faixa crítica.'}</p>
-      </section>
       <section className="hp-card c4" data-card="equipe-fila">
         <Titulo texto="Onde a equipe trava" formula="Pendências atrasadas e clientes aguardando a primeira resposta, por pessoa." />
         {e.pessoas.map(p => (
@@ -557,5 +568,6 @@ function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: st
       )}
       <div className="c12" style={{ gridColumn: 'span 12' }}><MetasEquipe aoSalvar={aoAtualizar} /></div>
     </div>
+    </>
   )
 }

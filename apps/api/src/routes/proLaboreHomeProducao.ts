@@ -11,8 +11,8 @@ import { leadWhereBase } from '../lib/escopoLead'
 import { encerrarFollow } from '../lib/followEncerrar'
 import { registrarLigacao, registroLigacaoSchema } from '../lib/ligacoes'
 import { parametrosHome } from '../lib/homeProducao/parametros'
-import { carregarLoja, calcularPessoa, type HomePessoa } from '../lib/homeProducao/dados'
-import { historicoDaPessoa } from '../lib/homeProducao/historico'
+import { carregarLoja, calcularPessoa, EQUIPE, type HomePessoa } from '../lib/homeProducao/dados'
+import { historicoDaPessoa, chaveEquipe } from '../lib/homeProducao/historico'
 import * as F from '../lib/homeProducao/formulas'
 
 const router = Router()
@@ -81,7 +81,28 @@ async function montarHome(u: Usuario, pedido: { visao?: unknown; usuario_id?: un
     }
   })() : undefined
 
-  if (visao === 'equipe') return { status: 200, corpo: { ...base, equipe } }
+  if (visao === 'equipe') {
+    // A mesma home completa, calculada com a produção da equipe inteira (só gestor e dono chegam aqui).
+    const t = calcularPessoa(dados, EQUIPE)
+    const histT = await historicoDaPessoa(u.sub, chaveEquipe(u.sub), agora, t).catch(() => null)
+    return {
+      status: 200,
+      corpo: {
+        ...base,
+        pessoa: t.pessoa,
+        config: t.config,
+        comparativo: { ...t.comparativo, delta_semana: histT?.deltaSemana ?? null, percentil: null },
+        eixos: t.eixos,
+        eixos_sem_amostra: t.eixosSemAmostra,
+        insights: insights(t),
+        fila_hoje: t.fila_hoje,
+        proximos: t.proximos,
+        carga: t.carga,
+        indicadores: { ...t.indicadores, tendencia: histT?.tendencia ?? { sem_historico: true }, mudanca_semana: histT?.mudanca ?? { sem_historico: true } },
+        equipe,
+      },
+    }
+  }
 
   if (!alvo) {
     // Dono sem cadastro de vendedor: não há produção própria; a tela abre na visão Equipe.

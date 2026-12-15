@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto'
 import bcrypt from 'bcryptjs'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import * as F from './formulas'
+import { chaveEquipe } from './historico'
 
 const DIA = 864e5
 const H = 3600e3
@@ -207,6 +208,12 @@ export async function semearHomeExemplo(db: PrismaClient, opts: { agora?: Date; 
     }
     const sc = F.scoreDe(eixos)
     retratos.push({ usuarioId: U, vendedorId: paula.id, dia, score: sc.score, eixos })
+  }
+  // Retrato diário da equipe inteira (visão Equipe do gestor): série um pouco abaixo da Paula.
+  for (let k = 30; k >= 1; k--) {
+    const dia = F.diaLocal(atras(k)), t = (30 - k) / 29
+    const eixos = { atividade: Math.round(76 - 4 * t), resposta: Math.round(62 - 4 * t), follow_up: Math.round(58 - 10 * t), conversao: Math.round(58 - 3 * t), organizacao: Math.round(68 - 2 * t), constancia: Math.round(64 - 5 * t) }
+    retratos.push({ usuarioId: U, vendedorId: chaveEquipe(U), dia, score: F.scoreDe(eixos).score, eixos })
   }
   await db.homeScoreDia.createMany({ data: retratos })
 
