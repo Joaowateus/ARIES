@@ -5513,3 +5513,19 @@ model DisparoTrava {
 
   @@map("pro_labore_disparo_travas")
 }
+
+// Home de produção (15/12/2026): retrato do fim do dia do score e dos 6 eixos de cada pessoa.
+// Alimenta a tendência de 30 dias, a mudança na semana e a projeção. Gravado pela rotina do dia.
+model HomeScoreDia {
+  id         String   @id @default(cuid())
+  usuarioId  String
+  vendedorId String
+  dia        String // AAAA-MM-DD em America/Belem
+  score      Int?
+  eixos      Json
+  criadoEm   DateTime @default(now())
+
+  @@unique([vendedorId, dia])
+  @@index([usuarioId, dia])
+  @@map("pro_labore_home_score_dia")
+}

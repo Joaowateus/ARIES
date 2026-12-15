@@ -40,6 +40,7 @@ import relatoriosRoutes from './routes/relatorios'
 import proLaboreRoutes from './routes/proLabore'
 import proLaboreApresentacoesRoutes from './routes/proLaboreApresentacoes'
 import proLaboreTrafegoRoutes from './routes/proLaboreTrafego'
+import proLaboreHomeProducaoRoutes from './routes/proLaboreHomeProducao'
 import proLaboreComissoesRoutes from './routes/proLaboreComissoes'
 import proLaboreSocialEmpresaRoutes from './routes/proLaboreSocialEmpresa'
 import proLaboreImagensRoutes from './routes/proLaboreImagens'
@@ -250,6 +251,7 @@ app.use(adaptarAgendadorDaVercel)
 app.use('/pro-labore', proLaboreRoutes)
 app.use('/pro-labore', proLaboreApresentacoesRoutes)
 app.use('/pro-labore', proLaboreTrafegoRoutes)
+app.use('/pro-labore', proLaboreHomeProducaoRoutes)
 app.use('/pro-labore', proLaboreComissoesRoutes)
 app.use('/pro-labore', proLaboreSocialEmpresaRoutes)
 app.use('/pro-labore', proLaboreImagensRoutes)
