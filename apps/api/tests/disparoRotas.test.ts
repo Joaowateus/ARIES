@@ -374,12 +374,17 @@ test('Visão geral (painel): período anterior, envios por dia, pedem atenção 
   await prisma.disparoCampanha.update({ where: { id }, data: { status: 'RUNNING', iniciadaEm: new Date(), erro: 'O WhatsApp de Sara precisa ser reconectado: leia o QR Code' } })
   const d = await prisma.disparoDestinatario.create({ data: { campanhaId: id, versao: 1, usuarioId: loja.id, telefone: '5591987650001', nome: 'P1', status: 'CONCLUIDO' } })
   await prisma.disparoMensagem.create({ data: { campanhaId: id, destinatarioId: d.id, passo: 0, chave: `${id}:${d.id}:0`, assistenteId: loja.asSup, tipo: 'TEXTO', status: 'ACEITA', aceitaEm: new Date(), enviarApos: new Date() } })
+  const diaBr = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d)
+  const ontemBr = diaBr(new Date(Date.now() - 24 * 3600e3))
+  const aNoite = new Date(`${ontemBr}T21:30:00-03:00`)
+  await prisma.disparoMensagem.create({ data: { campanhaId: id, destinatarioId: d.id, passo: 1, chave: `${id}:${d.id}:1`, assistenteId: loja.asSup, tipo: 'TEXTO', status: 'ACEITA', aceitaEm: aNoite, enviarApos: aNoite } })
   const antes = await prisma.disparoCampanha.findUnique({ where: { id }, select: { atualizadoEm: true } })
   const v = await api('DONO', 'GET', '/disparo/visao-geral?dias=7&de=equipe')
   assert.equal(v.status, 200)
   const porDia = v.corpo.porDia as Array<{ dia: string; aceitas: number }>
   assert.ok(porDia.length >= 7 && porDia.length <= 9, String(porDia.length))
   assert.ok(porDia[porDia.length - 1].aceitas >= 1, 'o envio de hoje aparece no último dia')
+  assert.ok((porDia.find(x => x.dia === ontemBr)?.aceitas ?? 0) >= 1, 'envio das 21h30 de Brasília conta no dia certo, não no seguinte')
   assert.ok(v.corpo.anterior && typeof (v.corpo.anterior as { aceitas: number }).aceitas === 'number')
   const atencao = v.corpo.atencao as Array<{ id: string; motivo: string }>
   assert.ok(atencao.some(a => a.id === id && a.motivo === 'SEM_CONEXAO'), JSON.stringify(atencao))
