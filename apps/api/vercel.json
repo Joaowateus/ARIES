@@ -1,10 +1,31 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
   ],
   "functions": {
     "api/index.ts": {
       "maxDuration": 30
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/pro-labore/sm/cron/disparo",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/pro-labore/sm/cron/minuto",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/pro-labore/sm/cron/hora",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/pro-labore/sm/cron/dia",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }

@@ -75,3 +75,16 @@ test('motivo do banco: Supabase pausado, senha recusada e código no genérico',
   assert.match(motivoDoBanco(new Error('password authentication failed for user "postgres"')), /senha/)
   assert.match(motivoDoBanco(Object.assign(new Error('x'), { code: 'P9999' })), /código P9999/)
 })
+
+test('agendador da Vercel: só GET com o Bearer certo nas rotinas da lista vira rotina do ARIES', async () => {
+  const { chamadaDoAgendadorDaVercel: ok } = await import('../src/lib/cronVercel')
+  const seg = 'segredo-de-teste-com-mais-de-16'
+  assert.equal(ok('GET', '/pro-labore/sm/cron/disparo', `Bearer ${seg}`, seg), true)
+  assert.equal(ok('GET', '/pro-labore/sm/cron/dia', `Bearer ${seg}`, seg), true)
+  assert.equal(ok('GET', '/pro-labore/sm/cron/disparo', 'Bearer errado-errado-errado', seg), false)
+  assert.equal(ok('GET', '/pro-labore/sm/cron/disparo', undefined, seg), false)
+  assert.equal(ok('POST', '/pro-labore/sm/cron/disparo', `Bearer ${seg}`, seg), false, 'só GET')
+  assert.equal(ok('GET', '/pro-labore/vendas', `Bearer ${seg}`, seg), false, 'só as rotinas da lista')
+  assert.equal(ok('GET', '/pro-labore/sm/cron/disparo', 'Bearer curto', 'curto'), false, 'segredo curto não vale')
+  assert.equal(ok('GET', '/pro-labore/sm/cron/disparo', 'Bearer x', undefined), false, 'sem CRON_SECRET não vale')
+})

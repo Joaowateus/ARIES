@@ -93,6 +93,7 @@ import proLaboreMetaConexaoRoutes from './routes/proLaboreMetaConexao'
 import proLaboreAcessosRoutes from './routes/proLaboreAcessos'
 import proLaboreFinanceiroRoutes from './routes/proLaboreFinanceiro'
 import { guardaPapelSocialMedia } from './lib/smAcesso'
+import { adaptarAgendadorDaVercel } from './lib/cronVercel'
 import { motivoDoBanco } from './lib/bancoDisponivel'
 
 // Setup do Express isolado do listen() — assim o mesmo app serve tanto o
@@ -245,6 +246,7 @@ app.use('/pro-labore/auth', authLimiter)
 app.use('/pro-labore/sm/convite', authLimiter)
 // Token do papel Social Media só passa no espaço dele (antes de qualquer rota).
 app.use('/pro-labore', guardaPapelSocialMedia)
+app.use(adaptarAgendadorDaVercel)
 app.use('/pro-labore', proLaboreRoutes)
 app.use('/pro-labore', proLaboreApresentacoesRoutes)
 app.use('/pro-labore', proLaboreTrafegoRoutes)
