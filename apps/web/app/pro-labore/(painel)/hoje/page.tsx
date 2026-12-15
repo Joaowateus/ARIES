@@ -42,7 +42,7 @@ function HojeComSubabas() {
   const mostrarInicio = sub === 'hoje' || !comSubs
   return (
     <div data-hoje-subabas={comSubs ? sub : undefined}>
-      {papel && mostrarInicio && (comSubs ? <HomeProducao visaoInicial={papel === 'DONO' ? 'equipe' : 'eu'} /> : <InicioAries embutida />)}
+      {papel && mostrarInicio && (comSubs ? <HomeProducao visaoInicial={papel === 'DONO' || papel === 'SUPERVISOR' ? 'equipe' : 'eu'} /> : <InicioAries embutida />)}
       {comSubs && sub === 'painel' && <PainelComGraficos papel={papel!} />}
     </div>
   )

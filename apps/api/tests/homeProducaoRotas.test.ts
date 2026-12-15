@@ -100,6 +100,14 @@ test('gestor: alterna Eu | Equipe e abre a home de uma pessoa; dono sem produç�
   assert.equal(tot.atrasadas, eq.corpo.equipe.pessoas.reduce((s: number, p: { atrasadas: number }) => s + p.atrasadas, 0))
   assert.equal(tot.acoes_hoje, eq.corpo.equipe.pessoas.reduce((s: number, p: { acoes_hoje: number }) => s + p.acoes_hoje, 0))
   assert.deepEqual(Object.keys(eq.corpo.equipe.pessoas[0].eixos).sort(), ['atividade', 'constancia', 'conversao', 'follow_up', 'organizacao', 'resposta'])
+  // Visão Equipe = a mesma home completa com a produção do time: fila, carga e conversão somam as pessoas.
+  assert.equal(eq.corpo.pessoa.id, 'equipe')
+  assert.equal(eq.corpo.carga.atrasadas, tot.atrasadas, 'carga da equipe = soma das atrasadas de cada um')
+  assert.ok(eq.corpo.fila_hoje.some((f: { responsavel?: string }) => f.responsavel === 'Bia'), 'a fila da equipe traz o responsável de cada item')
+  assert.equal(eq.corpo.indicadores.conversao.etapas[0].qtd, 13, 'coorte da equipe: 12 da Ana + 1 da Bia')
+  assert.equal(eq.corpo.indicadores.atividade.meta, 30 + 30 + 15, 'meta da equipe = soma das metas')
+  assert.equal(eq.corpo.comparativo.percentil, null, 'equipe não tem percentil')
+  assert.equal(typeof eq.corpo.comparativo.score, 'number')
   assert.equal((await home('SUP', '?usuario_id=inexistente')).status, 404)
 })
 
@@ -174,7 +182,7 @@ test('correlação real: com pouca amostra explica por quê, nunca mostra zero',
   if (!temBanco) return t.skip('sem banco de teste')
   const c = (await home('ANA')).corpo.indicadores.correlacao
   assert.equal(c.sem_padrao, true)
-  assert.match(c.motivo, /Ainda sem 8 semanas ou 30 leads acompanhados \(\d+ leads? em \d+ semanas?\)/)
+  assert.match(c.motivo, /Sem padrão ainda: faltam 8 semanas ou 30 leads acompanhados \(\d+ leads? em \d+ semanas?\)/)
   assert.equal(c.conversao_por_faixa_atraso, undefined)
 })
 

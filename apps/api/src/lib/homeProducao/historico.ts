@@ -2,10 +2,12 @@
 // Gravado pela rotina do dia (06:00 de Brasília): as janelas da home excluem o dia em andamento,
 // então o retrato rodado de manhã é o fechamento de ONTEM.
 import { prisma } from '../prisma'
-import { carregarLoja, calcularPessoa, type HomePessoa } from './dados'
+import { carregarLoja, calcularPessoa, EQUIPE, type HomePessoa } from './dados'
 import * as F from './formulas'
 
 const DIA = 864e5
+/** Chave do retrato diário da equipe de uma loja (não é um vendedor). */
+export const chaveEquipe = (usuarioId: string) => `equipe:${usuarioId}`
 
 export async function registrarScoresDoDia(agora = new Date()): Promise<{ homeScores: number }> {
   const dia = F.diaLocal(new Date(agora.getTime() - DIA))
@@ -18,6 +20,17 @@ export async function registrarScoresDoDia(agora = new Date()): Promise<{ homeSc
       await prisma.homeScoreDia.upsert({
         where: { vendedorId_dia: { vendedorId: v.id, dia } },
         create: { usuarioId, vendedorId: v.id, dia, score: h.comparativo.score, eixos: h.eixos },
+        update: { score: h.comparativo.score, eixos: h.eixos },
+      })
+      n++
+    }
+    // Retrato da equipe inteira (mesmas fórmulas sobre os dados do time) para a tendência da visão Equipe.
+    if (dados.vendedores.length) {
+      const h = calcularPessoa(dados, EQUIPE)
+      const chave = chaveEquipe(usuarioId)
+      await prisma.homeScoreDia.upsert({
+        where: { vendedorId_dia: { vendedorId: chave, dia } },
+        create: { usuarioId, vendedorId: chave, dia, score: h.comparativo.score, eixos: h.eixos },
         update: { score: h.comparativo.score, eixos: h.eixos },
       })
       n++

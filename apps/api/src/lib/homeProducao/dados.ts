@@ -76,14 +76,23 @@ export type DadosLoja = Awaited<ReturnType<typeof carregarLoja>>
 
 const dono = (x: { vendedorId: string | null; lead?: { vendedorId: string | null } | null }) => x.vendedorId ?? x.lead?.vendedorId ?? null
 
-/** Calcula a home de uma pessoa a partir dos dados da loja. */
+/** A equipe inteira como uma "pessoa": as mesmas fórmulas sobre os dados de todo o time (visão Equipe do gestor). */
+export const EQUIPE = '__equipe__'
+const ehGestorPapel = (papel: string | null | undefined) => papel === 'SUPERVISOR' || papel === 'DONO'
+
+/** Calcula a home de uma pessoa (ou da equipe inteira, com EQUIPE) a partir dos dados da loja. */
 export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = CONFIG_PADRAO) {
   const { agora } = d
-  const pessoa = d.vendedores.find(v => v.id === vendedorId)
-  const gestor = pessoa?.papel === 'SUPERVISOR' || pessoa?.papel === 'DONO'
-  // Meta, SLA e esperado da pessoa (o gestor ajusta); vazio = padrão do papel.
-  const conf = d.configs.find(c => c.vendedorId === vendedorId)
-  const meta = conf?.metaAtividadeDia ?? (gestor ? cfg.metaGestor : cfg.metaVendedor)
+  const time = vendedorId === EQUIPE
+  // Equipe: tudo o que é da loja conta (inclusive o que ainda não tem dono); pessoa: só o que é dela.
+  const meu = (id: string | null | undefined) => (time ? true : id === vendedorId)
+  const nomeDe = new Map(d.vendedores.map(v => [v.id, v.nome]))
+  const pessoa = time ? undefined : d.vendedores.find(v => v.id === vendedorId)
+  const gestor = ehGestorPapel(pessoa?.papel)
+  // Meta, SLA e esperado da pessoa (o gestor ajusta); vazio = padrão do papel. Equipe: soma das metas de cada um.
+  const conf = time ? undefined : d.configs.find(c => c.vendedorId === vendedorId)
+  const metaDe = (v: { id: string; papel: string | null }) => d.configs.find(c => c.vendedorId === v.id)?.metaAtividadeDia ?? (ehGestorPapel(v.papel) ? cfg.metaGestor : cfg.metaVendedor)
+  const meta = time ? Math.max(1, d.vendedores.reduce((s, v) => s + metaDe(v), 0)) : conf?.metaAtividadeDia ?? (gestor ? cfg.metaGestor : cfg.metaVendedor)
   const slaMin = conf?.slaRespostaMin ?? cfg.slaMin
   const ausencias = new Set(conf?.ausencias ?? [])
   const hoje = F.diaLocal(agora)
@@ -91,9 +100,9 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   // --- Ações válidas (follow feito, ligação registrada, mensagem humana) ---
   const acoes: F.Acao[] = [
-    ...d.followsFeitos.filter(f => dono(f) === vendedorId && f.feitoEm).map(f => ({ leadId: f.leadId, tipo: 'follow_up' as const, em: f.feitoEm!, resultado: f.resultado ?? 'feito', automatica: false })),
-    ...d.ligacoesFeitas.filter(l => dono(l) === vendedorId && l.registradaEm).map(l => ({ leadId: l.leadId, tipo: 'ligacao' as const, em: l.registradaEm!, resultado: l.resultado, automatica: false })),
-    ...d.mensagens.filter(m => m.conversa.assistente.vendedorId === vendedorId).map(m => ({ leadId: m.conversa.leadId, tipo: 'mensagem' as const, em: m.criadoEm, resultado: 'enviada', automatica: ORIGEM_AUTOMATICA.has(m.origem ?? '') })),
+    ...d.followsFeitos.filter(f => meu(dono(f)) && f.feitoEm).map(f => ({ leadId: f.leadId, tipo: 'follow_up' as const, em: f.feitoEm!, resultado: f.resultado ?? 'feito', automatica: false })),
+    ...d.ligacoesFeitas.filter(l => meu(dono(l)) && l.registradaEm).map(l => ({ leadId: l.leadId, tipo: 'ligacao' as const, em: l.registradaEm!, resultado: l.resultado, automatica: false })),
+    ...d.mensagens.filter(m => meu(m.conversa.assistente.vendedorId)).map(m => ({ leadId: m.conversa.leadId, tipo: 'mensagem' as const, em: m.criadoEm, resultado: 'enviada', automatica: ORIGEM_AUTOMATICA.has(m.origem ?? '') })),
   ]
   const porDia = F.acoesValidasPorDia(acoes)
   const dias7 = diasUteisAntes(agora, 7, ausencias)
@@ -104,16 +113,16 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   const graficoDias = [...dias7.slice(-6), hoje].map(dd => ({ dia: dd, ...(porDia.get(dd) ?? { follow_up: 0, ligacao: 0, mensagem: 0 }) }))
 
   // --- Resposta ao lead novo (minutos comerciais) ---
-  const tempos = d.respostas.filter(r => r.vendedorId === vendedorId && r.contato && r.resposta >= new Date(agora.getTime() - 7 * DIA)).map(r => F.minutosComerciais(r.contato!, r.resposta))
+  const tempos = d.respostas.filter(r => meu(r.vendedorId) && r.contato && r.resposta >= new Date(agora.getTime() - 7 * DIA)).map(r => F.minutosComerciais(r.contato!, r.resposta))
   const med = F.mediana(tempos)
   const pctSla = tempos.length ? Math.round((tempos.filter(t => t <= slaMin).length / tempos.length) * 100) : null
-  const aguardando = d.aguardando.filter(a => a.assistente.vendedorId === vendedorId)
+  const aguardando = d.aguardando.filter(a => meu(a.assistente.vendedorId))
   const eixoResposta = tempos.length >= F.AMOSTRA_MINIMA && med != null ? F.notaResposta(med) : null
 
   // --- Follow-up no prazo (vencidos na janela de 7 dias úteis) ---
   const iniJanela = dias7.length ? new Date(`${dias7[0]}T00:00:00-03:00`) : iniHoje
   // Remarcado antes do vencimento com motivo sai do denominador; remarcado depois (ou sem motivo) conta como não feito no prazo.
-  const vencidos = d.followsJanela.filter(f => dono(f) === vendedorId && f.agendadoPara >= iniJanela).map(f => ({
+  const vencidos = d.followsJanela.filter(f => meu(dono(f)) && f.agendadoPara >= iniJanela).map(f => ({
     vencimento: f.agendadoPara,
     concluidoEm: f.status === 'FEITO' ? f.feitoEm : null,
     reagendadoAntesComMotivo: f.status === 'CANCELADO' && !!f.reagendadoEm && f.reagendadoEm <= f.agendadoPara && !!f.motivoReagendamento?.trim(),
@@ -123,8 +132,8 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   // --- Pendências: fila, carga, atraso, risco ---
   const pend = [
-    ...d.followsPend.filter(f => dono(f) === vendedorId).map(f => ({ id: f.id, origem: 'follow' as const, leadId: f.leadId, quando: f.agendadoPara, texto: f.nota ?? `follow ${f.canal?.toLowerCase() ?? ''}`.trim(), lead: f.lead })),
-    ...d.ligacoesPend.filter(l => dono(l) === vendedorId).map(l => ({ id: l.id, origem: 'ligacao' as const, leadId: l.leadId, quando: l.agendadaPara, texto: l.instrucao ?? 'ligação', lead: l.lead })),
+    ...d.followsPend.filter(f => meu(dono(f))).map(f => ({ quem: dono(f), id: f.id, origem: 'follow' as const, leadId: f.leadId, quando: f.agendadoPara, texto: f.nota ?? `follow ${f.canal?.toLowerCase() ?? ''}`.trim(), lead: f.lead })),
+    ...d.ligacoesPend.filter(l => meu(dono(l))).map(l => ({ quem: dono(l), id: l.id, origem: 'ligacao' as const, leadId: l.leadId, quando: l.agendadaPara, texto: l.instrucao ?? 'ligação', lead: l.lead })),
   ]
   const fimHoje = new Date(iniHoje.getTime() + DIA)
   const atrasadas = pend.filter(p => p.quando < iniHoje)
@@ -136,27 +145,29 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   // Fila de hoje: atrasadas e de hoje + clientes esperando resposta; por risco e vencimento.
   const fila = [
-    ...aguardando.map(a => ({ id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: (() => { const m = F.minutosComerciais(a.aguardandoVendedorEm!, agora); return m > 0 ? `aguardando resposta há ${m} min` : `aguardando resposta desde ${a.aguardandoVendedorEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Belem' })} (fora do horário)` })(), risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
+    ...aguardando.map(a => ({ ...(time ? { responsavel: nomeDe.get(a.assistente.vendedorId ?? '') ?? 'Sem responsável', responsavel_id: a.assistente.vendedorId ?? null } : {}), id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: (() => { const m = F.minutosComerciais(a.aguardandoVendedorEm!, agora); return m > 0 ? `aguardando resposta há ${m} min` : `aguardando resposta desde ${a.aguardandoVendedorEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Belem' })} (fora do horário)` })(), risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
     ...[...atrasadas, ...deHoje].map(p => {
       const atraso = diasAtraso(p.quando)
       return {
+        ...(time ? { responsavel: nomeDe.get(p.quem ?? '') ?? 'Sem responsável', responsavel_id: p.quem && nomeDe.has(p.quem) ? p.quem : null } : {}),
         id: p.id, origem: p.origem, lead_id: p.leadId, nome: p.lead.nomeCliente, etapa: etapaHome(indiceEtapa(p.lead.etapa ?? p.lead.estagio)),
         motivo: atraso > 0 ? `${p.origem === 'ligacao' ? 'ligação' : 'follow-up'} atrasado há ${atraso} ${atraso === 1 ? 'dia' : 'dias'}` : `vence hoje · ${p.texto}`,
         risco: risco(p), quando: p.quando.toISOString(), telefone: p.lead.telefone, acoes: p.origem === 'ligacao' ? ['ligar', 'concluir'] : ['whatsapp', 'concluir'],
       }
     }),
-  ].sort((a, b) => b.risco - a.risco || a.quando.localeCompare(b.quando)).slice(0, 30)
+  ].sort((a, b) => b.risco - a.risco || a.quando.localeCompare(b.quando)).slice(0, time ? 80 : 30)
   // Amanhã e próximos 7 dias (o clique nas faixas do follow-up abre esta lista na própria home).
   const fimAmanha = new Date(fimHoje.getTime() + DIA)
-  const proximos = prox7.sort((a, b) => a.quando.getTime() - b.quando.getTime()).slice(0, 40).map(p => ({
+  const proximos = prox7.sort((a, b) => a.quando.getTime() - b.quando.getTime()).slice(0, time ? 80 : 40).map(p => ({
+    ...(time ? { responsavel: nomeDe.get(p.quem ?? '') ?? 'Sem responsável', responsavel_id: p.quem && nomeDe.has(p.quem) ? p.quem : null } : {}),
     id: p.id, origem: p.origem, lead_id: p.leadId, nome: p.lead.nomeCliente, etapa: etapaHome(indiceEtapa(p.lead.etapa ?? p.lead.estagio)),
     motivo: p.texto, risco: risco(p), quando: p.quando.toISOString(), telefone: p.lead.telefone, faixa: p.quando < fimAmanha ? 'amanha' as const : 'proximos' as const,
     acoes: p.origem === 'ligacao' ? ['ligar', 'concluir'] : ['whatsapp', 'concluir'],
   }))
 
   // --- Organização (leads ativos) ---
-  const ativos = d.leadsAtivos.filter(l => l.vendedorId === vendedorId)
-  const comAcao = new Set([...d.followsPend, ...d.ligacoesPend].filter(x => dono(x) === vendedorId).map(x => x.leadId))
+  const ativos = d.leadsAtivos.filter(l => meu(l.vendedorId))
+  const comAcao = new Set([...d.followsPend, ...d.ligacoesPend].filter(x => meu(dono(x))).map(x => x.leadId))
   // Também conta próxima ação agendada além de 7 dias (fora da carga, mas definida).
   const interagiu = new Set<string>([
     ...d.notas.map(n => n.leadId),
@@ -170,7 +181,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   })))
 
   // --- Conversão (coorte de 30 dias; descarte válido sai) ---
-  const coorte = d.coorte.filter(l => l.vendedorId === vendedorId && !F.saiDaCoorte(l))
+  const coorte = d.coorte.filter(l => meu(l.vendedorId) && !F.saiDaCoorte(l))
   const alcance = (l: typeof coorte[number]) => Math.max(indiceEtapa(l.etapa), indiceEtapa(l.estagio), ...l.historico.map(h => indiceEtapa(h.estagioNovo)), l.vendaId ? IDX_VENDA : -1)
   const qtd = { lead: coorte.length, abordado: coorte.filter(l => alcance(l) >= IDX_ABORDADO).length, negociacao: coorte.filter(l => alcance(l) >= IDX_NEGOCIACAO).length, vendido: coorte.filter(l => alcance(l) >= IDX_VENDA).length }
   const conv = F.conversaoDaCoorte(qtd)
@@ -208,7 +219,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   function correlacao() {
     const amostra: F.LeadAtraso[] = []
     for (const l of d.acompanhados) {
-      if (l.vendedorId !== vendedorId || F.saiDaCoorte(l)) continue
+      if (!meu(l.vendedorId) || F.saiDaCoorte(l)) continue
       const atrasos = [
         ...l.follows.map(f => (f.status === 'FEITO' && f.feitoEm ? f.feitoEm.getTime() - f.agendadoPara.getTime()
           : f.status === 'PENDENTE' ? agora.getTime() - f.agendadoPara.getTime()
@@ -226,13 +237,13 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
     return {
       sem_padrao: true as const, amostra_semanas: c.amostra_semanas, amostra_leads: c.amostra_leads, r: c.r,
       motivo: pouca
-        ? `Ainda sem 8 semanas ou 30 leads acompanhados (${c.amostra_leads} ${c.amostra_leads === 1 ? 'lead' : 'leads'} em ${c.amostra_semanas} ${c.amostra_semanas === 1 ? 'semana' : 'semanas'}).`
+        ? `Sem padrão ainda: faltam 8 semanas ou 30 leads acompanhados (${c.amostra_leads} ${c.amostra_leads === 1 ? 'lead' : 'leads'} em ${c.amostra_semanas} ${c.amostra_semanas === 1 ? 'semana' : 'semanas'}).`
         : `Sem padrão claro entre atraso e conversão${c.r != null ? ` (r = ${String(c.r).replace('.', ',')})` : ''}.`,
     }
   }
 
   return {
-    pessoa: pessoa ? { id: pessoa.id, nome: pessoa.nome, papel: gestor ? 'gestor' : 'vendedor' } : null,
+    pessoa: time ? { id: 'equipe', nome: 'Equipe', papel: 'equipe' } : pessoa ? { id: pessoa.id, nome: pessoa.nome, papel: gestor ? 'gestor' : 'vendedor' } : null,
     config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf && (conf.metaAtividadeDia != null || conf.slaRespostaMin != null || conf.scoreEsperado != null) },
     comparativo: { score: sc.score, faixa: sc.faixa, esperado, delta: sc.score == null ? null : sc.score - esperado },
     eixos, eixosSemAmostra: F.EIXOS.filter(e => eixos[e] == null),
