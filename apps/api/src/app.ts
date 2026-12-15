@@ -140,8 +140,12 @@ app.use(pinoHttp({
 // carrega Authorization (não é "simple request"), então sem isso cada ida
 // à API — login, trocar de aba, salvar algo — pagava dois round-trips de
 // rede (preflight + a requisição em si) em vez de um só.
+// Quem pode chamar a API: o site (FRONTEND_URL) e, na troca de endereço, também os endereços
+// de CORS_ORIGENS_EXTRAS (separados por vírgula), para o endereço antigo continuar funcionando.
+const origensPermitidas = [process.env.FRONTEND_URL ?? 'http://localhost:3000', ...(process.env.CORS_ORIGENS_EXTRAS ?? '').split(',')]
+  .map(o => o.trim().replace(/\/+$/, '')).filter(Boolean)
 app.use(cors({
-  origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+  origin: origensPermitidas.length === 1 ? origensPermitidas[0] : origensPermitidas,
   credentials: true,
   maxAge: 86400,
 }))
