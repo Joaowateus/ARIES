@@ -25,7 +25,7 @@ export const MENSAGEM_APP_BLOQUEADO = 'A Meta bloqueou o acesso do app ARIES à 
 export const PASSOS_APP_BLOQUEADO = [
   'Entre em developers.facebook.com/apps com a conta que administra o app e abra o app usado pela conexão que está parada (o Tráfego e o Instagram podem usar apps diferentes: o nome do app aparece no seletor do canto superior esquerdo).',
   'No Painel do app, veja se o "Publicar" está como "Não publicado" e procure "Ações necessárias". Os motivos mais comuns: o app não está publicado, a verificação anual de uso de dados venceu ou a verificação da empresa ficou pendente.',
-  'Em Configurações do app → Básico, preencha a URL da Política de Privacidade (https://aries-xi-liard.vercel.app/privacidade) e a de exclusão de dados (https://aries-xi-liard.vercel.app/exclusao-de-dados), escolha a categoria e salve. Depois, em Publicar, publique o app e conclua o que mais a Meta pedir.',
+  'Em Configurações do app → Básico, preencha a URL da Política de Privacidade (https://ariessalessystems.app/privacidade) e a de exclusão de dados (https://ariessalessystems.app/exclusao-de-dados), escolha a categoria e salve. Depois, em Publicar, publique o app e conclua o que mais a Meta pedir.',
   'Volte aqui e clique em "Já resolvi: testar agora". Os tokens continuam valendo: não precisa gerar outro. Se você não fizer nada aqui, o sistema testa sozinho de hora em hora e volta a sincronizar quando a Meta liberar.',
 ]
 

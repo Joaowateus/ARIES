@@ -3,6 +3,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
   "env": {
-    "NEXT_PUBLIC_API_URL": "https://ariessistemacomercial.vercel.app"
+    "NEXT_PUBLIC_API_URL": "https://api.ariessalessystems.app"
   }
 }
