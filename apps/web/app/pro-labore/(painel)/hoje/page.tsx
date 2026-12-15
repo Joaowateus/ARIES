@@ -32,8 +32,8 @@ function HojeComSubabas() {
   const params = useSearchParams()
   const q = params.get('sub')
   const sub: Sub = q === 'painel' ? 'painel' : 'hoje'
-  // Home de produção (15/12/2026) é o Início da equipe comercial; o Início anterior segue em ?sub=classico na validação.
-  const classico = q === 'classico'
+  // Home de produção (15/12/2026) é o Início da equipe comercial. A tela anterior saiu (pedido do dono em 15/12/2026);
+  // endereços antigos como ?sub=classico também abrem a home nova.
   const [papel, setPapel] = useState<string | null>(null)
   useEffect(() => { try { const u = JSON.parse(localStorage.getItem('pro_labore_usuario') ?? 'null') as { papel?: string } | null; if (u?.papel) setPapel(u.papel) } catch { /* sem papel */ } }, [])
   // Painel: todos voltam a ter (o vendedor vê a própria produção; o servidor já recorta). Social media tem o espaço dele.
@@ -42,7 +42,7 @@ function HojeComSubabas() {
   const mostrarInicio = sub === 'hoje' || !comSubs
   return (
     <div data-hoje-subabas={comSubs ? sub : undefined}>
-      {papel && mostrarInicio && (comSubs && !classico ? <HomeProducao /> : <InicioAries embutida />)}
+      {papel && mostrarInicio && (comSubs ? <HomeProducao visaoInicial={papel === 'DONO' ? 'equipe' : 'eu'} /> : <InicioAries embutida />)}
       {comSubs && sub === 'painel' && <PainelComGraficos papel={papel!} />}
     </div>
   )

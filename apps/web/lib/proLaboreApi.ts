@@ -4336,9 +4336,9 @@ export function enviarComProgresso(destino: { api: string } | { url: string }, c
 export type EixoHome = 'atividade' | 'resposta' | 'follow_up' | 'conversao' | 'organizacao' | 'constancia'
 export type FaixaHome = 'EXCELENTE' | 'BOM' | 'ATENCAO' | 'CRITICO'
 export interface ItemFilaProducao { id: string; origem: 'follow' | 'ligacao' | 'conversa'; lead_id: string | null; nome: string; etapa: string | null; motivo: string; risco: number; quando: string; telefone: string | null; acoes: string[] }
-export interface PessoaEquipeHome { usuario_id: string; nome: string; score: number | null; faixa: FaixaHome | null; esperado?: number; atrasadas: number; aguardando: number }
+export interface PessoaEquipeHome { usuario_id: string; nome: string; score: number | null; faixa: FaixaHome | null; esperado?: number; atrasadas: number; aguardando: number; acoes_hoje?: number; meta_dia?: number; fila?: number; pendencias?: number; eixos?: Record<EixoHome, number | null> }
 export interface ItemProximoHome extends ItemFilaProducao { faixa: 'amanha' | 'proximos' }
-export interface EquipeHome { media: number | null; esperado: number; pessoas: PessoaEquipeHome[]; em_risco: number }
+export interface EquipeHome { media: number | null; esperado: number; pessoas: PessoaEquipeHome[]; em_risco: number; totais?: { acoes_hoje: number; meta_dia: number; atrasadas: number; aguardando: number; fila: number; pendencias: number; pessoas: number } }
 export interface HomeProducao {
   usuario: { nome: string; papel: 'gestor' | 'vendedor'; pode_equipe: boolean }
   visao: 'eu' | 'equipe'

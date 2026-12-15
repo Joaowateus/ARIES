@@ -6,7 +6,6 @@
 // só recebe a própria produção; o bloco de equipe nem vem na resposta.
 import './producao.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import { homeProducaoApi, proLaboreApi, type DeltaHome, type EixoHome, type HomeProducao as Dados, type ItemFilaProducao, type ResultadoLigacao } from '@/lib/proLaboreApi'
 import { linkTel } from '../../_ligacoes/Ligacoes'
 import * as G from './graficos'
@@ -49,8 +48,9 @@ function textoDelta(dl: DeltaHome | null) {
   return `Feito · ${partes.join(' · ')}`
 }
 
-export function HomeProducao() {
-  const [visao, setVisao] = useState<'eu' | 'equipe'>('eu')
+/** visaoInicial: o dono abre na visão Equipe (pacote: "o dono vê a visão Equipe"); o gestor alterna. */
+export function HomeProducao({ visaoInicial = 'eu' }: { visaoInicial?: 'eu' | 'equipe' }) {
+  const [visao, setVisao] = useState<'eu' | 'equipe'>(visaoInicial)
   const [pessoaId, setPessoaId] = useState<string | null>(null)
   const [d, setD] = useState<Dados | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -129,7 +129,6 @@ export function HomeProducao() {
           Tema
           {GLOWS.map(g => <button key={g.id} type="button" title={`${g.nome}${g.id === (d.parametros?.glow_padrao ?? 'prata') ? ' (padrão)' : ''}`} aria-label={`Cor do destaque: ${g.nome}`} aria-pressed={glowAtivo === g.id} style={{ background: g.cor }} onClick={() => trocarGlow(g.id)} />)}
         </span>
-        <Link href="/pro-labore/hoje?sub=classico">Abrir o Início anterior</Link>
       </div>
     </div>
   )
@@ -494,13 +493,32 @@ function LinhaFila({ agora, i, somenteLeitura, aoConcluir, aoAgir }: { agora: nu
   )
 }
 
+const corNota = (v: number | null | undefined) => (v == null ? 'var(--texto-3)' : v >= 70 ? 'var(--ok)' : v >= 50 ? 'var(--atencao)' : 'var(--critico)')
+
 function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: string) => void; aoAtualizar: () => void }) {
   const e = d.equipe
   if (!e) return <div className="hp-card"><p className="hp-vazio">Sem dados da equipe.</p></div>
   const maxAtr = Math.max(1, ...e.pessoas.map(p => p.atrasadas))
   const emRisco = e.pessoas.filter(p => p.score != null && p.score < 50)
+  const t = e.totais
+  const kpis: Array<{ rotulo: string; valor: React.ReactNode; detalhe: string; cor?: string }> = t ? [
+    { rotulo: 'Score médio', valor: e.media ?? '—', detalhe: `esperado ${e.esperado}`, cor: corNota(e.media) },
+    { rotulo: 'Ações hoje', valor: t.acoes_hoje, detalhe: `meta somada ${t.meta_dia}`, cor: t.acoes_hoje >= t.meta_dia ? 'var(--ok)' : undefined },
+    { rotulo: 'Atrasadas', valor: t.atrasadas, detalhe: `de ${t.pendencias} pendências`, cor: t.atrasadas > 0 ? 'var(--critico)' : 'var(--ok)' },
+    { rotulo: 'Na fila hoje', valor: t.fila, detalhe: 'atrasadas + de hoje + esperando' },
+    { rotulo: 'Aguardando resposta', valor: t.aguardando, detalhe: 'clientes no WhatsApp', cor: t.aguardando > 0 ? 'var(--critico)' : 'var(--ok)' },
+    { rotulo: 'Em risco', valor: emRisco.length, detalhe: `de ${t.pessoas} pessoas (score < 50)`, cor: emRisco.length > 0 ? 'var(--critico)' : 'var(--ok)' },
+  ] : []
   return (
     <div className="hp-bento">
+      {t && (
+        <section className="hp-card c12" style={{ gridColumn: 'span 12' }} data-card="equipe-numeros" aria-label="Números da equipe hoje">
+          <Titulo texto="Números da equipe hoje" formula="Somas e médias das pessoas da equipe, pelas mesmas fórmulas da home de cada um. Só gestor e dono veem." />
+          <div className="hp-kpis">
+            {kpis.map(k => <div key={k.rotulo} className="hp-kpi"><span>{k.rotulo}</span><b style={k.cor ? { color: k.cor } : undefined}>{k.valor}</b><small>{k.detalhe}</small></div>)}
+          </div>
+        </section>
+      )}
       <section className="hp-card c8" data-card="equipe">
         <Titulo texto="Score da equipe" formula="Score de cada pessoa contra o esperado. Só gestor e dono veem; não aparece para os vendedores. Clique numa pessoa para abrir a home dela." extra={<b>média {e.media ?? '—'}</b>} />
         {e.pessoas.length ? <G.Lollipop pessoas={e.pessoas} esperado={e.esperado} onPessoa={onPessoa} /> : <p className="hp-vazio">Sem pessoas na equipe.</p>}
@@ -516,6 +534,27 @@ function VisaoEquipe({ d, onPessoa, aoAtualizar }: { d: Dados; onPessoa: (id: st
         ))}
         <p className="hp-leitura">Barras = ações atrasadas. Clique para abrir a home da pessoa.</p>
       </section>
+      {e.pessoas.some(p => p.eixos) && (
+        <section className="hp-card c12" style={{ gridColumn: 'span 12' }} data-card="equipe-eixos" aria-label="Eixos por pessoa">
+          <Titulo texto="Os 6 eixos por pessoa" formula="Nota de 0 a 100 de cada eixo (verde ≥ 70, amarelo 50–69, vermelho < 50). Traço = amostra pequena ou sem dados, nunca zero. Clique numa linha para abrir a home da pessoa." />
+          <div className="hp-tabela-rolagem">
+            <table className="hp-tabela">
+              <thead><tr><th scope="col">Pessoa</th><th scope="col">Score</th><th scope="col">Ações hoje</th>{G.ORDEM_RADAR.map(x => <th key={x} scope="col">{G.NOME_EIXO[x]}</th>)}<th scope="col">Atrasadas</th></tr></thead>
+              <tbody>
+                {e.pessoas.map(p => (
+                  <tr key={p.usuario_id} onClick={() => onPessoa(p.usuario_id)} tabIndex={0} onKeyDown={k => { if (k.key === 'Enter') onPessoa(p.usuario_id) }} aria-label={`Abrir a home de ${p.nome}`}>
+                    <th scope="row">{p.nome}</th>
+                    <td><b style={{ color: corNota(p.score) }}>{p.score ?? '—'}</b></td>
+                    <td>{p.acoes_hoje ?? '—'}{p.meta_dia != null && <small> / {p.meta_dia}</small>}</td>
+                    {G.ORDEM_RADAR.map(x => { const v = p.eixos?.[x] ?? null; return <td key={x}><span className="hp-celula" style={{ color: corNota(v), borderColor: v == null ? 'transparent' : corNota(v) }}>{v ?? '—'}</span></td> })}
+                    <td><b className={p.atrasadas > 0 ? 'hp-cr' : 'hp-ok'}>{p.atrasadas}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <div className="c12" style={{ gridColumn: 'span 12' }}><MetasEquipe aoSalvar={aoAtualizar} /></div>
     </div>
   )
