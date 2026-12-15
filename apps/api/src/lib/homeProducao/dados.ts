@@ -22,15 +22,17 @@ export interface Config { metaVendedor: number; metaGestor: number; slaMin: numb
 export const CONFIG_PADRAO: Config = { metaVendedor: 30, metaGestor: 15, slaMin: 5, esperado: 75, esperadoRampa: 60 }
 
 const inicioDoDia = (d: Date) => new Date(`${F.diaLocal(d)}T00:00:00-03:00`)
-/** Os últimos n dias úteis antes de hoje (hoje fora: dia ainda em andamento). */
-function diasUteisAntes(agora: Date, n: number): string[] {
+/** Os últimos n dias úteis antes de hoje (hoje fora: dia ainda em andamento). Ausência justificada sai da janela. */
+function diasUteisAntes(agora: Date, n: number, ausencias: ReadonlySet<string> = new Set()): string[] {
   const out: string[] = []
   for (let t = inicioDoDia(agora).getTime() - DIA; out.length < n && t > agora.getTime() - 120 * DIA; t -= DIA) {
     const d = new Date(t + 12 * 3600e3)
-    if (F.ehDiaUtil(d)) out.unshift(F.diaLocal(d))
+    if (F.ehDiaUtil(d) && !ausencias.has(F.diaLocal(d))) out.unshift(F.diaLocal(d))
   }
   return out
 }
+/** Semana do lead (segunda-feira local, AAAA-MM-DD) para a amostra da correlação. */
+const semanaDe = (d: Date) => { const l = new Date(d.getTime() - 3 * 3600e3); l.setUTCDate(l.getUTCDate() - ((l.getUTCDay() + 6) % 7)); return l.toISOString().slice(0, 10) }
 
 /** Tudo o que a home precisa da loja, numa leitura só (janela máxima: 35 dias para a constância). */
 export async function carregarLoja(usuarioId: string, agora = new Date()) {
@@ -38,12 +40,14 @@ export async function carregarLoja(usuarioId: string, agora = new Date()) {
   const ini30 = new Date(agora.getTime() - 30 * DIA)
   const ini14 = new Date(agora.getTime() - 14 * DIA)
   const ate7 = new Date(inicioDoDia(agora).getTime() + 8 * DIA)
-  const [vendedores, followsFeitos, ligacoesFeitas, mensagens, followsJanela, followsPend, ligacoesPend, respostas, aguardando, leadsAtivos, notas, coorte] = await Promise.all([
+  const ini84 = new Date(agora.getTime() - 84 * DIA)
+  const [vendedores, followsFeitos, ligacoesFeitas, mensagens, followsJanela, followsPend, ligacoesPend, respostas, aguardando, leadsAtivos, notas, coorte, acompanhados, configs] = await Promise.all([
     prisma.vendedor.findMany({ where: { usuarioId, ativo: true, vende: true }, select: { id: true, nome: true, papel: true, criadoEm: true }, orderBy: { nome: 'asc' } }),
     prisma.leadFollow.findMany({ where: { usuarioId, status: 'FEITO', feitoEm: { gte: ini35 } }, select: { leadId: true, vendedorId: true, feitoEm: true, resultado: true, lead: { select: { vendedorId: true } } } }),
     prisma.ligacaoTarefa.findMany({ where: { usuarioId, status: 'FEITA', registradaEm: { gte: ini35 } }, select: { leadId: true, vendedorId: true, registradaEm: true, resultado: true, lead: { select: { vendedorId: true } } } }),
     prisma.assistenteMensagem.findMany({ where: { remetente: 'VENDEDOR', criadoEm: { gte: ini35 }, conversa: { assistente: { vendedor: { usuarioId } } } }, select: { criadoEm: true, origem: true, conversa: { select: { leadId: true, assistente: { select: { vendedorId: true } } } } } }),
-    prisma.leadFollow.findMany({ where: { usuarioId, status: { in: ['PENDENTE', 'FEITO'] }, agendadoPara: { gte: ini14, lte: agora } }, select: { vendedorId: true, agendadoPara: true, feitoEm: true, lead: { select: { vendedorId: true } } } }),
+    // Venceram na janela: pendentes, feitos e os trocados por outro follow (remarcados).
+    prisma.leadFollow.findMany({ where: { usuarioId, agendadoPara: { gte: ini14, lte: agora }, OR: [{ status: { in: ['PENDENTE', 'FEITO'] } }, { status: 'CANCELADO', reagendadoEm: { not: null } }] }, select: { vendedorId: true, agendadoPara: true, feitoEm: true, status: true, reagendadoEm: true, motivoReagendamento: true, lead: { select: { vendedorId: true } } } }),
     prisma.leadFollow.findMany({ where: { usuarioId, status: 'PENDENTE', agendadoPara: { lte: ate7 } }, select: { id: true, leadId: true, vendedorId: true, agendadoPara: true, canal: true, nota: true, lead: { select: { vendedorId: true, nomeCliente: true, telefone: true, etapa: true, estagio: true, valorNegociacao: true, modeloInteresse: true } } } }),
     prisma.ligacaoTarefa.findMany({ where: { usuarioId, status: 'PENDENTE', agendadaPara: { lte: ate7 } }, select: { id: true, leadId: true, vendedorId: true, agendadaPara: true, instrucao: true, lead: { select: { vendedorId: true, nomeCliente: true, telefone: true, etapa: true, estagio: true, valorNegociacao: true, modeloInteresse: true } } } }),
     prisma.$queryRaw<Array<{ vendedorId: string; contato: Date | null; resposta: Date }>>(Prisma.sql`
@@ -58,8 +62,15 @@ export async function carregarLoja(usuarioId: string, agora = new Date()) {
     prisma.lead.findMany({ where: { usuarioId, estagio: { notIn: ['FECHADO', 'PERDIDO'] }, NOT: { etapa: 'VENDA' } }, select: { id: true, vendedorId: true, nomeCliente: true, telefone: true, modeloInteresse: true, valorNegociacao: true, etapa: true, estagio: true, entrouNaEtapaEm: true, criadoEm: true, revisarEtapa: true } }),
     prisma.leadNota.findMany({ where: { criadoEm: { gte: ini14 }, lead: { usuarioId } }, select: { leadId: true } }),
     prisma.lead.findMany({ where: { usuarioId, criadoEm: { gte: ini30 } }, select: { id: true, vendedorId: true, etapa: true, estagio: true, vendaId: true, motivoPerda: true, destinoPerda: true, historico: { select: { estagioNovo: true } } } }),
+    // Correlação atraso × conversão: leads das últimas 12 semanas com as ações que venceram.
+    prisma.lead.findMany({ where: { usuarioId, criadoEm: { gte: ini84 } }, select: {
+      vendedorId: true, criadoEm: true, etapa: true, estagio: true, vendaId: true, motivoPerda: true, destinoPerda: true, historico: { select: { estagioNovo: true } },
+      follows: { where: { agendadoPara: { lte: agora }, tipo: { not: 'CREDITO' } }, select: { agendadoPara: true, feitoEm: true, status: true, reagendadoEm: true } },
+      ligacoes: { where: { agendadaPara: { lte: agora } }, select: { agendadaPara: true, registradaEm: true, status: true } },
+    } }),
+    prisma.homeConfigPessoa.findMany({ where: { usuarioId } }),
   ])
-  return { agora, vendedores, followsFeitos, ligacoesFeitas, mensagens, followsJanela, followsPend, ligacoesPend, respostas, aguardando, leadsAtivos, notas, coorte }
+  return { agora, vendedores, followsFeitos, ligacoesFeitas, mensagens, followsJanela, followsPend, ligacoesPend, respostas, aguardando, leadsAtivos, notas, coorte, acompanhados, configs }
 }
 export type DadosLoja = Awaited<ReturnType<typeof carregarLoja>>
 
@@ -70,7 +81,11 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   const { agora } = d
   const pessoa = d.vendedores.find(v => v.id === vendedorId)
   const gestor = pessoa?.papel === 'SUPERVISOR' || pessoa?.papel === 'DONO'
-  const meta = gestor ? cfg.metaGestor : cfg.metaVendedor
+  // Meta, SLA e esperado da pessoa (o gestor ajusta); vazio = padrão do papel.
+  const conf = d.configs.find(c => c.vendedorId === vendedorId)
+  const meta = conf?.metaAtividadeDia ?? (gestor ? cfg.metaGestor : cfg.metaVendedor)
+  const slaMin = conf?.slaRespostaMin ?? cfg.slaMin
+  const ausencias = new Set(conf?.ausencias ?? [])
   const hoje = F.diaLocal(agora)
   const iniHoje = inicioDoDia(agora)
 
@@ -81,8 +96,8 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
     ...d.mensagens.filter(m => m.conversa.assistente.vendedorId === vendedorId).map(m => ({ leadId: m.conversa.leadId, tipo: 'mensagem' as const, em: m.criadoEm, resultado: 'enviada', automatica: ORIGEM_AUTOMATICA.has(m.origem ?? '') })),
   ]
   const porDia = F.acoesValidasPorDia(acoes)
-  const dias7 = diasUteisAntes(agora, 7)
-  const dias30 = diasUteisAntes(agora, 30)
+  const dias7 = diasUteisAntes(agora, 7, ausencias)
+  const dias30 = diasUteisAntes(agora, 30, ausencias)
   const media7 = dias7.reduce((s, dd) => s + F.totalDoDia(porDia.get(dd)), 0) / Math.max(1, dias7.length)
   const eixoAtividade = F.notaAtividade(media7, meta)
   const hojeAcoes = F.totalDoDia(porDia.get(hoje))
@@ -91,13 +106,18 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   // --- Resposta ao lead novo (minutos comerciais) ---
   const tempos = d.respostas.filter(r => r.vendedorId === vendedorId && r.contato && r.resposta >= new Date(agora.getTime() - 7 * DIA)).map(r => F.minutosComerciais(r.contato!, r.resposta))
   const med = F.mediana(tempos)
-  const pctSla = tempos.length ? Math.round((tempos.filter(t => t <= cfg.slaMin).length / tempos.length) * 100) : null
+  const pctSla = tempos.length ? Math.round((tempos.filter(t => t <= slaMin).length / tempos.length) * 100) : null
   const aguardando = d.aguardando.filter(a => a.assistente.vendedorId === vendedorId)
   const eixoResposta = tempos.length >= F.AMOSTRA_MINIMA && med != null ? F.notaResposta(med) : null
 
   // --- Follow-up no prazo (vencidos na janela de 7 dias úteis) ---
   const iniJanela = dias7.length ? new Date(`${dias7[0]}T00:00:00-03:00`) : iniHoje
-  const vencidos = d.followsJanela.filter(f => dono(f) === vendedorId && f.agendadoPara >= iniJanela).map(f => ({ vencimento: f.agendadoPara, concluidoEm: f.feitoEm, reagendadoAntesComMotivo: false }))
+  // Remarcado antes do vencimento com motivo sai do denominador; remarcado depois (ou sem motivo) conta como não feito no prazo.
+  const vencidos = d.followsJanela.filter(f => dono(f) === vendedorId && f.agendadoPara >= iniJanela).map(f => ({
+    vencimento: f.agendadoPara,
+    concluidoEm: f.status === 'FEITO' ? f.feitoEm : null,
+    reagendadoAntesComMotivo: f.status === 'CANCELADO' && !!f.reagendadoEm && f.reagendadoEm <= f.agendadoPara && !!f.motivoReagendamento?.trim(),
+  }))
   const fu = F.pctFollowNoPrazo(vencidos)
   const eixoFollow = fu.vencidos >= F.AMOSTRA_MINIMA ? fu.pct : null
 
@@ -166,7 +186,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
     ? { atividade: null, resposta: null, follow_up: null, conversao: null, organizacao: null, constancia: null }
     : { atividade: eixoAtividade, resposta: eixoResposta, follow_up: eixoFollow, conversao: eixoConversao, organizacao: org?.nota ?? null, constancia: eixoConstancia }
   const sc = F.scoreDe(eixos)
-  const esperado = F.scoreEsperado(pessoa?.criadoEm ?? null, agora, cfg.esperado, cfg.esperadoRampa)
+  const esperado = conf?.scoreEsperado ?? F.scoreEsperado(pessoa?.criadoEm ?? null, agora, cfg.esperado, cfg.esperadoRampa)
   const cg = F.carga(atrasadas.length, deHoje.length, prox7.length, meta)
   const atr = F.faixasDeAtraso(atrasadas.map(p => diasAtraso(p.quando)))
   // Top 5 em risco: um por lead, o maior risco.
@@ -177,8 +197,36 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   }
   const riscos = [...porLead.values()].sort((a, b) => b.risco - a.risco)
 
+  // --- Atraso × conversão (12 semanas): maior atraso das ações vencidas de cada lead × se chegou à negociação ---
+  function correlacao() {
+    const amostra: F.LeadAtraso[] = []
+    for (const l of d.acompanhados) {
+      if (l.vendedorId !== vendedorId || l.destinoPerda === 'DESCARTADA' || F.DESCARTE_VALIDO.has(l.motivoPerda ?? '')) continue
+      const atrasos = [
+        ...l.follows.map(f => (f.status === 'FEITO' && f.feitoEm ? f.feitoEm.getTime() - f.agendadoPara.getTime()
+          : f.status === 'PENDENTE' ? agora.getTime() - f.agendadoPara.getTime()
+          : f.reagendadoEm ? f.reagendadoEm.getTime() - f.agendadoPara.getTime() : null)),
+        ...l.ligacoes.map(g => (g.status === 'FEITA' && g.registradaEm ? g.registradaEm.getTime() - g.agendadaPara.getTime()
+          : g.status === 'PENDENTE' ? agora.getTime() - g.agendadaPara.getTime() : null)),
+      ].filter((x): x is number => x != null)
+      if (!atrasos.length) continue
+      const alcance = Math.max(indiceEtapa(l.etapa), indiceEtapa(l.estagio), ...l.historico.map(h => indiceEtapa(h.estagioNovo)), l.vendaId ? IDX_VENDA : -1)
+      amostra.push({ atrasoDias: Math.max(0, Math.floor(Math.max(...atrasos) / DIA)), converteu: alcance >= IDX_NEGOCIACAO, semana: semanaDe(l.criadoEm) })
+    }
+    const c = F.correlacaoAtrasoConversao(amostra)
+    if (c.exibir) return { conversao_por_faixa_atraso: c.conversao_por_faixa_atraso, qtd_por_faixa: c.qtd_por_faixa, r: c.r, amostra_semanas: c.amostra_semanas, amostra_leads: c.amostra_leads }
+    const pouca = c.amostra_semanas < 8 && c.amostra_leads < 30
+    return {
+      sem_padrao: true as const, amostra_semanas: c.amostra_semanas, amostra_leads: c.amostra_leads, r: c.r,
+      motivo: pouca
+        ? `Ainda sem 8 semanas ou 30 leads acompanhados (${c.amostra_leads} ${c.amostra_leads === 1 ? 'lead' : 'leads'} em ${c.amostra_semanas} ${c.amostra_semanas === 1 ? 'semana' : 'semanas'}).`
+        : `Sem padrão claro entre atraso e conversão${c.r != null ? ` (r = ${String(c.r).replace('.', ',')})` : ''}.`,
+    }
+  }
+
   return {
     pessoa: pessoa ? { id: pessoa.id, nome: pessoa.nome, papel: gestor ? 'gestor' : 'vendedor' } : null,
+    config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf },
     comparativo: { score: sc.score, faixa: sc.faixa, esperado, delta: sc.score == null ? null : sc.score - esperado },
     eixos, eixosSemAmostra: F.EIXOS.filter(e => eixos[e] == null),
     corrigindo: F.scoreCorrigindoPiorEixo(eixos),
@@ -186,13 +234,14 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
     carga: { ...cg, sem_proxima_acao: org?.semProximaAcao ?? 0 },
     indicadores: {
       atividade: { hoje: hojeAcoes, meta, media_7d: Math.round(media7 * 10) / 10, dias: graficoDias, amostra: dias7.reduce((s, dd) => s + F.totalDoDia(porDia.get(dd)), 0) },
-      resposta: tempos.length ? { mediana_min: med, pct_no_sla: pctSla, sla_min: cfg.slaMin, aguardando_agora: aguardando.length, amostra: tempos.length, amostra_pequena: tempos.length < F.AMOSTRA_MINIMA } : { sem_dados: true, aguardando_agora: aguardando.length, sla_min: cfg.slaMin },
+      resposta: tempos.length ? { mediana_min: med, pct_no_sla: pctSla, sla_min: slaMin, aguardando_agora: aguardando.length, amostra: tempos.length, amostra_pequena: tempos.length < F.AMOSTRA_MINIMA } : { sem_dados: true, aguardando_agora: aguardando.length, sla_min: slaMin },
       follow_up: { pct_no_prazo: fu.pct, no_prazo: fu.noPrazo, vencidos: fu.vencidos, meta: 90, atrasados: atrasadas.length, hoje: deHoje.length, amanha: prox7.filter(p => p.quando < new Date(fimHoje.getTime() + DIA)).length, proximos_7d: prox7.length, amostra_pequena: fu.vencidos < F.AMOSTRA_MINIMA },
       conversao: { etapas: [{ etapa: 'lead', qtd: qtd.lead }, { etapa: 'abordado', qtd: qtd.abordado }, { etapa: 'negociacao', qtd: qtd.negociacao }, { etapa: 'vendido', qtd: qtd.vendido }], taxas: conv.taxas, metas: conv.metas, gargalo: conv.gargalo, nota: conv.nota, amostra_pequena: coorte.length < F.AMOSTRA_MINIMA },
       organizacao: org ? { ...org, leads_ativos: ativos.length } : { sem_dados: true },
       constancia: { pct: eixoConstancia, meta: 90, semanas, sequencia_dias: sequencia },
       risco_top5: riscos.slice(0, 5),
       risco_resumo: { alto: riscos.filter(r => r.risco >= 60).length, ativos: ativos.length },
+      correlacao: correlacao(),
       atraso: atr,
     },
   }

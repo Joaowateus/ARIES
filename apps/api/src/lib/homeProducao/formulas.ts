@@ -261,6 +261,25 @@ export function spearman(xs: number[], ys: number[]): number | null {
 /** Só mostra correlação com 8+ semanas ou 30+ leads e |r| ≥ 0,3; senão, "sem padrão claro". */
 export const correlacaoExibivel = (r: number | null, semanas: number, leads: number) => r != null && (semanas >= 8 || leads >= 30) && Math.abs(r) >= 0.3
 
+/** Um lead acompanhado: o maior atraso das ações dele (dias), se avançou e a semana em que entrou. */
+export interface LeadAtraso { atrasoDias: number; converteu: boolean; semana: string }
+/**
+ * Atraso × conversão (gráfico 14, opção B aprovada): taxa de conversão por faixa de atraso
+ * (0–1 · 2–7 · 8–30 · 30+ dias) e Spearman entre atraso e conversão, lead a lead.
+ * Só exibe com 8+ semanas ou 30+ leads e |r| ≥ 0,3; senão, "sem padrão claro".
+ */
+export function correlacaoAtrasoConversao(leads: LeadAtraso[]) {
+  const qtd = [0, 0, 0, 0], conv = [0, 0, 0, 0]
+  for (const l of leads) { const i = l.atrasoDias <= 1 ? 0 : l.atrasoDias <= 7 ? 1 : l.atrasoDias <= 30 ? 2 : 3; qtd[i]++; if (l.converteu) conv[i]++ }
+  const r = spearman(leads.map(l => l.atrasoDias), leads.map(l => (l.converteu ? 1 : 0)))
+  const semanas = new Set(leads.map(l => l.semana)).size
+  return {
+    conversao_por_faixa_atraso: qtd.map((n, i) => (n ? Math.round((conv[i] / n) * 100) : null)),
+    qtd_por_faixa: qtd, r, amostra_semanas: semanas, amostra_leads: leads.length,
+    exibir: correlacaoExibivel(r, semanas, leads.length),
+  }
+}
+
 /** Percentil anônimo: só com 5+ usuários ativos. */
 export function percentil(meu: number, todos: number[]): number | null {
   if (todos.length < 5) return null

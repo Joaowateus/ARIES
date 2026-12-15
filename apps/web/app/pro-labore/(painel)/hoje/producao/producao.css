@@ -110,6 +110,31 @@
 .hp-lolli-linha .trilho small { color: var(--texto-3); font-size: 11px; }
 .hp-lolli-linha b { width: 40px; flex: none; text-align: right; color: #fff; }
 
+/* Metas e ausências (visão Equipe, só gestor) */
+.hp-metas { margin-top: 10px; display: flex; flex-direction: column; }
+.hp-metas-cab, .hp-metas-linha { display: grid; grid-template-columns: minmax(110px, 1.2fr) 82px 82px 82px minmax(220px, 3fr) 110px; gap: 10px; align-items: center; }
+.hp-metas-cab { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--texto-3); font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.hp-metas-linha { padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .07); font-size: 12.5px; }
+.hp-metas-linha:last-child { border-bottom: 0; }
+.hp-metas-linha .nome { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-metas-linha input { width: 100%; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; color: var(--texto); padding: 5px 8px; font: inherit; font-size: 12px; color-scheme: dark; }
+.hp-metas-linha .aus { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.hp-metas-linha .aus input { width: 140px; }
+.hp-metas-linha .acoes { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.hp-metas-linha .acoes small { font-size: 10.5px; text-align: right; }
+.hp-metas-linha .campo { display: block; min-width: 0; }
+.hp-metas-linha .campo small, .hp-metas-linha .rot-movel { display: none; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-3); font-weight: 700; margin-bottom: 3px; }
+.hp-chip { border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .06); color: var(--texto); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+.hp-chip:hover { border-color: var(--critico); }
+@media (max-width: 1023px) {
+  .hp-metas-cab { display: none; }
+  .hp-metas-linha { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hp-metas-linha .nome, .hp-metas-linha .aus, .hp-metas-linha .acoes { grid-column: 1 / -1; }
+  .hp-metas-linha .acoes { align-items: flex-start; }
+  .hp-metas-linha .campo small, .hp-metas-linha .rot-movel { display: block; }
+  .hp-metas-linha .rot-movel { flex-basis: 100%; margin-bottom: 0; }
+}
+
 .hp-rodape { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--texto-3); font-size: 11.5px; }
 .hp-rodape a { color: var(--texto-2); }
 

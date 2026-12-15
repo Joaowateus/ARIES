@@ -2,6 +2,8 @@
 // Acesso: vendedor/SDR só a própria produção (o bloco de equipe nem existe na resposta);
 // supervisor e dono alternam Eu | Equipe e podem abrir a home de uma pessoa (usuario_id).
 import { Router, Request, Response } from 'express'
+import { z } from 'zod'
+import { prisma } from '../lib/prisma'
 import { requireProLaboreAuth } from '../middleware/authProLabore'
 import { carregarLoja, calcularPessoa, type HomePessoa } from '../lib/homeProducao/dados'
 import { historicoDaPessoa } from '../lib/homeProducao/historico'
@@ -68,6 +70,7 @@ router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) =>
   res.json({
     ...base,
     pessoa: h.pessoa,
+    config: h.config,
     comparativo: { ...h.comparativo, delta_semana: hist?.deltaSemana ?? null, percentil: h.comparativo.score != null ? F.percentil(h.comparativo.score, scores) : null },
     eixos: h.eixos,
     eixos_sem_amostra: h.eixosSemAmostra,
@@ -78,11 +81,49 @@ router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) =>
       ...h.indicadores,
       tendencia: hist?.tendencia ?? { sem_historico: true },
       mudanca_semana: hist?.mudanca ?? { sem_historico: true },
-      // Correlação atraso × conversão: exige 8 semanas ou 30 leads acompanhados e |r| ≥ 0,3 (regra do pacote).
-      correlacao: { sem_padrao: true, motivo: 'Ainda sem 8 semanas de histórico ou 30 leads acompanhados.' },
     },
     ...(equipe ? { equipe } : {}),
   })
+})
+
+// ---------- Metas e ausências por pessoa (só gestor e dono) ----------
+const ehGestor = (req: Request) => req.proLaboreUser!.papel === 'DONO' || req.proLaboreUser!.papel === 'SUPERVISOR'
+const DIA_RE = /^\d{4}-\d{2}-\d{2}$/
+const configSchema = z.object({
+  meta_atividade_dia: z.number().int().min(1, 'Meta mínima: 1 ação por dia').max(200, 'Meta máxima: 200 ações por dia').nullable(),
+  sla_resposta_min: z.number().int().min(1, 'SLA mínimo: 1 minuto').max(240, 'SLA máximo: 240 minutos').nullable(),
+  score_esperado: z.number().int().min(30, 'Esperado mínimo: 30').max(95, 'Esperado máximo: 95').nullable(),
+  ausencias: z.array(z.string().regex(DIA_RE, 'Data de ausência inválida')).max(200, 'No máximo 200 dias de ausência'),
+})
+
+/** Lista da equipe com a configuração de cada pessoa (vazio = padrão do papel). */
+router.get('/home/config', requireProLaboreAuth, async (req: Request, res: Response) => {
+  if (!ehGestor(req)) { res.status(403).json({ error: 'Só gestor e dono ajustam metas' }); return }
+  const usuarioId = req.proLaboreUser!.sub
+  const [vendedores, configs] = await Promise.all([
+    prisma.vendedor.findMany({ where: { usuarioId, ativo: true, vende: true }, select: { id: true, nome: true, papel: true }, orderBy: { nome: 'asc' } }),
+    prisma.homeConfigPessoa.findMany({ where: { usuarioId } }),
+  ])
+  res.json({
+    padrao: { meta_vendedor: 30, meta_gestor: 15, sla_resposta_min: 5, score_esperado: 75, score_esperado_rampa: 60 },
+    pessoas: vendedores.map(v => {
+      const c = configs.find(x => x.vendedorId === v.id)
+      return { usuario_id: v.id, nome: v.nome, papel: v.papel, meta_atividade_dia: c?.metaAtividadeDia ?? null, sla_resposta_min: c?.slaRespostaMin ?? null, score_esperado: c?.scoreEsperado ?? null, ausencias: [...(c?.ausencias ?? [])].sort(), atualizado_por: c?.atualizadoPor ?? null, atualizado_em: c?.atualizadoEm ?? null }
+    }),
+  })
+})
+
+router.put('/home/config/:vendedorId', requireProLaboreAuth, async (req: Request, res: Response) => {
+  if (!ehGestor(req)) { res.status(403).json({ error: 'Só gestor e dono ajustam metas' }); return }
+  const p = configSchema.safeParse(req.body)
+  if (!p.success) { res.status(400).json({ error: p.error.issues[0].message }); return }
+  const usuarioId = req.proLaboreUser!.sub
+  const v = await prisma.vendedor.findFirst({ where: { id: String(req.params.vendedorId), usuarioId }, select: { id: true } })
+  if (!v) { res.status(404).json({ error: 'Pessoa não encontrada na equipe' }); return }
+  const ausencias = [...new Set(p.data.ausencias)].sort()
+  const dados = { metaAtividadeDia: p.data.meta_atividade_dia, slaRespostaMin: p.data.sla_resposta_min, scoreEsperado: p.data.score_esperado, ausencias, atualizadoPor: req.proLaboreUser!.nome ?? null }
+  const c = await prisma.homeConfigPessoa.upsert({ where: { vendedorId: v.id }, create: { vendedorId: v.id, usuarioId, ...dados }, update: dados })
+  res.json({ usuario_id: c.vendedorId, meta_atividade_dia: c.metaAtividadeDia, sla_resposta_min: c.slaRespostaMin, score_esperado: c.scoreEsperado, ausencias: c.ausencias, atualizado_por: c.atualizadoPor, atualizado_em: c.atualizadoEm })
 })
 
 export default router

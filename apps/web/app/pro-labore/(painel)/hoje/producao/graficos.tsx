@@ -145,16 +145,17 @@ export function BarraPontos({ criterios }: { criterios: Record<'proxima_acao' | 
 }
 
 /** 8 · Constância e 12 · Atraso: colunas simples com rótulo e, opcional, linha de meta. */
-export function Colunas({ itens, meta, sufixo = '', altura = 110 }: { itens: Array<{ rotulo: string; valor: number; cor: string }>; meta?: number; sufixo?: string; altura?: number }) {
-  const max = Math.max(meta ?? 0, ...itens.map(i => i.valor), 1) * 1.08
+/** Coluna sem dado (valor null) mostra "—", nunca 0. */
+export function Colunas({ itens, meta, sufixo = '', altura = 110 }: { itens: Array<{ rotulo: string; valor: number | null; cor: string }>; meta?: number; sufixo?: string; altura?: number }) {
+  const max = Math.max(meta ?? 0, ...itens.map(i => i.valor ?? 0), 1) * 1.08
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: altura, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 18, padding: '0 6px' }}>
         {meta != null && <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700 }}>meta {meta}{sufixo}</span></div>}
         {itens.map((it, i) => (
           <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-            <span style={{ fontSize: 10.5, fontWeight: 750, marginBottom: 4 }}>{it.valor}{sufixo}</span>
-            <i style={{ display: 'block', width: '100%', maxWidth: 30, height: `${(it.valor / max) * 100}%`, minHeight: it.valor > 0 ? 3 : 0, background: it.cor, borderRadius: '5px 5px 0 0' }} />
+            <span style={{ fontSize: 10.5, fontWeight: 750, marginBottom: 4, color: it.valor == null ? 'var(--texto-3)' : undefined }} title={it.valor == null ? 'Sem dados nesta faixa' : undefined}>{it.valor == null ? '—' : `${it.valor}${sufixo}`}</span>
+            <i style={{ display: 'block', width: '100%', maxWidth: 30, height: `${((it.valor ?? 0) / max) * 100}%`, minHeight: (it.valor ?? 0) > 0 ? 3 : 0, background: it.cor, borderRadius: '5px 5px 0 0' }} />
           </div>
         ))}
       </div>

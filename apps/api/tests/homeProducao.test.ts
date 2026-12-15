@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   scoreDe, faixaDoScore, scoreEsperado, notaResposta, minutosComerciais, notaAtividade, acoesValidasPorDia, totalDoDia,
   pctFollowNoPrazo, conversaoDaCoorte, organizacao, constancia, carga, faixasDeAtraso, percentil, correlacaoExibivel,
-  scoreCorrigindoPiorEixo, projecao, spearman, riscoDoLead, type Acao, type LeadOrganizacao,
+  scoreCorrigindoPiorEixo, projecao, spearman, riscoDoLead, correlacaoAtrasoConversao, type Acao, type LeadOrganizacao,
 } from '../src/lib/homeProducao/formulas'
 
 const L = (s: string) => new Date(`${s}-03:00`) // hora local de Belém
@@ -106,6 +106,26 @@ test('amostras mínimas: percentil só com 5+ usuários; correlação só com 8+
   assert.equal(correlacaoExibivel(-0.62, 6, 20), false)
   assert.equal(correlacaoExibivel(-0.62, 12, 0), true)
   assert.equal(correlacaoExibivel(-0.2, 12, 0), false)
+})
+
+test('correlação atraso × conversão: taxa por faixa, Spearman e só exibe com amostra e |r| ≥ 0,3', () => {
+  // 40 leads em 5 semanas: quem foi atendido rápido avança mais (24% · 17% · 9% · 4% do pacote, em escala).
+  const leads = [
+    ...Array.from({ length: 10 }, (_, i) => ({ atrasoDias: 0, converteu: i < 5, semana: `s${i % 5}` })),
+    ...Array.from({ length: 10 }, (_, i) => ({ atrasoDias: 4, converteu: i < 3, semana: `s${i % 5}` })),
+    ...Array.from({ length: 10 }, (_, i) => ({ atrasoDias: 15, converteu: i < 1, semana: `s${i % 5}` })),
+    ...Array.from({ length: 10 }, (_, i) => ({ atrasoDias: 40, converteu: false, semana: `s${i % 5}` })),
+  ]
+  const c = correlacaoAtrasoConversao(leads)
+  assert.deepEqual(c.conversao_por_faixa_atraso, [50, 30, 10, 0])
+  assert.deepEqual(c.qtd_por_faixa, [10, 10, 10, 10])
+  assert.ok(c.r! <= -0.3, `r negativo forte (${c.r})`)
+  assert.equal(c.amostra_leads, 40); assert.equal(c.exibir, true, '30+ leads e |r| ≥ 0,3')
+  const pouca = correlacaoAtrasoConversao(leads.slice(0, 12))
+  assert.equal(pouca.exibir, false, '12 leads em 5 semanas: amostra insuficiente')
+  const semPadrao = correlacaoAtrasoConversao(Array.from({ length: 40 }, (_, i) => ({ atrasoDias: i, converteu: i % 2 === 0, semana: 's' })))
+  assert.equal(semPadrao.exibir, false, '|r| < 0,3: sem padrão claro')
+  assert.equal(correlacaoAtrasoConversao([]).conversao_por_faixa_atraso.every(x => x === null), true, 'sem leads: sem dados, não zero')
 })
 
 test('cenários: corrigir o pior eixo e projeção do ritmo', () => {

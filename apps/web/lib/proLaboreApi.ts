@@ -3518,7 +3518,7 @@ export interface CadenciaRobo { id: string; nome: string; descricao: string; pas
 export interface FollowLead { id: string; agendadoPara: string; canal: CanalFollow | null; nota: string | null; tipo?: 'CONTATO' | 'CREDITO'; contexto?: { conversaId: string; bancos: string[]; recusadoEm: string } | null; status?: 'PENDENTE' | 'FEITO' | 'CANCELADO'; feitoEm?: string | null; resultado?: string | null; criadoPor?: string | null; criadoEm?: string }
 // Por onde mandar a mensagem do follow: a conversa no WhatsApp do sistema (ou o motivo de não dar) e o texto sugerido.
 export interface WhatsappDoFollow { conversaId: string | null; vendedorId: string | null; motivo: string | null; telefone: string | null; sugestao: string }
-export interface NovoFollow { agendadoPara: string; canal?: CanalFollow; nota?: string }
+export interface NovoFollow { agendadoPara: string; canal?: CanalFollow; nota?: string; motivoReagendamento?: string }
 // Ligações auditáveis (lembretes por lead, cadências e auditoria).
 export type ResultadoLigacao = 'ATENDEU' | 'NAO_ATENDEU' | 'CAIXA_POSTAL' | 'OCUPADO' | 'NUMERO_ERRADO' | 'PEDIU_RETORNO'
 export type AlertaLigacao = 'SEM_DISCAR' | 'DURACAO_INCOERENTE' | 'REGISTRO_RAPIDO' | 'FORA_DO_HORARIO' | 'EM_SERIE' | 'ATRASADA'
@@ -4346,6 +4346,7 @@ export interface HomeProducao {
   mensagem?: string
   equipe?: EquipeHome
   pessoa?: { id: string; nome: string; papel: string } | null
+  config?: { meta_atividade_dia: number; sla_resposta_min: number; score_esperado: number; ausencias_na_janela: number; personalizada: boolean }
   comparativo?: { score: number | null; faixa: FaixaHome | null; esperado: number; delta: number | null; delta_semana: number | null; percentil: number | null }
   eixos?: Record<EixoHome, number | null>
   eixos_sem_amostra?: EixoHome[]
@@ -4364,9 +4365,15 @@ export interface HomeProducao {
     atraso: { faixas: number[]; pct_ate_7d: number | null; meta_pct_ate_7d: number }
     tendencia: { serie_30d?: Array<{ dia: string; score: number }>; projecao_ritmo?: number | null; projecao_corrigindo_pior_eixo?: number | null; eixo_corrigido?: EixoHome | null; esperado?: number; sem_historico?: boolean; dias_gravados?: number }
     mudanca_semana: Partial<Record<EixoHome, number | null>> & { referencia?: string; sem_historico?: boolean; dias_gravados?: number }
-    correlacao: { sem_padrao?: boolean; motivo?: string; conversao_por_faixa_atraso?: number[]; r?: number }
+    correlacao: { sem_padrao?: boolean; motivo?: string; conversao_por_faixa_atraso?: Array<number | null>; qtd_por_faixa?: number[]; r?: number | null; amostra_semanas?: number; amostra_leads?: number }
   }
 }
+export interface ConfigPessoaHome { usuario_id: string; nome: string; papel: string; meta_atividade_dia: number | null; sla_resposta_min: number | null; score_esperado: number | null; ausencias: string[]; atualizado_por: string | null; atualizado_em: string | null }
+export interface ConfigHome { padrao: { meta_vendedor: number; meta_gestor: number; sla_resposta_min: number; score_esperado: number; score_esperado_rampa: number }; pessoas: ConfigPessoaHome[] }
+export type SalvarConfigHome = Pick<ConfigPessoaHome, 'meta_atividade_dia' | 'sla_resposta_min' | 'score_esperado' | 'ausencias'>
 export const homeProducaoApi = {
   ver: (visao: 'eu' | 'equipe', usuarioId?: string | null) => request<HomeProducao>(`/pro-labore/home?visao=${visao}${usuarioId ? `&usuario_id=${encodeURIComponent(usuarioId)}` : ''}`),
+  // Metas e ausências por pessoa (só gestor e dono).
+  config: () => request<ConfigHome>('/pro-labore/home/config'),
+  salvarConfig: (usuarioId: string, data: SalvarConfigHome) => request<ConfigPessoaHome>(`/pro-labore/home/config/${encodeURIComponent(usuarioId)}`, { method: 'PUT', body: JSON.stringify(data) }),
 }
