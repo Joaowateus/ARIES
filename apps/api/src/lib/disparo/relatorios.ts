@@ -134,7 +134,9 @@ export async function painelDaVisao(usuarioId: string, desde: Date, escopo: Pris
   const [anterior, dias, ativas, aprovacao, proxima] = await Promise.all([
     numerosDoPeriodo(usuarioId, ids, new Date(desde.getTime() - dur), desde),
     ids.length ? prisma.$queryRaw<Array<{ dia: string; aceitas: bigint; falhas: bigint }>>`
-      SELECT to_char(date_trunc('day', coalesce(m."aceitaEm", m."falhouEm") AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD') AS dia,
+      SELECT -- a coluna guarda UTC sem fuso: primeiro diz que é UTC, depois converte para Brasília (antes, só a 2ª conversão
+        -- empurrava 3 h para frente e todo envio depois das 18h de Brasília caía no dia seguinte)
+        to_char(coalesce(m."aceitaEm", m."falhouEm") AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS dia,
         count(*) FILTER (WHERE m."aceitaEm" IS NOT NULL) AS aceitas, count(*) FILTER (WHERE m."aceitaEm" IS NULL AND m."falhouEm" IS NOT NULL) AS falhas
       FROM pro_labore_disparo_mensagens m
       WHERE m."campanhaId" IN (${Prisma.join(ids)}) AND coalesce(m."aceitaEm", m."falhouEm") >= ${desde}
