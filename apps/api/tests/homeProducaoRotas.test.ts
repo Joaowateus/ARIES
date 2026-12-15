@@ -171,3 +171,43 @@ test('correlação real: com pouca amostra explica por quê, nunca mostra zero',
   assert.match(c.motivo, /Ainda sem 8 semanas ou 30 leads acompanhados \(\d+ leads? em \d+ semanas?\)/)
   assert.equal(c.conversao_por_faixa_atraso, undefined)
 })
+
+test('concluir na fila: executa sem sair da home e devolve o delta; não alcança item de outra pessoa', async t => {
+  if (!temBanco) return t.skip('sem banco de teste')
+  const c0 = (await home('ANA')).corpo
+  const follow = c0.fila_hoje.find((f: { origem: string }) => f.origem === 'follow')
+  assert.ok(follow, 'a Ana tem follow atrasado na fila')
+  const r = await chamar('ANA', 'POST', '/home/fila/concluir', { origem: 'follow', id: follow.id, resultado: 'Falei com o cliente' })
+  assert.equal(r.status, 200)
+  assert.equal(r.corpo.delta.atividade_hoje.depois, r.corpo.delta.atividade_hoje.antes + 1, '+1 ação válida hoje')
+  assert.equal(r.corpo.delta.fila.depois, r.corpo.delta.fila.antes - 1, 'sai da fila')
+  assert.equal(r.corpo.delta.atrasadas.depois, r.corpo.delta.atrasadas.antes - 1)
+  assert.ok('antes' in r.corpo.delta.score && 'antes' in r.corpo.delta.follow_up_pct)
+  assert.equal(r.corpo.home.pessoa.id, loja.ana, 'devolve a home nova da própria pessoa')
+  assert.equal((await chamar('ANA', 'POST', '/home/fila/concluir', { origem: 'follow', id: follow.id, resultado: 'de novo' })).status, 409, 'não conclui duas vezes')
+
+  // Follow da Bia: a Ana não alcança (nem para concluir).
+  const daBia = await prisma.leadFollow.findFirst({ where: { vendedorId: loja.bia, status: 'PENDENTE' } })
+  assert.equal((await chamar('ANA', 'POST', '/home/fila/concluir', { origem: 'follow', id: daBia!.id, resultado: 'tentativa' })).status, 404)
+
+  // Ligação: mesma validação da tela de ligações (atendeu exige duração e resumo).
+  const lead = await prisma.lead.findFirst({ where: { vendedorId: loja.ana } })
+  const lig = await prisma.ligacaoTarefa.create({ data: { usuarioId: loja.id, leadId: lead!.id, vendedorId: loja.ana, agendadaPara: new Date(Date.now() - 3600e3) } })
+  assert.equal((await chamar('ANA', 'POST', '/home/fila/concluir', { origem: 'ligacao', id: lig.id, registro: { resultado: 'ATENDEU' } })).status, 400)
+  const ok = await chamar('ANA', 'POST', '/home/fila/concluir', { origem: 'ligacao', id: lig.id, registro: { resultado: 'ATENDEU', duracaoSeg: 180, resumo: 'Quer ver a moto no sábado' } })
+  assert.equal(ok.status, 200)
+  const feita = await prisma.ligacaoTarefa.findUnique({ where: { id: lig.id } })
+  assert.equal(feita!.status, 'FEITA'); assert.equal(feita!.registradaPor, 'ANA')
+})
+
+test('parâmetros das decisões em aberto: glow, score visível e percentil nunca abaixo de 5 pessoas', async t => {
+  const { parametrosHome } = await import('../src/lib/homeProducao/parametros')
+  assert.deepEqual(parametrosHome({}), { glow_padrao: 'prata', score_sempre_visivel: true, percentil_ativo: true, percentil_minimo_usuarios: 5 })
+  const p = parametrosHome({ HOME_GLOW_PADRAO: 'ciano', HOME_SCORE_SEMPRE_VISIVEL: 'nao', HOME_PERCENTIL_MINIMO: '2' })
+  assert.equal(p.glow_padrao, 'ciano'); assert.equal(p.score_sempre_visivel, false)
+  assert.equal(p.percentil_minimo_usuarios, 5, 'a regra do pacote não deixa baixar de 5')
+  assert.equal(parametrosHome({ HOME_GLOW_PADRAO: 'roxo' }).glow_padrao, 'prata', 'valor desconhecido volta ao padrão')
+  if (!temBanco) return
+  const c = (await home('ANA')).corpo
+  assert.equal(c.parametros.glow_padrao, 'prata'); assert.ok(Array.isArray(c.proximos))
+})

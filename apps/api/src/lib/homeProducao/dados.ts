@@ -136,7 +136,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   // Fila de hoje: atrasadas e de hoje + clientes esperando resposta; por risco e vencimento.
   const fila = [
-    ...aguardando.map(a => ({ id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: `aguardando resposta há ${F.minutosComerciais(a.aguardandoVendedorEm!, agora)} min`, risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
+    ...aguardando.map(a => ({ id: a.id, origem: 'conversa' as const, lead_id: a.leadId, nome: a.nomeContato ?? 'Cliente', etapa: null as string | null, motivo: (() => { const m = F.minutosComerciais(a.aguardandoVendedorEm!, agora); return m > 0 ? `aguardando resposta há ${m} min` : `aguardando resposta desde ${a.aguardandoVendedorEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Belem' })} (fora do horário)` })(), risco: 100, quando: a.aguardandoVendedorEm!.toISOString(), telefone: null as string | null, acoes: ['responder', 'ligar'] })),
     ...[...atrasadas, ...deHoje].map(p => {
       const atraso = diasAtraso(p.quando)
       return {
@@ -146,6 +146,13 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
       }
     }),
   ].sort((a, b) => b.risco - a.risco || a.quando.localeCompare(b.quando)).slice(0, 30)
+  // Amanhã e próximos 7 dias (o clique nas faixas do follow-up abre esta lista na própria home).
+  const fimAmanha = new Date(fimHoje.getTime() + DIA)
+  const proximos = prox7.sort((a, b) => a.quando.getTime() - b.quando.getTime()).slice(0, 40).map(p => ({
+    id: p.id, origem: p.origem, lead_id: p.leadId, nome: p.lead.nomeCliente, etapa: etapaHome(indiceEtapa(p.lead.etapa ?? p.lead.estagio)),
+    motivo: p.texto, risco: risco(p), quando: p.quando.toISOString(), telefone: p.lead.telefone, faixa: p.quando < fimAmanha ? 'amanha' as const : 'proximos' as const,
+    acoes: p.origem === 'ligacao' ? ['ligar', 'concluir'] : ['whatsapp', 'concluir'],
+  }))
 
   // --- Organização (leads ativos) ---
   const ativos = d.leadsAtivos.filter(l => l.vendedorId === vendedorId)
@@ -163,7 +170,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   })))
 
   // --- Conversão (coorte de 30 dias; descarte válido sai) ---
-  const coorte = d.coorte.filter(l => l.vendedorId === vendedorId && !(l.destinoPerda === 'DESCARTADA' || F.DESCARTE_VALIDO.has(l.motivoPerda ?? '')))
+  const coorte = d.coorte.filter(l => l.vendedorId === vendedorId && !F.saiDaCoorte(l))
   const alcance = (l: typeof coorte[number]) => Math.max(indiceEtapa(l.etapa), indiceEtapa(l.estagio), ...l.historico.map(h => indiceEtapa(h.estagioNovo)), l.vendaId ? IDX_VENDA : -1)
   const qtd = { lead: coorte.length, abordado: coorte.filter(l => alcance(l) >= IDX_ABORDADO).length, negociacao: coorte.filter(l => alcance(l) >= IDX_NEGOCIACAO).length, vendido: coorte.filter(l => alcance(l) >= IDX_VENDA).length }
   const conv = F.conversaoDaCoorte(qtd)
@@ -201,7 +208,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   function correlacao() {
     const amostra: F.LeadAtraso[] = []
     for (const l of d.acompanhados) {
-      if (l.vendedorId !== vendedorId || l.destinoPerda === 'DESCARTADA' || F.DESCARTE_VALIDO.has(l.motivoPerda ?? '')) continue
+      if (l.vendedorId !== vendedorId || F.saiDaCoorte(l)) continue
       const atrasos = [
         ...l.follows.map(f => (f.status === 'FEITO' && f.feitoEm ? f.feitoEm.getTime() - f.agendadoPara.getTime()
           : f.status === 'PENDENTE' ? agora.getTime() - f.agendadoPara.getTime()
@@ -226,18 +233,19 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
 
   return {
     pessoa: pessoa ? { id: pessoa.id, nome: pessoa.nome, papel: gestor ? 'gestor' : 'vendedor' } : null,
-    config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf },
+    config: { meta_atividade_dia: meta, sla_resposta_min: slaMin, score_esperado: esperado, ausencias_na_janela: [...ausencias].filter(x => x >= (dias30[0] ?? hoje) && x < hoje).length, personalizada: !!conf && (conf.metaAtividadeDia != null || conf.slaRespostaMin != null || conf.scoreEsperado != null) },
     comparativo: { score: sc.score, faixa: sc.faixa, esperado, delta: sc.score == null ? null : sc.score - esperado },
     eixos, eixosSemAmostra: F.EIXOS.filter(e => eixos[e] == null),
     corrigindo: F.scoreCorrigindoPiorEixo(eixos),
     fila_hoje: fila,
+    proximos,
     carga: { ...cg, sem_proxima_acao: org?.semProximaAcao ?? 0 },
     indicadores: {
       atividade: { hoje: hojeAcoes, meta, media_7d: Math.round(media7 * 10) / 10, dias: graficoDias, amostra: dias7.reduce((s, dd) => s + F.totalDoDia(porDia.get(dd)), 0) },
       resposta: tempos.length ? { mediana_min: med, pct_no_sla: pctSla, sla_min: slaMin, aguardando_agora: aguardando.length, amostra: tempos.length, amostra_pequena: tempos.length < F.AMOSTRA_MINIMA } : { sem_dados: true, aguardando_agora: aguardando.length, sla_min: slaMin },
       follow_up: { pct_no_prazo: fu.pct, no_prazo: fu.noPrazo, vencidos: fu.vencidos, meta: 90, atrasados: atrasadas.length, hoje: deHoje.length, amanha: prox7.filter(p => p.quando < new Date(fimHoje.getTime() + DIA)).length, proximos_7d: prox7.length, amostra_pequena: fu.vencidos < F.AMOSTRA_MINIMA },
       conversao: { etapas: [{ etapa: 'lead', qtd: qtd.lead }, { etapa: 'abordado', qtd: qtd.abordado }, { etapa: 'negociacao', qtd: qtd.negociacao }, { etapa: 'vendido', qtd: qtd.vendido }], taxas: conv.taxas, metas: conv.metas, gargalo: conv.gargalo, nota: conv.nota, amostra_pequena: coorte.length < F.AMOSTRA_MINIMA },
-      organizacao: org ? { ...org, leads_ativos: ativos.length } : { sem_dados: true },
+      organizacao: org ? { ...org, leads_ativos: ativos.length, sem_acao: ativos.filter(l => !comAcao.has(l.id)).sort((a, b) => indiceEtapa(b.etapa ?? b.estagio) - indiceEtapa(a.etapa ?? a.estagio)).slice(0, 8).map(l => ({ lead_id: l.id, nome: l.nomeCliente, etapa: etapaHome(indiceEtapa(l.etapa ?? l.estagio)) })) } : { sem_dados: true },
       constancia: { pct: eixoConstancia, meta: 90, semanas, sequencia_dias: sequencia },
       risco_top5: riscos.slice(0, 5),
       risco_resumo: { alto: riscos.filter(r => r.risco >= 60).length, ativos: ativos.length },

@@ -1,10 +1,16 @@
 // GET /pro-labore/home — a home de produção do usuário (pacote aprovado em 15/12/2026).
+// POST /pro-labore/home/fila/concluir — conclui follow/ligação da fila e devolve o delta e a home nova.
 // Acesso: vendedor/SDR só a própria produção (o bloco de equipe nem existe na resposta);
 // supervisor e dono alternam Eu | Equipe e podem abrir a home de uma pessoa (usuario_id).
 import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import { prisma } from '../lib/prisma'
 import { requireProLaboreAuth } from '../middleware/authProLabore'
+import { requireModulo } from '../lib/acessos'
+import { leadWhereBase } from '../lib/escopoLead'
+import { encerrarFollow } from '../lib/followEncerrar'
+import { registrarLigacao, registroLigacaoSchema } from '../lib/ligacoes'
+import { parametrosHome } from '../lib/homeProducao/parametros'
 import { carregarLoja, calcularPessoa, type HomePessoa } from '../lib/homeProducao/dados'
 import { historicoDaPessoa } from '../lib/homeProducao/historico'
 import * as F from '../lib/homeProducao/formulas'
@@ -22,23 +28,27 @@ function insights(h: HomePessoa) {
   }
   const r = h.indicadores.resposta as { aguardando_agora?: number }
   const esperando = h.fila_hoje.filter(f => f.origem === 'conversa')
-  if ((r.aguardando_agora ?? 0) > 0) out.push({ texto: `${r.aguardando_agora} ${r.aguardando_agora === 1 ? 'cliente aguarda' : 'clientes aguardam'} primeira resposta${esperando[0] ? `; ${esperando[0].motivo.replace('aguardando resposta ', 'o mais antigo ')}` : ''}.`, acao: { tipo: 'filtrar_fila', filtro: 'aguardando' } })
+  if ((r.aguardando_agora ?? 0) > 0) out.push({ texto: `${r.aguardando_agora} ${r.aguardando_agora === 1 ? 'cliente aguarda' : 'clientes aguardam'} primeira resposta${esperando[0] ? `; ${esperando[0].motivo.replace('aguardando resposta ', 'o mais antigo espera ')}` : ''}.`, acao: { tipo: 'filtrar_fila', filtro: 'aguardando' } })
+  const cor = h.indicadores.correlacao as { sem_padrao?: boolean; conversao_por_faixa_atraso?: Array<number | null> }
+  if (!cor.sem_padrao && cor.conversao_por_faixa_atraso) {
+    const [rapido, , , lento] = cor.conversao_por_faixa_atraso
+    if (rapido != null && lento != null && rapido > lento) out.push({ texto: lento > 0 ? `Lead atendido em até 1 dia chega à negociação ${String(Math.round((rapido / lento) * 10) / 10).replace('.', ',')}× mais que com 30+ dias de atraso (${rapido}% contra ${lento}%).` : `Lead atendido em até 1 dia chega à negociação em ${rapido}% dos casos; com 30+ dias de atraso, em nenhum.`, acao: { tipo: 'filtrar_fila', filtro: 'atrasados' } })
+  }
   if (h.carga.alerta && h.carga.atrasadas > 0) out.push({ texto: `${h.carga.pct_atrasadas}% da fila está atrasada (${h.carga.atrasadas}). Zerar em 5 dias pede cerca de ${h.carga.acoes_dia_para_zerar_em_5} ${h.carga.acoes_dia_para_zerar_em_5 === 1 ? 'ação' : 'ações'} por dia.`, acao: { tipo: 'filtrar_fila', filtro: 'atrasados' } })
   return out.slice(0, 3)
 }
 
-router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) => {
-  const u = req.proLaboreUser!
-  if (u.papel === 'SOCIAL_MEDIA') { res.status(403).json({ error: 'A home de produção é da equipe comercial' }); return }
-  const gestor = u.papel === 'DONO' || u.papel === 'SUPERVISOR'
-  const agora = new Date()
+type Usuario = NonNullable<Request['proLaboreUser']>
+
+/** Monta o payload da home (GET e o retorno do concluir usam a mesma montagem). */
+async function montarHome(u: Usuario, pedido: { visao?: unknown; usuario_id?: unknown }, agora = new Date()): Promise<{ status: number; corpo: Record<string, unknown> }> {
+  const param = parametrosHome()
   const dados = await carregarLoja(u.sub, agora)
   const ids = dados.vendedores.map(v => v.id)
-  const pedida = typeof req.query.usuario_id === 'string' ? req.query.usuario_id : null
   // Vendedor: sempre ele mesmo, qualquer que seja o pedido (nem visão Equipe, nem outra pessoa).
-  const visao = gestor && req.query.visao === 'equipe' && !pedida ? 'equipe' : 'eu'
-  const alvo = gestor ? (pedida && ids.includes(pedida) ? pedida : u.vendedorId ?? null) : u.vendedorId ?? null
-  if (gestor && pedida && !ids.includes(pedida)) { res.status(404).json({ error: 'Pessoa não encontrada na equipe' }); return }
+  const esc = F.escopoHome({ papel: u.papel, vendedorId: u.vendedorId ?? null }, pedido, ids)
+  if (esc.erro) return { status: 404, corpo: { error: 'Pessoa não encontrada na equipe' } }
+  const { gestor, visao, alvo } = esc
 
   // Score de todos (percentil anônimo e equipe), calculado da mesma leitura.
   const todos = ids.map(id => ({ id, nome: dados.vendedores.find(v => v.id === id)!.nome, h: calcularPessoa(dados, id) }))
@@ -48,41 +58,94 @@ router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) =>
     usuario: { nome: u.nome, papel: gestor ? 'gestor' : 'vendedor', pode_equipe: gestor },
     visao,
     gerado_em: agora.toISOString(),
+    periodo: { eixos: '7 dias úteis', conversao: '30 dias', constancia: '5 semanas', fuso: 'America/Belem', horario: 'seg–sáb 8h–18h' },
+    parametros: { glow_padrao: param.glow_padrao, score_sempre_visivel: param.score_sempre_visivel, percentil_minimo_usuarios: param.percentil_minimo_usuarios },
   }
 
   // Bloco de equipe: só gestor/dono (vendedor nunca recebe, nem na visão Eu).
   const equipe = gestor ? (() => {
     const media = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
-    const pessoas = todos.map(t => ({ usuario_id: t.id, nome: t.nome, score: t.h.comparativo.score, faixa: t.h.comparativo.faixa, atrasadas: t.h.carga.atrasadas, aguardando: (t.h.indicadores.resposta as { aguardando_agora?: number }).aguardando_agora ?? 0 }))
+    const pessoas = todos.map(t => ({ usuario_id: t.id, nome: t.nome, score: t.h.comparativo.score, faixa: t.h.comparativo.faixa, esperado: t.h.comparativo.esperado, atrasadas: t.h.carga.atrasadas, aguardando: (t.h.indicadores.resposta as { aguardando_agora?: number }).aguardando_agora ?? 0 }))
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     return { media, esperado: 75, pessoas, em_risco: pessoas.filter(p => p.score != null && p.score < 50).length }
   })() : undefined
 
-  if (visao === 'equipe') { res.json({ ...base, equipe }); return }
+  if (visao === 'equipe') return { status: 200, corpo: { ...base, equipe } }
 
   if (!alvo) {
-    // Dono sem cadastro de vendedor: não há produção própria para mostrar.
-    res.json({ ...base, ...(equipe ? { equipe } : {}), sem_producao_propria: true, mensagem: gestor ? 'Você não tem leads em seu nome. Abra a visão Equipe.' : 'Seu login não está ligado a um vendedor.' })
-    return
+    // Dono sem cadastro de vendedor: não há produção própria; a tela abre na visão Equipe.
+    return { status: 200, corpo: { ...base, ...(equipe ? { equipe } : {}), sem_producao_propria: true, mensagem: gestor ? 'Você não tem leads em seu nome. Abra a visão Equipe.' : 'Seu login não está ligado a um vendedor.' } }
   }
   const h = todos.find(t => t.id === alvo)?.h ?? calcularPessoa(dados, alvo)
   const hist = await historicoDaPessoa(u.sub, alvo, agora, h).catch(() => null)
-  res.json({
-    ...base,
-    pessoa: h.pessoa,
-    config: h.config,
-    comparativo: { ...h.comparativo, delta_semana: hist?.deltaSemana ?? null, percentil: h.comparativo.score != null ? F.percentil(h.comparativo.score, scores) : null },
-    eixos: h.eixos,
-    eixos_sem_amostra: h.eixosSemAmostra,
-    insights: insights(h),
-    fila_hoje: h.fila_hoje,
-    carga: h.carga,
-    indicadores: {
-      ...h.indicadores,
-      tendencia: hist?.tendencia ?? { sem_historico: true },
-      mudanca_semana: hist?.mudanca ?? { sem_historico: true },
+  return {
+    status: 200,
+    corpo: {
+      ...base,
+      pessoa: h.pessoa,
+      config: h.config,
+      comparativo: { ...h.comparativo, delta_semana: hist?.deltaSemana ?? null, percentil: param.percentil_ativo && h.comparativo.score != null ? F.percentil(h.comparativo.score, scores, param.percentil_minimo_usuarios) : null },
+      eixos: h.eixos,
+      eixos_sem_amostra: h.eixosSemAmostra,
+      insights: insights(h),
+      fila_hoje: h.fila_hoje,
+      proximos: h.proximos,
+      carga: h.carga,
+      indicadores: {
+        ...h.indicadores,
+        tendencia: hist?.tendencia ?? { sem_historico: true },
+        mudanca_semana: hist?.mudanca ?? { sem_historico: true },
+      },
+      ...(equipe ? { equipe } : {}),
     },
-    ...(equipe ? { equipe } : {}),
+  }
+}
+
+router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) => {
+  const u = req.proLaboreUser!
+  if (u.papel === 'SOCIAL_MEDIA') { res.status(403).json({ error: 'A home de produção é da equipe comercial' }); return }
+  const r = await montarHome(u, { visao: req.query.visao, usuario_id: req.query.usuario_id })
+  res.status(r.status).json(r.corpo)
+})
+
+// ---------- Concluir na fila (sem sair da home): executa e devolve o delta ----------
+const concluirSchema = z.discriminatedUnion('origem', [
+  z.object({ origem: z.literal('follow'), id: z.string().min(1), resultado: z.string().trim().min(2, 'Diga como foi').max(1000) }),
+  z.object({ origem: z.literal('ligacao'), id: z.string().min(1), registro: registroLigacaoSchema }),
+])
+type Retrato = { atividade_hoje: number; follow_up_pct: number | null; score: number | null; fila: number; atrasadas: number }
+const retrato = (c: { indicadores?: unknown; comparativo?: unknown; fila_hoje?: unknown; carga?: unknown } | null): Retrato | null => {
+  if (!c?.indicadores) return null
+  const ind = c.indicadores as { atividade: { hoje: number }; follow_up: { pct_no_prazo: number | null } }
+  return { atividade_hoje: ind.atividade.hoje, follow_up_pct: ind.follow_up.pct_no_prazo, score: (c.comparativo as { score: number | null }).score, fila: (c.fila_hoje as unknown[]).length, atrasadas: (c.carga as { atrasadas: number }).atrasadas }
+}
+
+router.post('/home/fila/concluir', requireProLaboreAuth, requireModulo('crm', 'EDITAR'), async (req: Request, res: Response) => {
+  const u = req.proLaboreUser!
+  if (u.papel === 'SOCIAL_MEDIA') { res.status(403).json({ error: 'A home de produção é da equipe comercial' }); return }
+  const p = concluirSchema.safeParse(req.body)
+  if (!p.success) { res.status(400).json({ error: p.error.issues[0].message }); return }
+  const antes = retrato((await montarHome(u, { visao: 'eu' })).corpo as never)
+  const quem = { id: u.vendedorId ?? u.sub, nome: u.nome ?? null }
+  if (p.data.origem === 'follow') {
+    // Mesmo escopo da janela do follow: o vendedor só alcança os follows dos próprios leads.
+    const atual = await prisma.leadFollow.findFirst({ where: { id: p.data.id, lead: { ...leadWhereBase(req) } }, include: { lead: { select: { id: true, usuarioId: true, vendedorId: true } } } })
+    if (!atual) { res.status(404).json({ error: 'Follow não encontrado' }); return }
+    if (atual.status !== 'PENDENTE') { res.status(409).json({ error: 'Este follow já foi encerrado.' }); return }
+    await encerrarFollow(atual, { status: 'FEITO', resultado: p.data.resultado }, quem.nome, { id: true })
+  } else {
+    const l = await prisma.ligacaoTarefa.findFirst({ where: { id: p.data.id, lead: { ...leadWhereBase(req) } }, include: { lead: { select: { id: true, vendedorId: true } } } })
+    if (!l) { res.status(404).json({ error: 'Ligação não encontrada' }); return }
+    if (l.status !== 'PENDENTE') { res.status(409).json({ error: 'Esta ligação já foi registrada.' }); return }
+    await registrarLigacao(l, p.data.registro, quem, new Date(), { id: true })
+  }
+  const depois = await montarHome(u, { visao: 'eu' })
+  const d = retrato(depois.corpo as never)
+  const par = <K extends keyof Retrato>(k: K) => ({ antes: antes?.[k] ?? null, depois: d?.[k] ?? null })
+  res.json({
+    ok: true,
+    delta: antes && d ? { atividade_hoje: par('atividade_hoje'), follow_up_pct: par('follow_up_pct'), score: par('score'), fila: par('fila'), atrasadas: par('atrasadas') } : null,
+    home: depois.corpo,
   })
 })
 
