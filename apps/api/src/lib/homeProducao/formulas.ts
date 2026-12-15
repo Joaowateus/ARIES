@@ -152,6 +152,21 @@ export function conversaoDaCoorte(qtd: { lead: number; abordado: number; negocia
 }
 /** Motivos que tiram o lead da coorte (descarte válido: sem perfil, duplicado, engano). */
 export const DESCARTE_VALIDO = new Set(['CONTATO_INVALIDO', 'NAO_E_LEAD', 'DUPLICADO', 'SEM_PERFIL', 'ENGANO'])
+/**
+ * Descarte com motivo válido sai da coorte; perda sem motivo (ou com motivo comercial) fica e conta como não convertido.
+ * No sistema, o destino DESCARTADA só nasce de motivo válido (não é lead, erro de registro).
+ */
+export const saiDaCoorte = (l: { destinoPerda: string | null; motivoPerda: string | null }) => l.destinoPerda === 'DESCARTADA' || DESCARTE_VALIDO.has(l.motivoPerda ?? '')
+
+/** Quem vê o quê na home (regra inegociável do pacote): vendedor só a si; gestor/dono alternam e abrem a equipe. */
+export function escopoHome(u: { papel: string; vendedorId: string | null }, pedido: { visao?: unknown; usuario_id?: unknown }, equipe: string[]) {
+  const gestor = u.papel === 'DONO' || u.papel === 'SUPERVISOR'
+  const pedida = typeof pedido.usuario_id === 'string' && pedido.usuario_id ? pedido.usuario_id : null
+  if (gestor && pedida && !equipe.includes(pedida)) return { erro: 404 as const, gestor, visao: 'eu' as const, alvo: null }
+  const visao: 'eu' | 'equipe' = gestor && pedido.visao === 'equipe' && !pedida ? 'equipe' : 'eu'
+  const alvo = gestor ? pedida ?? u.vendedorId : u.vendedorId
+  return { erro: null, gestor, visao, alvo: alvo ?? null, recebeEquipe: gestor }
+}
 
 // --- 5. Organização do CRM ---
 export interface LeadOrganizacao { temProximaAcao: boolean; etapaAtualizada: boolean; dadosCompletos: boolean; interacaoRegistrada: boolean }
@@ -281,7 +296,7 @@ export function correlacaoAtrasoConversao(leads: LeadAtraso[]) {
 }
 
 /** Percentil anônimo: só com 5+ usuários ativos. */
-export function percentil(meu: number, todos: number[]): number | null {
-  if (todos.length < 5) return null
+export function percentil(meu: number, todos: number[], minimo = 5): number | null {
+  if (todos.length < minimo) return null
   return Math.round((todos.filter(x => x < meu).length / todos.length) * 100)
 }

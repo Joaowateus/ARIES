@@ -5,6 +5,7 @@ import { DESTINOS_FORA_DA_REATIVACAO, SEM_CLIENTE_BLOQUEADO } from '../lib/etapa
 import { Router, Request, Response } from 'express'
 import { z } from 'zod'
 import { prisma } from '../lib/prisma'
+import { encerrarFollow } from '../lib/followEncerrar'
 import { requireProLaboreAuth } from '../middleware/authProLabore'
 import { requireModulo } from '../lib/acessos'
 import { CANAIS_FOLLOW, MOTIVOS_PERDA, TEMPERATURAS, leadWhereBase } from '../lib/escopoLead'
@@ -95,14 +96,7 @@ router.patch('/follows/:id', requireProLaboreAuth, requireModulo('crm', 'EDITAR'
   const atual = await prisma.leadFollow.findFirst({ where: { id: String(req.params.id), lead: { ...leadWhereBase(req) } }, include: { lead: { select: { id: true, usuarioId: true, vendedorId: true } } } })
   if (!atual) { res.status(404).json({ error: 'Follow não encontrado' }); return }
   if (atual.status !== 'PENDENTE') { res.status(409).json({ error: 'Este follow já foi encerrado.' }); return }
-  const r = await prisma.$transaction(async tx => {
-    const feito = await tx.leadFollow.update({ where: { id: atual.id }, data: { status: p.data.status, feitoEm: p.data.status === 'FEITO' ? new Date() : null, resultado: p.data.resultado || (p.data.status === 'CANCELADO' ? 'Cancelado' : null) }, select: FOLLOW_SELECT })
-    const proximo = p.data.proximo
-      ? await tx.leadFollow.create({ data: { usuarioId: atual.lead.usuarioId, leadId: atual.lead.id, vendedorId: atual.lead.vendedorId, agendadoPara: new Date(p.data.proximo.agendadoPara), canal: p.data.proximo.canal ?? null, nota: p.data.proximo.nota || null, criadoPor: autor(req) }, select: FOLLOW_SELECT })
-      : null
-    return { feito, proximo }
-  })
-  res.json(r)
+  res.json(await encerrarFollow(atual, p.data, autor(req), FOLLOW_SELECT))
 })
 
 // ---------- Mensagem pelo WhatsApp e nova análise de crédito ----------

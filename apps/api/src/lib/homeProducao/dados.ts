@@ -146,6 +146,13 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
       }
     }),
   ].sort((a, b) => b.risco - a.risco || a.quando.localeCompare(b.quando)).slice(0, 30)
+  // Amanhã e próximos 7 dias (o clique nas faixas do follow-up abre esta lista na própria home).
+  const fimAmanha = new Date(fimHoje.getTime() + DIA)
+  const proximos = prox7.sort((a, b) => a.quando.getTime() - b.quando.getTime()).slice(0, 40).map(p => ({
+    id: p.id, origem: p.origem, lead_id: p.leadId, nome: p.lead.nomeCliente, etapa: etapaHome(indiceEtapa(p.lead.etapa ?? p.lead.estagio)),
+    motivo: p.texto, risco: risco(p), quando: p.quando.toISOString(), telefone: p.lead.telefone, faixa: p.quando < fimAmanha ? 'amanha' as const : 'proximos' as const,
+    acoes: p.origem === 'ligacao' ? ['ligar', 'concluir'] : ['whatsapp', 'concluir'],
+  }))
 
   // --- Organização (leads ativos) ---
   const ativos = d.leadsAtivos.filter(l => l.vendedorId === vendedorId)
@@ -163,7 +170,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   })))
 
   // --- Conversão (coorte de 30 dias; descarte válido sai) ---
-  const coorte = d.coorte.filter(l => l.vendedorId === vendedorId && !(l.destinoPerda === 'DESCARTADA' || F.DESCARTE_VALIDO.has(l.motivoPerda ?? '')))
+  const coorte = d.coorte.filter(l => l.vendedorId === vendedorId && !F.saiDaCoorte(l))
   const alcance = (l: typeof coorte[number]) => Math.max(indiceEtapa(l.etapa), indiceEtapa(l.estagio), ...l.historico.map(h => indiceEtapa(h.estagioNovo)), l.vendaId ? IDX_VENDA : -1)
   const qtd = { lead: coorte.length, abordado: coorte.filter(l => alcance(l) >= IDX_ABORDADO).length, negociacao: coorte.filter(l => alcance(l) >= IDX_NEGOCIACAO).length, vendido: coorte.filter(l => alcance(l) >= IDX_VENDA).length }
   const conv = F.conversaoDaCoorte(qtd)
@@ -201,7 +208,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   function correlacao() {
     const amostra: F.LeadAtraso[] = []
     for (const l of d.acompanhados) {
-      if (l.vendedorId !== vendedorId || l.destinoPerda === 'DESCARTADA' || F.DESCARTE_VALIDO.has(l.motivoPerda ?? '')) continue
+      if (l.vendedorId !== vendedorId || F.saiDaCoorte(l)) continue
       const atrasos = [
         ...l.follows.map(f => (f.status === 'FEITO' && f.feitoEm ? f.feitoEm.getTime() - f.agendadoPara.getTime()
           : f.status === 'PENDENTE' ? agora.getTime() - f.agendadoPara.getTime()
@@ -231,6 +238,7 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
     eixos, eixosSemAmostra: F.EIXOS.filter(e => eixos[e] == null),
     corrigindo: F.scoreCorrigindoPiorEixo(eixos),
     fila_hoje: fila,
+    proximos,
     carga: { ...cg, sem_proxima_acao: org?.semProximaAcao ?? 0 },
     indicadores: {
       atividade: { hoje: hojeAcoes, meta, media_7d: Math.round(media7 * 10) / 10, dias: graficoDias, amostra: dias7.reduce((s, dd) => s + F.totalDoDia(porDia.get(dd)), 0) },

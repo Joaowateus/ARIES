@@ -104,3 +104,48 @@ export function alertasDoRegistro(
   if (agora.getTime() - t.agendadaPara.getTime() > TOLERANCIA_MS) a.push('ATRASADA')
   return a
 }
+
+// ---------- Registrar o resultado (rota de ligações e fila da home usam o mesmo código) ----------
+export const registroLigacaoSchema = z.object({
+  resultado: z.enum(RESULTADOS),
+  duracaoSeg: z.number().int().min(1).max(4 * 3600).optional(),
+  resumo: z.string().trim().max(2000).optional(),
+  retornoEm: z.string().datetime({ offset: true }).optional(),
+}).superRefine((r, ctx) => {
+  if (r.resultado === 'ATENDEU' && !r.duracaoSeg) ctx.addIssue({ code: 'custom', message: 'Informe quanto tempo durou a ligação', path: ['duracaoSeg'] })
+  if (r.resultado === 'ATENDEU' && (r.resumo ?? '').length < 10) ctx.addIssue({ code: 'custom', message: 'Conte em uma frase o que foi falado (mín. 10 letras)', path: ['resumo'] })
+  if (r.resultado === 'PEDIU_RETORNO' && !r.retornoEm) ctx.addIssue({ code: 'custom', message: 'Quando ligar de volta?', path: ['retornoEm'] })
+})
+export type RegistroLigacao = z.infer<typeof registroLigacaoSchema>
+
+/** Registra a ligação (alertas de auditoria, fim da cadência ao atender, número errado, retorno combinado). */
+export async function registrarLigacao<S extends Prisma.LigacaoTarefaSelect>(
+  l: { id: string; usuarioId: string; leadId: string; cadenciaId: string | null; agendadaPara: Date; discadaEm: Date | null; lead: { vendedorId: string | null } },
+  r: RegistroLigacao, eu: { id: string; nome: string | null }, agora: Date, select: S,
+) {
+  const anterior = await prisma.ligacaoTarefa.findFirst({ where: { usuarioId: l.usuarioId, registradaPorId: eu.id, registradaEm: { not: null } }, orderBy: { registradaEm: 'desc' }, select: { registradaEm: true } })
+  const alertas = alertasDoRegistro(l, { resultado: r.resultado, duracaoSeg: r.duracaoSeg ?? null }, agora, anterior?.registradaEm ?? null)
+  return prisma.$transaction(async tx => {
+    const feita = await tx.ligacaoTarefa.update({
+      where: { id: l.id },
+      data: {
+        status: 'FEITA', registradaEm: agora, registradaPorId: eu.id, registradaPor: eu.nome, resultado: r.resultado,
+        duracaoSeg: r.resultado === 'ATENDEU' ? r.duracaoSeg ?? null : null, resumo: r.resumo || null, alertas,
+      },
+      select,
+    })
+    let proxima = null
+    if (r.resultado === 'ATENDEU' && l.cadenciaId) {
+      const c = await tx.cadenciaLigacao.findUnique({ where: { id: l.cadenciaId }, select: { pararAoAtender: true } })
+      if (c?.pararAoAtender) await tx.ligacaoTarefa.updateMany({ where: { leadId: l.leadId, cadenciaId: l.cadenciaId, status: 'PENDENTE' }, data: { status: 'CANCELADA', motivoCancelada: 'O cliente atendeu' } })
+    }
+    if (r.resultado === 'NUMERO_ERRADO') await cancelarLigacoesDoLead(tx, l.leadId, 'Número errado')
+    if (r.resultado === 'PEDIU_RETORNO' && r.retornoEm) {
+      proxima = await tx.ligacaoTarefa.create({
+        data: { usuarioId: l.usuarioId, leadId: l.leadId, vendedorId: l.lead.vendedorId, agendadaPara: new Date(r.retornoEm), instrucao: `Retorno combinado${r.resumo ? `: ${r.resumo}` : ''}`.slice(0, 1000), criadoPor: eu.nome },
+        select,
+      })
+    }
+    return { feita, proxima }
+  })
+}

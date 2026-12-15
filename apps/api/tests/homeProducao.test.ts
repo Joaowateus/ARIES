@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   scoreDe, faixaDoScore, scoreEsperado, notaResposta, minutosComerciais, notaAtividade, acoesValidasPorDia, totalDoDia,
   pctFollowNoPrazo, conversaoDaCoorte, organizacao, constancia, carga, faixasDeAtraso, percentil, correlacaoExibivel,
-  scoreCorrigindoPiorEixo, projecao, spearman, riscoDoLead, correlacaoAtrasoConversao, type Acao, type LeadOrganizacao,
+  scoreCorrigindoPiorEixo, projecao, spearman, riscoDoLead, correlacaoAtrasoConversao, saiDaCoorte, escopoHome, type Acao, type LeadOrganizacao,
 } from '../src/lib/homeProducao/formulas'
 
 const L = (s: string) => new Date(`${s}-03:00`) // hora local de Belém
@@ -75,6 +75,30 @@ test('conversão: 83 → 46 → 15 → 3 dá 55% / 33% / 20% e gargalo Lead→Ab
   assert.deepEqual(c.taxas, [55, 33, 20]); assert.deepEqual(c.metas, [70, 40, 20])
   assert.equal(c.gargalo, 'Lead→Abordado')
   assert.equal(conversaoDaCoorte({ lead: 0, abordado: 0, negociacao: 0, vendido: 0 }).nota, null)
+})
+
+test('conversão com descarte: motivo válido sai da coorte; perda sem motivo conta como não convertido', () => {
+  assert.equal(saiDaCoorte({ destinoPerda: 'DESCARTADA', motivoPerda: 'NAO_E_LEAD' }), true)
+  assert.equal(saiDaCoorte({ destinoPerda: 'ENCERRADA', motivoPerda: 'CONTATO_INVALIDO' }), true, 'contato inválido = engano')
+  assert.equal(saiDaCoorte({ destinoPerda: null, motivoPerda: 'DUPLICADO' }), true)
+  assert.equal(saiDaCoorte({ destinoPerda: null, motivoPerda: null }), false, 'sem motivo fica na coorte')
+  assert.equal(saiDaCoorte({ destinoPerda: 'REATIVACAO_INTERESSE', motivoPerda: 'ACHOU_CARO' }), false, 'perda comercial conta como não convertido')
+  // 10 leads, 2 descartados com motivo: a coorte vira 8 e a taxa Lead→Abordado sobe de 40% para 50%.
+  const leads = [...Array.from({ length: 4 }, () => ({ destinoPerda: null, motivoPerda: null, abordado: true })), ...Array.from({ length: 4 }, () => ({ destinoPerda: null, motivoPerda: null, abordado: false })), { destinoPerda: 'DESCARTADA', motivoPerda: 'NAO_E_LEAD', abordado: false }, { destinoPerda: null, motivoPerda: 'DUPLICADO', abordado: false }]
+  const coorte = leads.filter(l => !saiDaCoorte(l))
+  assert.deepEqual(conversaoDaCoorte({ lead: coorte.length, abordado: coorte.filter(l => l.abordado).length, negociacao: 0, vendido: 0 }).taxas[0], 50)
+})
+
+test('permissão por papel: vendedor nunca vê equipe nem outra pessoa; gestor alterna e abre só quem é da equipe', () => {
+  const equipe = ['ana', 'bia']
+  const v = escopoHome({ papel: 'VENDEDOR', vendedorId: 'ana' }, { visao: 'equipe', usuario_id: 'bia' }, equipe)
+  assert.deepEqual([v.visao, v.alvo, v.gestor], ['eu', 'ana', false], 'pedido de equipe e de outra pessoa ignorado')
+  assert.equal(escopoHome({ papel: 'SDR', vendedorId: 'ana' }, { visao: 'equipe' }, equipe).visao, 'eu')
+  const g = escopoHome({ papel: 'SUPERVISOR', vendedorId: 'sup' }, { visao: 'equipe' }, equipe)
+  assert.deepEqual([g.visao, g.gestor], ['equipe', true])
+  assert.equal(escopoHome({ papel: 'SUPERVISOR', vendedorId: 'sup' }, { usuario_id: 'bia' }, equipe).alvo, 'bia')
+  assert.equal(escopoHome({ papel: 'DONO', vendedorId: null }, { usuario_id: 'fora' }, equipe).erro, 404, 'fora da equipe')
+  assert.equal(escopoHome({ papel: 'DONO', vendedorId: null }, {}, equipe).alvo, null, 'dono sem produção própria')
 })
 
 test('organização: 16/40 · 18/25 · 13/20 · 8/15 → nota 55, maior perda = próxima ação', () => {

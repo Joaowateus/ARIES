@@ -9,7 +9,7 @@ import { prisma } from '../lib/prisma'
 import { requireDono, requireDonoOuSupervisor, requireProLaboreAuth } from '../middleware/authProLabore'
 import { requireModulo } from '../lib/acessos'
 import { leadWhereBase } from '../lib/escopoLead'
-import { GATILHOS, RESULTADOS, TOLERANCIA_MS, alertasDoRegistro, aplicarCadencia, cancelarLigacoesDoLead, passoSchema } from '../lib/ligacoes'
+import { GATILHOS, TOLERANCIA_MS, aplicarCadencia, passoSchema, registrarLigacao, registroLigacaoSchema } from '../lib/ligacoes'
 
 const router = Router()
 const DIA = 864e5
@@ -107,52 +107,13 @@ router.post('/ligacoes/:id/discar', requireProLaboreAuth, requireModulo('crm', '
   res.json(atual)
 })
 
-const registroSchema = z.object({
-  resultado: z.enum(RESULTADOS),
-  duracaoSeg: z.number().int().min(1).max(4 * 3600).optional(),
-  resumo: z.string().trim().max(2000).optional(),
-  retornoEm: z.string().datetime({ offset: true }).optional(),
-}).superRefine((r, ctx) => {
-  if (r.resultado === 'ATENDEU' && !r.duracaoSeg) ctx.addIssue({ code: 'custom', message: 'Informe quanto tempo durou a ligação', path: ['duracaoSeg'] })
-  if (r.resultado === 'ATENDEU' && (r.resumo ?? '').length < 10) ctx.addIssue({ code: 'custom', message: 'Conte em uma frase o que foi falado (mín. 10 letras)', path: ['resumo'] })
-  if (r.resultado === 'PEDIU_RETORNO' && !r.retornoEm) ctx.addIssue({ code: 'custom', message: 'Quando ligar de volta?', path: ['retornoEm'] })
-})
-
 router.post('/ligacoes/:id/registrar', requireProLaboreAuth, requireModulo('crm', 'EDITAR'), async (req: Request, res: Response) => {
-  const p = registroSchema.safeParse(req.body)
+  const p = registroLigacaoSchema.safeParse(req.body)
   if (!p.success) { res.status(400).json({ error: p.error.issues[0].message, campo: p.error.issues[0].path.join('.') }); return }
   const l = await ligacaoDoPedido(req, res)
   if (!l) return
   if (l.status !== 'PENDENTE') { res.status(409).json({ error: 'Esta ligação já foi registrada.' }); return }
-  const agora = new Date()
-  const eu = quem(req)
-  const anterior = await prisma.ligacaoTarefa.findFirst({ where: { usuarioId: l.usuarioId, registradaPorId: eu.id, registradaEm: { not: null } }, orderBy: { registradaEm: 'desc' }, select: { registradaEm: true } })
-  const r = p.data
-  const alertas = alertasDoRegistro(l, { resultado: r.resultado, duracaoSeg: r.duracaoSeg ?? null }, agora, anterior?.registradaEm ?? null)
-  const resultado = await prisma.$transaction(async tx => {
-    const feita = await tx.ligacaoTarefa.update({
-      where: { id: l.id },
-      data: {
-        status: 'FEITA', registradaEm: agora, registradaPorId: eu.id, registradaPor: eu.nome, resultado: r.resultado,
-        duracaoSeg: r.resultado === 'ATENDEU' ? r.duracaoSeg ?? null : null, resumo: r.resumo || null, alertas,
-      },
-      select: SELECT,
-    })
-    let proxima = null
-    if (r.resultado === 'ATENDEU' && l.cadenciaId) {
-      const c = await tx.cadenciaLigacao.findUnique({ where: { id: l.cadenciaId }, select: { pararAoAtender: true } })
-      if (c?.pararAoAtender) await tx.ligacaoTarefa.updateMany({ where: { leadId: l.leadId, cadenciaId: l.cadenciaId, status: 'PENDENTE' }, data: { status: 'CANCELADA', motivoCancelada: 'O cliente atendeu' } })
-    }
-    if (r.resultado === 'NUMERO_ERRADO') await cancelarLigacoesDoLead(tx, l.leadId, 'Número errado')
-    if (r.resultado === 'PEDIU_RETORNO' && r.retornoEm) {
-      proxima = await tx.ligacaoTarefa.create({
-        data: { usuarioId: l.usuarioId, leadId: l.leadId, vendedorId: l.lead.vendedorId, agendadaPara: new Date(r.retornoEm), instrucao: `Retorno combinado${r.resumo ? `: ${r.resumo}` : ''}`.slice(0, 1000), criadoPor: eu.nome },
-        select: SELECT,
-      })
-    }
-    return { feita, proxima }
-  })
-  res.json(resultado)
+  res.json(await registrarLigacao(l, p.data, quem(req), new Date(), SELECT))
 })
 
 const ADIAMENTOS_ATENCAO = 3
