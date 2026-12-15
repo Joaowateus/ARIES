@@ -1,0 +1,140 @@
+/* Home de produção (pacote aprovado em 15/12/2026, 04-componentes-e-tokens.md).
+   Tokens próprios; --glow é a ÚNICA cor do tema (prata · âmbar · vermelho · ciano).
+   Verde/amarelo/vermelho são status semânticos fixos e não mudam com o tema. */
+.hp {
+  --bg: #050607;
+  --painel: rgba(255, 255, 255, .038);
+  --borda: rgba(255, 255, 255, .09);
+  --texto: #ececef;
+  --texto-2: #a7adb6;
+  --texto-3: #8b9099;
+  --glow: #ececef;
+  --glow-tinta: #0a0b0e;
+  --ok: #5fd598;
+  --atencao: #e5b84d;
+  --critico: #ff8589;
+  --raio-card: 14px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--texto);
+  background: linear-gradient(180deg, #0a0b0e, var(--bg));
+  border: 1px solid #262a31;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+.hp[data-glow='ambar'] { --glow: #e8b84b; }
+.hp[data-glow='vermelho'] { --glow: #e5484d; --glow-tinta: #fff; }
+.hp[data-glow='ciano'] { --glow: #35c4d8; }
+
+/* Barra do topo da home: Eu | Equipe, comparativo, tema */
+.hp-barra { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hp-barra h1 { font-size: 15px; font-weight: 750; letter-spacing: -.01em; margin: 0; }
+.hp-barra .hp-sub { color: var(--texto-3); font-size: 12px; }
+.hp-toggle { display: flex; background: rgba(255, 255, 255, .06); border-radius: 9px; padding: 3px; }
+.hp-toggle button { padding: 5px 13px; border-radius: 7px; font-size: 12px; font-weight: 700; border: 0; background: transparent; color: var(--texto-2); cursor: pointer; }
+.hp-toggle button[aria-pressed='true'] { background: var(--glow); color: var(--glow-tinta); }
+.hp-cmp { font-size: 12px; color: var(--texto-2); margin-left: auto; }
+.hp-cmp b { color: #fff; font-size: 15px; }
+.hp-temas { display: flex; gap: 6px; }
+.hp-temas button { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); cursor: pointer; padding: 0; }
+.hp-temas button[aria-pressed='true'] { border-color: #fff; }
+
+/* Grades */
+.hp-heroi { display: grid; grid-template-columns: 1fr 1.25fr 1.1fr; gap: 13px; }
+.hp-acao { display: grid; grid-template-columns: 1.7fr 1fr; gap: 13px; }
+.hp-grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+
+/* Card */
+.hp-card { background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio-card); padding: 14px; min-width: 0; position: relative; }
+.hp-card h3 { font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--texto-2); font-weight: 750; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; }
+.hp-card h3 b { color: #fff; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.hp-card h3 [title] { cursor: help; }
+.hp-leitura { font-size: 11.5px; color: var(--texto-2); line-height: 1.6; margin-top: 10px; }
+.hp-leitura b { color: #fff; }
+.hp-vazio { color: var(--texto-3); font-size: 12px; padding: 18px 0 6px; text-align: center; }
+.hp-acao-link { background: none; border: 0; padding: 0; color: var(--glow); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.hp-ok { color: var(--ok); } .hp-at { color: var(--atencao); } .hp-cr { color: var(--critico); }
+
+/* Score (dial) */
+.hp-dial { text-align: center; }
+.hp-dial svg { display: block; margin: 6px auto 0; }
+
+/* Insights */
+.hp-insight { font-size: 12.5px; line-height: 1.6; color: #c9ccd2; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.hp-insight:last-child { border-bottom: 0; }
+.hp-pergunte { display: block; margin-top: 6px; color: var(--texto-3); font-size: 12px; text-decoration: none; }
+
+/* Fila de hoje */
+.hp-fila { max-height: 330px; overflow-y: auto; margin-top: 8px; }
+.hp-linha { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .07); font-size: 12.5px; }
+.hp-linha:last-child { border-bottom: 0; }
+.hp-linha .hp-quem { flex: 1; min-width: 0; }
+.hp-linha .hp-quem small { display: block; color: var(--texto-3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-btn { border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; color: var(--texto); background: transparent; white-space: nowrap; cursor: pointer; text-decoration: none; }
+.hp-btn.cheio { background: var(--glow); color: var(--glow-tinta); border-color: transparent; }
+.hp-btn:disabled { opacity: .5; cursor: default; }
+.hp-mini { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0 10px 0; }
+.hp-mini textarea, .hp-mini input { flex: 1 1 100%; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; color: var(--texto); padding: 7px 9px; font: inherit; font-size: 12px; }
+
+/* Carga (waffle) */
+.hp-waffle { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 12px; width: 170px; flex: 0 0 170px; }
+.hp-carga { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.hp-carga > div:last-child { flex: 1 1 140px; min-width: 0; }
+.hp-waffle i { aspect-ratio: 1; border-radius: 3px; display: block; }
+.hp-legenda { display: flex; gap: 11px; font-size: 10.5px; color: var(--texto-2); margin-top: 10px; flex-wrap: wrap; }
+.hp-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+
+/* Linhas de barras (follow-up, risco, organização, mudança) */
+.hp-row { display: flex; align-items: center; gap: 9px; margin: 10px 0; font-size: 12px; color: var(--texto-2); }
+.hp-row .lab { width: 92px; text-align: right; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-row .trilho { flex: 1; height: 14px; border-radius: 5px; background: rgba(255, 255, 255, .08); overflow: hidden; position: relative; }
+.hp-row .trilho i { display: block; height: 100%; border-radius: 5px; }
+.hp-row b { color: #fff; width: 38px; flex: none; text-align: right; }
+.hp-row button.lab { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+
+/* Funil */
+.hp-etapa { margin: 0 auto; text-align: center; border-radius: 8px; padding: 6px; font-size: 12px; }
+.hp-etapa b { font-size: 15px; }
+.hp-passo { text-align: center; font-size: 11px; color: var(--texto-2); padding: 4px 0; }
+
+/* Equipe (lollipop) */
+.hp-pessoa { cursor: pointer; }
+.hp-lolli { --lolli-x: 104px; position: relative; margin-top: 18px; padding-top: 4px; }
+.hp-lolli-esperado { position: absolute; top: -12px; bottom: 0; border-left: 1.5px dashed var(--atencao); pointer-events: none; }
+.hp-lolli-esperado span { position: absolute; top: -4px; left: 4px; font-size: 9.5px; font-weight: 700; color: var(--atencao); white-space: nowrap; }
+.hp-lolli-linha { display: flex; align-items: center; gap: 0; width: 100%; background: none; border: 0; padding: 7px 0; color: var(--texto-2); font: inherit; font-size: 12px; text-align: left; border-radius: 6px; }
+.hp-lolli-linha:hover, .hp-lolli-linha:focus-visible { background: rgba(255, 255, 255, .04); color: #fff; }
+.hp-lolli-linha .nome { width: var(--lolli-x); flex: none; padding-right: 10px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-lolli-linha .trilho { flex: 1; position: relative; height: 12px; }
+.hp-lolli-linha .trilho i { position: absolute; left: 0; top: 5px; height: 2px; opacity: .6; }
+.hp-lolli-linha .trilho em { position: absolute; top: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; }
+.hp-lolli-linha .trilho small { color: var(--texto-3); font-size: 11px; }
+.hp-lolli-linha b { width: 40px; flex: none; text-align: right; color: #fff; }
+
+.hp-rodape { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--texto-3); font-size: 11.5px; }
+.hp-rodape a { color: var(--texto-2); }
+
+/* Breakpoints do pacote: ≥1440 respiro; 1024–1279 herói em 2 colunas; <1024 empilhado (score → fila → radar → resto). */
+@media (min-width: 1440px) { .hp { padding: 18px; gap: 16px; } .hp-heroi, .hp-acao, .hp-grade { gap: 16px; } }
+/* 1366×768: score, radar, insights, fila e carga cabem sem rolar. */
+@media (min-width: 1024px) and (max-height: 820px) { .hp-fila { max-height: 236px; } .hp-dial svg { width: 150px; height: 150px; } .hp-card { padding: 12px 14px; } .hp { gap: 11px; } .hp-heroi, .hp-acao { gap: 11px; } }
+@media (max-width: 1279px) { .hp-heroi { grid-template-columns: 1fr 1fr; } .hp-heroi > :nth-child(3) { grid-column: 1 / -1; } .hp-grade { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1023px) {
+  .hp-heroi, .hp-acao, .hp-grade { grid-template-columns: 1fr; }
+  .hp-heroi > :nth-child(3) { grid-column: auto; }
+  .hp-corpo { display: flex; flex-direction: column; gap: 13px; }
+  /* Herói e linha de ação se desfazem para a ordem do pacote valer card a card. */
+  .hp-corpo > .hp-heroi, .hp-corpo > .hp-acao { display: contents; }
+  .hp-ordem-score { order: 1; } .hp-ordem-fila { order: 2; } .hp-ordem-radar { order: 3; } .hp-ordem-resto { order: 4; }
+  .hp-cmp { margin-left: 0; }
+}
+/* Celular: os botões da fila descem para a linha de baixo, o nome do cliente fica inteiro. */
+@media (max-width: 600px) {
+  .hp-linha { flex-wrap: wrap; }
+  .hp-linha .hp-quem { flex: 1 1 calc(100% - 20px); }
+  .hp-linha .hp-btn:first-of-type { margin-left: 15px; }
+}

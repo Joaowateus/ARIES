@@ -4331,3 +4331,42 @@ export function enviarComProgresso(destino: { api: string } | { url: string }, c
     x.send(corpo)
   })
 }
+
+// --- Home de produção do usuário (pacote aprovado em 15/12/2026) ---
+export type EixoHome = 'atividade' | 'resposta' | 'follow_up' | 'conversao' | 'organizacao' | 'constancia'
+export type FaixaHome = 'EXCELENTE' | 'BOM' | 'ATENCAO' | 'CRITICO'
+export interface ItemFilaProducao { id: string; origem: 'follow' | 'ligacao' | 'conversa'; lead_id: string | null; nome: string; etapa: string | null; motivo: string; risco: number; quando: string; telefone: string | null; acoes: string[] }
+export interface PessoaEquipeHome { usuario_id: string; nome: string; score: number | null; faixa: FaixaHome | null; atrasadas: number; aguardando: number }
+export interface EquipeHome { media: number | null; esperado: number; pessoas: PessoaEquipeHome[]; em_risco: number }
+export interface HomeProducao {
+  usuario: { nome: string; papel: 'gestor' | 'vendedor'; pode_equipe: boolean }
+  visao: 'eu' | 'equipe'
+  gerado_em: string
+  sem_producao_propria?: boolean
+  mensagem?: string
+  equipe?: EquipeHome
+  pessoa?: { id: string; nome: string; papel: string } | null
+  comparativo?: { score: number | null; faixa: FaixaHome | null; esperado: number; delta: number | null; delta_semana: number | null; percentil: number | null }
+  eixos?: Record<EixoHome, number | null>
+  eixos_sem_amostra?: EixoHome[]
+  insights?: Array<{ texto: string; acao?: { tipo: string; filtro?: string; eixo?: string } }>
+  fila_hoje?: ItemFilaProducao[]
+  carga?: { total: number; atrasadas: number; hoje: number; proximos_7d: number; dias_de_fila: number | null; pct_atrasadas: number; alerta: boolean; acoes_dia_para_zerar_em_5: number; sem_proxima_acao: number }
+  indicadores?: {
+    atividade: { hoje: number; meta: number; media_7d: number; dias: Array<{ dia: string; follow_up: number; ligacao: number; mensagem: number }>; amostra: number }
+    resposta: { mediana_min?: number | null; pct_no_sla?: number | null; sla_min: number; aguardando_agora: number; amostra?: number; amostra_pequena?: boolean; sem_dados?: boolean }
+    follow_up: { pct_no_prazo: number | null; no_prazo: number; vencidos: number; meta: number; atrasados: number; hoje: number; amanha: number; proximos_7d: number; amostra_pequena: boolean }
+    conversao: { etapas: Array<{ etapa: string; qtd: number }>; taxas: Array<number | null>; metas: number[]; gargalo: string | null; nota: number | null; amostra_pequena: boolean }
+    organizacao: { nota?: number; meta?: number; criterios?: Record<'proxima_acao' | 'etapa' | 'dados' | 'interacao', [number, number]>; maiorPerda?: string; semProximaAcao?: number; leads_ativos?: number; sem_dados?: boolean }
+    constancia: { pct: number | null; meta: number; semanas: number[]; sequencia_dias: number }
+    risco_top5: Array<{ lead_id: string; nome: string; etapa: string; dias_atraso: number; risco: number }>
+    risco_resumo: { alto: number; ativos: number }
+    atraso: { faixas: number[]; pct_ate_7d: number | null; meta_pct_ate_7d: number }
+    tendencia: { serie_30d?: Array<{ dia: string; score: number }>; projecao_ritmo?: number | null; projecao_corrigindo_pior_eixo?: number | null; eixo_corrigido?: EixoHome | null; esperado?: number; sem_historico?: boolean; dias_gravados?: number }
+    mudanca_semana: Partial<Record<EixoHome, number | null>> & { referencia?: string; sem_historico?: boolean; dias_gravados?: number }
+    correlacao: { sem_padrao?: boolean; motivo?: string; conversao_por_faixa_atraso?: number[]; r?: number }
+  }
+}
+export const homeProducaoApi = {
+  ver: (visao: 'eu' | 'equipe', usuarioId?: string | null) => request<HomeProducao>(`/pro-labore/home?visao=${visao}${usuarioId ? `&usuario_id=${encodeURIComponent(usuarioId)}` : ''}`),
+}

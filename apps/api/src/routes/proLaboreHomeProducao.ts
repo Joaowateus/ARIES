@@ -21,7 +21,7 @@ function insights(h: HomePessoa) {
   const r = h.indicadores.resposta as { aguardando_agora?: number }
   const esperando = h.fila_hoje.filter(f => f.origem === 'conversa')
   if ((r.aguardando_agora ?? 0) > 0) out.push({ texto: `${r.aguardando_agora} ${r.aguardando_agora === 1 ? 'cliente aguarda' : 'clientes aguardam'} primeira resposta${esperando[0] ? `; ${esperando[0].motivo.replace('aguardando resposta ', 'o mais antigo ')}` : ''}.`, acao: { tipo: 'filtrar_fila', filtro: 'aguardando' } })
-  if (h.carga.alerta && h.carga.atrasadas > 0) out.push({ texto: `${h.carga.pct_atrasadas}% da fila está atrasada (${h.carga.atrasadas}). Zerar em 5 dias pede cerca de ${h.carga.acoes_dia_para_zerar_em_5} ações por dia.`, acao: { tipo: 'filtrar_fila', filtro: 'atrasados' } })
+  if (h.carga.alerta && h.carga.atrasadas > 0) out.push({ texto: `${h.carga.pct_atrasadas}% da fila está atrasada (${h.carga.atrasadas}). Zerar em 5 dias pede cerca de ${h.carga.acoes_dia_para_zerar_em_5} ${h.carga.acoes_dia_para_zerar_em_5 === 1 ? 'ação' : 'ações'} por dia.`, acao: { tipo: 'filtrar_fila', filtro: 'atrasados' } })
   return out.slice(0, 3)
 }
 
@@ -48,17 +48,19 @@ router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) =>
     gerado_em: agora.toISOString(),
   }
 
-  if (visao === 'equipe') {
+  // Bloco de equipe: só gestor/dono (vendedor nunca recebe, nem na visão Eu).
+  const equipe = gestor ? (() => {
     const media = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
     const pessoas = todos.map(t => ({ usuario_id: t.id, nome: t.nome, score: t.h.comparativo.score, faixa: t.h.comparativo.faixa, atrasadas: t.h.carga.atrasadas, aguardando: (t.h.indicadores.resposta as { aguardando_agora?: number }).aguardando_agora ?? 0 }))
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-    res.json({ ...base, equipe: { media, esperado: 75, pessoas, em_risco: pessoas.filter(p => p.score != null && p.score < 50).length } })
-    return
-  }
+    return { media, esperado: 75, pessoas, em_risco: pessoas.filter(p => p.score != null && p.score < 50).length }
+  })() : undefined
+
+  if (visao === 'equipe') { res.json({ ...base, equipe }); return }
 
   if (!alvo) {
     // Dono sem cadastro de vendedor: não há produção própria para mostrar.
-    res.json({ ...base, sem_producao_propria: true, mensagem: gestor ? 'Você não tem leads em seu nome. Abra a visão Equipe.' : 'Seu login não está ligado a um vendedor.' })
+    res.json({ ...base, ...(equipe ? { equipe } : {}), sem_producao_propria: true, mensagem: gestor ? 'Você não tem leads em seu nome. Abra a visão Equipe.' : 'Seu login não está ligado a um vendedor.' })
     return
   }
   const h = todos.find(t => t.id === alvo)?.h ?? calcularPessoa(dados, alvo)
@@ -76,7 +78,10 @@ router.get('/home', requireProLaboreAuth, async (req: Request, res: Response) =>
       ...h.indicadores,
       tendencia: hist?.tendencia ?? { sem_historico: true },
       mudanca_semana: hist?.mudanca ?? { sem_historico: true },
+      // Correlação atraso × conversão: exige 8 semanas ou 30 leads acompanhados e |r| ≥ 0,3 (regra do pacote).
+      correlacao: { sem_padrao: true, motivo: 'Ainda sem 8 semanas de histórico ou 30 leads acompanhados.' },
     },
+    ...(equipe ? { equipe } : {}),
   })
 })
 

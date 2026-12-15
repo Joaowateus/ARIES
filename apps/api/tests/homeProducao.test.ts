@@ -15,6 +15,13 @@ test('score: eixos do exemplo → 61,35 → 61, faixa atenção, delta −14 con
   assert.equal(r.score! - 75, -14)
 })
 
+test('score: arredondamento idêntico ao simulador do pacote nos casos de x,5 (paridade 500/500)', () => {
+  // Medidos no simulador-score.html: mesma aritmética (peso inteiro, v × w / 100), inclusive o ponto flutuante.
+  assert.equal(scoreDe({ atividade: 30, resposta: 86, follow_up: 20, conversao: 84, organizacao: 63, constancia: 3 }).score, 50)
+  assert.equal(scoreDe({ atividade: 99, resposta: 41, follow_up: 23, conversao: 69, organizacao: 53, constancia: 4 }).score, 54)
+  assert.equal(scoreDe({ atividade: 78, resposta: 42, follow_up: 31, conversao: 60, organizacao: 85, constancia: 19 }).score, 53)
+})
+
 test('score: faixas 85/70/50 e eixo sem amostra sai com peso redistribuído (não vira zero)', () => {
   assert.equal(faixaDoScore(85), 'EXCELENTE'); assert.equal(faixaDoScore(84), 'BOM'); assert.equal(faixaDoScore(70), 'BOM')
   assert.equal(faixaDoScore(69), 'ATENCAO'); assert.equal(faixaDoScore(50), 'ATENCAO'); assert.equal(faixaDoScore(49), 'CRITICO')

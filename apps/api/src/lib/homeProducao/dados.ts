@@ -160,7 +160,11 @@ export function calcularPessoa(d: DadosLoja, vendedorId: string, cfg: Config = C
   let sequencia = 0
   for (const dd of [...dias30].reverse()) { if (F.totalDoDia(porDia.get(dd)) >= 0.6 * meta) sequencia++; else break }
 
-  const eixos: Record<F.Eixo, number | null> = { atividade: eixoAtividade, resposta: eixoResposta, follow_up: eixoFollow, conversao: eixoConversao, organizacao: org?.nota ?? null, constancia: eixoConstancia }
+  // Sem carteira e sem nenhum registro (pessoa recém-cadastrada): não há o que medir → "sem dados", nunca score 0.
+  const semRegistro = ativos.length === 0 && coorte.length === 0 && pend.length === 0 && acoes.length === 0 && aguardando.length === 0 && tempos.length === 0
+  const eixos: Record<F.Eixo, number | null> = semRegistro
+    ? { atividade: null, resposta: null, follow_up: null, conversao: null, organizacao: null, constancia: null }
+    : { atividade: eixoAtividade, resposta: eixoResposta, follow_up: eixoFollow, conversao: eixoConversao, organizacao: org?.nota ?? null, constancia: eixoConstancia }
   const sc = F.scoreDe(eixos)
   const esperado = F.scoreEsperado(pessoa?.criadoEm ?? null, agora, cfg.esperado, cfg.esperadoRampa)
   const cg = F.carga(atrasadas.length, deHoje.length, prox7.length, meta)

@@ -20,9 +20,12 @@ export const faixaDoScore = (n: number): Faixa => (n >= 85 ? 'EXCELENTE' : n >= 
 /** Score 0–100. Eixo null (sem dados / amostra pequena) sai e o peso dele é redistribuído entre os demais. */
 export function scoreDe(eixos: Partial<Record<Eixo, number | null>>): { score: number | null; bruto: number | null; faixa: Faixa | null; eixosUsados: Eixo[] } {
   const usados = EIXOS.filter(e => typeof eixos[e] === 'number' && Number.isFinite(eixos[e] as number))
-  const peso = usados.reduce((s, e) => s + PESOS[e], 0)
+  // Mesma aritmética do simulador do pacote (peso inteiro, v × w / 100 na ordem dos eixos), para o
+  // arredondamento bater até nos casos de x,5. Eixo sem amostra sai e o peso é redistribuído.
+  const w = (e: Eixo) => Math.round(PESOS[e] * 100)
+  const peso = usados.reduce((s, e) => s + w(e), 0)
   if (!usados.length || peso <= 0) return { score: null, bruto: null, faixa: null, eixosUsados: [] }
-  const bruto = usados.reduce((s, e) => s + (eixos[e] as number) * PESOS[e], 0) / peso
+  const bruto = usados.reduce((s, e) => s + ((eixos[e] as number) * w(e)) / 100, 0) / (peso / 100)
   const score = Math.round(bruto)
   return { score, bruto: Math.round(bruto * 100) / 100, faixa: faixaDoScore(score), eixosUsados: usados }
 }

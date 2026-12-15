@@ -17,6 +17,7 @@ import { PainelDoDono } from './PainelDoDono'
 import { DashboardAntigo } from '../_dashboard/DashboardAntigo'
 import { pl } from '@/lib/format'
 import { InicioAries } from './InicioAries'
+import { HomeProducao } from './producao/HomeProducao'
 
 // O Início tem duas sub-abas no menu lateral: Início · Painel (o Daily saiu em 19/11). Desde 23/11 o Painel é de todos.
 type Sub = 'hoje' | 'painel'
@@ -31,6 +32,8 @@ function HojeComSubabas() {
   const params = useSearchParams()
   const q = params.get('sub')
   const sub: Sub = q === 'painel' ? 'painel' : 'hoje'
+  // Home de produção (15/12/2026) é o Início da equipe comercial; o Início anterior segue em ?sub=classico na validação.
+  const classico = q === 'classico'
   const [papel, setPapel] = useState<string | null>(null)
   useEffect(() => { try { const u = JSON.parse(localStorage.getItem('pro_labore_usuario') ?? 'null') as { papel?: string } | null; if (u?.papel) setPapel(u.papel) } catch { /* sem papel */ } }, [])
   // Painel: todos voltam a ter (o vendedor vê a própria produção; o servidor já recorta). Social media tem o espaço dele.
@@ -39,7 +42,7 @@ function HojeComSubabas() {
   const mostrarInicio = sub === 'hoje' || !comSubs
   return (
     <div data-hoje-subabas={comSubs ? sub : undefined}>
-      {papel && mostrarInicio && <InicioAries embutida />}
+      {papel && mostrarInicio && (comSubs && !classico ? <HomeProducao /> : <InicioAries embutida />)}
       {comSubs && sub === 'painel' && <PainelComGraficos papel={papel!} />}
     </div>
   )
