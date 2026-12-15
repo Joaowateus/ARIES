@@ -50,7 +50,7 @@ export function Configuracoes({ aoSalvar }: { aoSalvar: () => void }) {
               <summary>Para o técnico: como ligar (uma vez só)</summary>
               <ul className="pl-hint">
                 <li>No cron-job.org, crie uma tarefa igual às do ARIES que já existem.</li>
-                <li>Endereço: <span className="pl-mono">https://ariessistemacomercial.vercel.app/pro-labore/sm/cron/disparo</span></li>
+                <li>Endereço: <span className="pl-mono">https://api.ariessalessystems.app/pro-labore/sm/cron/disparo</span></li>
                 <li>Método POST, a cada 1 minuto, com o cabeçalho <span className="pl-mono">x-cron-secret</span> igual ao das outras tarefas.</li>
               </ul>
             </details>
