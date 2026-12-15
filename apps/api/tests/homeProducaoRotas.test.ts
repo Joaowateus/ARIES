@@ -94,6 +94,12 @@ test('gestor: alterna Eu | Equipe e abre a home de uma pessoa; dono sem produç�
   assert.equal(dono.corpo.sem_producao_propria, true)
   assert.equal((await home('SUP')).corpo.equipe.pessoas.length, 3, 'gestor vê a equipe também na visão Eu')
   assert.equal((await home('DONO', '?visao=equipe')).corpo.equipe.pessoas.length, 3)
+  // Números da equipe: totais do dia batem com a soma das pessoas; cada pessoa traz os 6 eixos.
+  const tot = eq.corpo.equipe.totais
+  assert.equal(tot.pessoas, 3)
+  assert.equal(tot.atrasadas, eq.corpo.equipe.pessoas.reduce((s: number, p: { atrasadas: number }) => s + p.atrasadas, 0))
+  assert.equal(tot.acoes_hoje, eq.corpo.equipe.pessoas.reduce((s: number, p: { acoes_hoje: number }) => s + p.acoes_hoje, 0))
+  assert.deepEqual(Object.keys(eq.corpo.equipe.pessoas[0].eixos).sort(), ['atividade', 'constancia', 'conversao', 'follow_up', 'organizacao', 'resposta'])
   assert.equal((await home('SUP', '?usuario_id=inexistente')).status, 404)
 })
 

@@ -152,6 +152,24 @@
 .hp-lolli-linha .trilho small { color: var(--texto-3); font-size: 11px; }
 .hp-lolli-linha b { width: 40px; flex: none; text-align: right; color: #fff; }
 
+/* Visão Equipe: números do dia e tabela dos eixos */
+.hp-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.hp-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; background: rgba(255, 255, 255, .02); min-width: 0; }
+.hp-kpi span { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-3); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-kpi b { font-size: 24px; font-weight: 800; color: #fff; line-height: 1.15; }
+.hp-kpi small { font-size: 11px; color: var(--texto-3); }
+.hp-tabela-rolagem { overflow-x: auto; margin-top: 10px; }
+.hp-tabela { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 760px; }
+.hp-tabela th, .hp-tabela td { padding: 8px 10px; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, .07); white-space: nowrap; }
+.hp-tabela thead th { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--texto-3); font-weight: 700; }
+.hp-tabela th[scope='row'], .hp-tabela thead th:first-child { text-align: left; font-weight: 650; color: var(--texto); }
+.hp-tabela tbody tr { cursor: pointer; }
+.hp-tabela tbody tr:hover, .hp-tabela tbody tr:focus-visible { background: rgba(255, 255, 255, .04); }
+.hp-tabela small { color: var(--texto-3); }
+.hp-celula { display: inline-block; min-width: 38px; padding: 2px 8px; border: 1px solid; border-radius: 999px; font-weight: 750; }
+@media (max-width: 1279px) { .hp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .hp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* Metas e ausências (visão Equipe, só gestor) */
 .hp-metas { margin-top: 10px; display: flex; flex-direction: column; }
 .hp-metas-cab, .hp-metas-linha { display: grid; grid-template-columns: minmax(110px, 1.2fr) 82px 82px 82px minmax(220px, 3fr) 110px; gap: 10px; align-items: center; }

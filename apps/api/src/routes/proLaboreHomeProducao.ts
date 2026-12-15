@@ -65,9 +65,20 @@ async function montarHome(u: Usuario, pedido: { visao?: unknown; usuario_id?: un
   // Bloco de equipe: só gestor/dono (vendedor nunca recebe, nem na visão Eu).
   const equipe = gestor ? (() => {
     const media = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
-    const pessoas = todos.map(t => ({ usuario_id: t.id, nome: t.nome, score: t.h.comparativo.score, faixa: t.h.comparativo.faixa, esperado: t.h.comparativo.esperado, atrasadas: t.h.carga.atrasadas, aguardando: (t.h.indicadores.resposta as { aguardando_agora?: number }).aguardando_agora ?? 0 }))
-      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-    return { media, esperado: 75, pessoas, em_risco: pessoas.filter(p => p.score != null && p.score < 50).length }
+    const pessoas = todos.map(t => {
+      const ind = t.h.indicadores as { atividade: { hoje: number; meta: number }; resposta: { aguardando_agora?: number }; follow_up: { pct_no_prazo: number | null } }
+      return {
+        usuario_id: t.id, nome: t.nome, score: t.h.comparativo.score, faixa: t.h.comparativo.faixa, esperado: t.h.comparativo.esperado,
+        atrasadas: t.h.carga.atrasadas, aguardando: ind.resposta.aguardando_agora ?? 0,
+        // Números do dia e os 6 eixos (só gestor/dono recebem; nunca vira ranking para a equipe).
+        acoes_hoje: ind.atividade.hoje, meta_dia: ind.atividade.meta, fila: t.h.fila_hoje.length, pendencias: t.h.carga.total, eixos: t.h.eixos,
+      }
+    }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+    const soma = (f: (p: typeof pessoas[number]) => number) => pessoas.reduce((x, p) => x + f(p), 0)
+    return {
+      media, esperado: 75, pessoas, em_risco: pessoas.filter(p => p.score != null && p.score < 50).length,
+      totais: { acoes_hoje: soma(p => p.acoes_hoje), meta_dia: soma(p => p.meta_dia), atrasadas: soma(p => p.atrasadas), aguardando: soma(p => p.aguardando), fila: soma(p => p.fila), pendencias: soma(p => p.pendencias), pessoas: pessoas.length },
+    }
   })() : undefined
 
   if (visao === 'equipe') return { status: 200, corpo: { ...base, equipe } }
