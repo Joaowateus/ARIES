@@ -49,7 +49,7 @@ function textoDelta(dl: DeltaHome | null) {
 }
 
 /** visaoInicial: dono e gestor abrem na visão Equipe (a home completa com a produção do time) e alternam para Eu. */
-export function HomeProducao({ visaoInicial = 'eu' }: { visaoInicial?: 'eu' | 'equipe' }) {
+export function HomeProducao({ visaoInicial = 'eu', focoFila = false }: { visaoInicial?: 'eu' | 'equipe'; focoFila?: boolean }) {
   const [visao, setVisao] = useState<'eu' | 'equipe'>(visaoInicial)
   const [pessoaId, setPessoaId] = useState<string | null>(null)
   const [d, setD] = useState<Dados | null>(null)
@@ -81,6 +81,13 @@ export function HomeProducao({ visaoInicial = 'eu' }: { visaoInicial?: 'eu' | 'e
     return () => clearInterval(t)
   }, [carregar])
   useEffect(() => () => { if (timerAviso.current) clearTimeout(timerAviso.current) }, [])
+  // Veio de "Minha fila": rola até a fila assim que a home chega (uma vez).
+  const rolouFila = useRef(false)
+  useEffect(() => {
+    if (!focoFila || !d || rolouFila.current) return
+    rolouFila.current = true
+    requestAnimationFrame(() => document.getElementById('hp-fila')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [focoFila, d])
 
   const mostrarAviso = (texto: string, ehErro = false) => {
     setAviso({ texto, erro: ehErro })
