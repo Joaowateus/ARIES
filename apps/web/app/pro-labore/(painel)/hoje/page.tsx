@@ -32,6 +32,8 @@ function HojeComSubabas() {
   const params = useSearchParams()
   const q = params.get('sub')
   const sub: Sub = q === 'painel' ? 'painel' : 'hoje'
+  // "Minha fila" (menu): a mesma home, na visão Eu, já rolada até a fila de hoje.
+  const fila = q === 'fila'
   // Home de produção (15/12/2026) é o Início da equipe comercial. A tela anterior saiu (pedido do dono em 15/12/2026);
   // endereços antigos como ?sub=classico também abrem a home nova.
   const [papel, setPapel] = useState<string | null>(null)
@@ -42,7 +44,7 @@ function HojeComSubabas() {
   const mostrarInicio = sub === 'hoje' || !comSubs
   return (
     <div data-hoje-subabas={comSubs ? sub : undefined}>
-      {papel && mostrarInicio && (comSubs ? <HomeProducao visaoInicial={papel === 'DONO' || papel === 'SUPERVISOR' ? 'equipe' : 'eu'} /> : <InicioAries embutida />)}
+      {papel && mostrarInicio && (comSubs ? <HomeProducao key={fila ? 'fila' : 'inicio'} focoFila={fila} visaoInicial={!fila && (papel === 'DONO' || papel === 'SUPERVISOR') ? 'equipe' : 'eu'} /> : <InicioAries embutida />)}
       {comSubs && sub === 'painel' && <PainelComGraficos papel={papel!} />}
     </div>
   )
