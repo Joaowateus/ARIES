@@ -113,3 +113,51 @@ test('hierarquia documentada e aba no catálogo para todo papel', () => {
     assert.equal(acesso.disponivel, true, papel)
   }
 })
+
+import {
+  DOUTRINA_ARIES_BASE, LIVRO_REGRAS_CORPORATIVAS, doutrinaDesatualizada, podeEnviarMensagemAgente,
+  proximaVersaoDoutrina, validarMensagemAgente, validarPublicacaoDoutrina, veAuditoriaMensagens,
+} from '../src/lib/centralUltron'
+
+test('livro de regras corporativas: precedência João > Ultron > diretivas > agente > conversa livre', () => {
+  assert.deepEqual([...LIVRO_REGRAS_CORPORATIVAS.precedencia], ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'])
+  const texto = LIVRO_REGRAS_CORPORATIVAS.regras.join(' ')
+  for (const trecho of ['busca primeiro no ARIES/Ultron', 'proibido inventar número', 'escala para João/Ultron',
+    'Privacidade e isolamento', 'Sem WhatsApp para pessoas sem aprovação', 'Liberdade pessoal preservada']) {
+    assert.ok(texto.includes(trecho), trecho)
+  }
+})
+
+test('mensagem agente↔agente: permissão por papel e auditoria só do dono', () => {
+  assert.equal(podeEnviarMensagemAgente('VENDEDOR', 'PESSOA'), true)
+  assert.equal(podeEnviarMensagemAgente('VENDEDOR', 'EQUIPE'), false)
+  assert.equal(podeEnviarMensagemAgente('VENDEDOR', 'TODOS'), false)
+  assert.equal(podeEnviarMensagemAgente('SUPERVISOR', 'EQUIPE'), true)
+  assert.equal(podeEnviarMensagemAgente('DONO', 'TODOS'), true)
+  assert.equal(veAuditoriaMensagens('DONO'), true)
+  assert.equal(veAuditoriaMensagens('SUPERVISOR'), false)
+  assert.equal(veAuditoriaMensagens('VENDEDOR'), false)
+  const ok = validarMensagemAgente({ assunto: 'Foco de amanhã', mensagem: 'Avisa ela do follow.', alvoTipo: 'PESSOA', pessoaId: 'v1' })
+  assert.equal(ok.ok, true)
+  assert.equal(validarMensagemAgente({ assunto: 'Oi', mensagem: 'x'.repeat(10), alvoTipo: 'PESSOA' }).ok, false)
+  assert.equal(validarMensagemAgente({ assunto: 'Teste ok', mensagem: 'mensagem ok', alvoTipo: 'LOJA' }).ok, false)
+})
+
+test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 1)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de responder qualquer coisa sobre o sistema/)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
+  assert.equal(doutrinaDesatualizada(null, 1), true)
+  assert.equal(doutrinaDesatualizada(1, 2), true)
+  assert.equal(doutrinaDesatualizada(2, 2), false)
+  assert.equal(proximaVersaoDoutrina(null), 2)
+  assert.equal(proximaVersaoDoutrina(1), 2)
+  assert.equal(proximaVersaoDoutrina(5), 6)
+  const ok = validarPublicacaoDoutrina({
+    titulo: 'Doutrina ARIES v2', regras: '- regra um\n- regra dois',
+    diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
+  })
+  assert.equal(ok.ok, true)
+  assert.equal(validarPublicacaoDoutrina({ titulo: 'x', regras: 'curta', diretrizes: 'curta', informacoes: 'curta' }).ok, false)
+})

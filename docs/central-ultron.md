@@ -82,3 +82,50 @@ auditoria. Nunca grave chave/segredo nessas tabelas.
 Reverter o merge do PR. A migration é aditiva: as duas tabelas podem ficar
 sem uso (nenhuma tabela existente foi alterada) e as chaves pessoais
 continuam válidas no código anterior.
+
+## Livro de regras corporativas e Doutrina ARIES
+
+Precedência: **João > Ultron/Central > diretivas do sistema > agente
+pessoal > conversa livre**. Regras: obediência corporativa a João/Ultron;
+informação do sistema primeiro na Central/ponte; proibido inventar número;
+conflito escala para João/Ultron; privacidade/isolamento por papel (P1);
+agente conversa com agente só pelo canal mediado/auditado da Central; sem
+WhatsApp para pessoas sem aprovação; liberdade pessoal fora do corporativo
+preservada; confirmação honesta.
+
+A **Doutrina ARIES** é a camada versionada que doutrina os agentes com
+regras, diretrizes e informações corporativas do ecossistema vivo:
+
+- Vigente em `doutrina` no catálogo, `/eu`, briefing, diretivas, mensagens
+  e `GET /pro-labore/muse-pessoal/doutrina` (base v1 do código até o dono
+  publicar outra).
+- **Leitura obrigatória antes de responder sobre o sistema.** O agente
+  confirma a versão lida: `POST /pro-labore/muse-pessoal/doutrina/confirmar`
+  `{"versao": <vigente>}` (só a própria pessoa; versão antiga = 409
+  desatualizado).
+- Dono publica nova versão na aba Central Ultron
+  (`POST /pro-labore/central-ultron/doutrina`, só dono; versão = maior + 1).
+- Gestão vê na Central quem confirmou e quem está **desatualizado**
+  (sinalizado por agente). Tabelas:
+  `pro_labore_ultron_doutrina_versoes` e
+  `pro_labore_ultron_doutrina_confirmacoes`.
+
+## Mensagens agente ↔ agente
+
+Canal mediado pela Central, auditado e por papel — agentes ligados ao
+sistema conversam entre si sem canal escondido e sem WhatsApp para pessoas:
+
+- `POST /pro-labore/muse-pessoal/mensagens` — vendedor/SDR envia ao agente
+  de uma pessoa (`pessoaId`, ou `EQUIPE` = agente do dono/Ultron);
+  supervisor/dono também `EQUIPE`/`TODOS`. Corpo: `assunto`, `mensagem`,
+  `prioridade`, `alvoTipo`, `pessoaId`, `emRespostaAId` opcional.
+- `GET /pro-labore/muse-pessoal/mensagens` — recebidas/enviadas da pessoa
+  (`?status=todas` inclui concluídas); dono lê a auditoria completa.
+- `POST /pro-labore/muse-pessoal/mensagens/:id/confirmar`
+  `{"acao":"RECEBIDA"|"CONCLUIDA"}` — só o destinatário.
+- Na tela, a Central mostra o canal (dono = auditoria completa; demais =
+  as suas) e permite enviar/confirmar. Tabela:
+  `pro_labore_ultron_mensagens_agentes` (um envio para equipe/todos gera
+  uma linha por destinatário, mesmo `grupoId`). Auditoria sem PII em
+  `pro_labore_muse_pessoal_auditoria` (`mensagens/enviar|confirmar`,
+  `doutrina/confirmar`).

@@ -33,6 +33,14 @@ export default function CentralUltronPage() {
   const [alvoTipo, setAlvoTipo] = useState('PESSOA')
   const [pessoaId, setPessoaId] = useState('')
   const [prazo, setPrazo] = useState('')
+  const [assuntoMsg, setAssuntoMsg] = useState('')
+  const [textoMsg, setTextoMsg] = useState('')
+  const [alvoMsg, setAlvoMsg] = useState('PESSOA')
+  const [pessoaMsg, setPessoaMsg] = useState('')
+  const [tituloDoutrina, setTituloDoutrina] = useState('')
+  const [regrasDoutrina, setRegrasDoutrina] = useState('')
+  const [diretrizesDoutrina, setDiretrizesDoutrina] = useState('')
+  const [infoDoutrina, setInfoDoutrina] = useState('')
 
   async function carregar() {
     try { setPainel(await proLaboreApi.centralUltron.painel()) }
@@ -41,7 +49,8 @@ export default function CentralUltronPage() {
   useEffect(() => { void carregar() }, [])
   useEffect(() => {
     if (painel && !pessoaId && painel.pessoas.length) setPessoaId(painel.pessoas[0].id)
-  }, [painel, pessoaId])
+    if (painel && !pessoaMsg && painel.pessoas.length) setPessoaMsg(painel.pessoas[0].id)
+  }, [painel, pessoaId, pessoaMsg])
 
   async function enviar(ev: FormEvent) {
     ev.preventDefault()
@@ -69,6 +78,41 @@ export default function CentralUltronPage() {
     setErro('')
     try { await proLaboreApi.centralUltron.cancelar(d.id); await carregar() }
     catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível cancelar') }
+  }
+
+  async function enviarMensagem(ev: FormEvent) {
+    ev.preventDefault(); setErro(''); setAviso('')
+    try {
+      const r = await proLaboreApi.centralUltron.enviarMensagem({
+        assunto: assuntoMsg.trim(), mensagem: textoMsg.trim(), prioridade: 'NORMAL', alvoTipo: alvoMsg,
+        pessoaId: alvoMsg === 'PESSOA' ? pessoaMsg : null,
+      })
+      setAssuntoMsg(''); setTextoMsg('')
+      setAviso(`Mensagem enviada ao agente de ${r.mensagens.length} ${r.mensagens.length === 1 ? 'pessoa' : 'pessoas'} pela Central (auditado, sem WhatsApp).`)
+      await carregar()
+    } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível enviar a mensagem') }
+  }
+  async function confirmarMensagem(id: string, acao: 'RECEBIDA' | 'CONCLUIDA') {
+    setErro('')
+    try { await proLaboreApi.centralUltron.confirmarMensagem(id, acao); await carregar() }
+    catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível confirmar a mensagem') }
+  }
+  async function publicarDoutrina(ev: FormEvent) {
+    ev.preventDefault(); setErro(''); setAviso('')
+    try {
+      const d = await proLaboreApi.centralUltron.publicarDoutrina({
+        titulo: tituloDoutrina.trim(), regras: regrasDoutrina.trim(),
+        diretrizes: diretrizesDoutrina.trim(), informacoes: infoDoutrina.trim(),
+      })
+      setAviso(`Doutrina ARIES v${d.versao} publicada. Agentes em versão antiga ficam sinalizados como desatualizados até reler e confirmar.`)
+      await carregar()
+    } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível publicar a Doutrina') }
+  }
+  async function confirmarDoutrina() {
+    if (!painel) return
+    setErro('')
+    try { await proLaboreApi.centralUltron.confirmarDoutrina(painel.doutrina.versao); await carregar() }
+    catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível confirmar a Doutrina') }
   }
 
   const abertas = painel?.diretivas.filter(d => d.meuStatus && ['PENDENTE', 'RECEBIDA', 'VENCIDA'].includes(d.meuStatus)) ?? []
@@ -179,6 +223,90 @@ export default function CentralUltronPage() {
           </section>
         )}
 
+        {painel && (
+          <section className="pl-card" aria-label="Doutrina ARIES" data-doutrina-aries>
+            <div className="pl-card-title">Doutrina ARIES v{painel.doutrina.versao} — {painel.doutrina.titulo}</div>
+            <div className="pl-card-sub">
+              Camada que doutrina os agentes com regras, diretrizes e informações corporativas. Leitura obrigatória antes de responder sobre o sistema.
+              {painel.doutrina.desatualizado ? ' Seu agente está DESATUALIZADO nesta versão.' : ' Seu agente está na versão vigente.'}
+            </div>
+            <p className="pl-hint" style={{ marginTop: 10 }}>{painel.doutrina.precedencia}</p>
+            <div style={{ color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', marginTop: 8 }}>{painel.doutrina.regras}</div>
+            <p style={{ color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}><b>Diretrizes:</b> {painel.doutrina.diretrizes}</p>
+            <p style={{ color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}><b>Informações corporativas:</b> {painel.doutrina.informacoes}</p>
+            {painel.doutrina.desatualizado && (
+              <button type="button" className="pl-btn pl-btn-primary" onClick={() => void confirmarDoutrina()}>
+                Li e confirmo a Doutrina v{painel.doutrina.versao}
+              </button>
+            )}
+            {painel.agentesDoutrina.length > 0 && (
+              <div className="pl-hint" style={{ marginTop: 12 }}>
+                Agentes: {painel.agentesDoutrina.map(a => `${a.nome}: ${a.desatualizado ? `DESATUALIZADO (confirmou ${a.versaoConfirmada ? `v${a.versaoConfirmada}` : 'nenhuma'})` : `v${a.versaoConfirmada} em dia`}`).join(' · ')}
+              </div>
+            )}
+            {painel.podePublicarDoutrina && (
+              <form onSubmit={ev => void publicarDoutrina(ev)} style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+                <div className="pl-card-title">Publicar nova versão da Doutrina</div>
+                <input className="pl-input" value={tituloDoutrina} onChange={e => setTituloDoutrina(e.target.value)} placeholder="Título da nova versão" aria-label="Título da Doutrina" maxLength={140} required />
+                <textarea className="pl-input" value={regrasDoutrina} onChange={e => setRegrasDoutrina(e.target.value)} placeholder="Regras corporativas (uma por linha)" aria-label="Regras da Doutrina" rows={5} required />
+                <textarea className="pl-input" value={diretrizesDoutrina} onChange={e => setDiretrizesDoutrina(e.target.value)} placeholder="Diretrizes vigentes" aria-label="Diretrizes da Doutrina" rows={3} required />
+                <textarea className="pl-input" value={infoDoutrina} onChange={e => setInfoDoutrina(e.target.value)} placeholder="Informações corporativas do ecossistema" aria-label="Informações da Doutrina" rows={3} required />
+                <div><button type="submit" className="pl-btn pl-btn-primary">Publicar Doutrina v{painel.doutrina.versao + 1}</button></div>
+              </form>
+            )}
+          </section>
+        )}
+
+        {painel && (
+          <section className="pl-card" aria-label="Mensagens entre agentes" data-central-ultron-mensagens>
+            <div className="pl-card-title">Mensagens entre agentes</div>
+            <div className="pl-card-sub">
+              Canal mediado pela Central, auditado{painel.veAuditoriaMensagens ? ' — você vê a auditoria completa' : ' — você vê as suas'}.
+              Sem WhatsApp para pessoas sem aprovação. {painel.resumo.mensagensPendentes} pendente(s) para o seu agente.
+            </div>
+            <form onSubmit={ev => void enviarMensagem(ev)} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+              <input className="pl-input" value={assuntoMsg} onChange={e => setAssuntoMsg(e.target.value)} placeholder="Assunto para o agente da pessoa" aria-label="Assunto da mensagem entre agentes" maxLength={140} required />
+              <textarea className="pl-input" value={textoMsg} onChange={e => setTextoMsg(e.target.value)} placeholder="Mensagem ao agente — ex.: avisa ela que amanhã o foco é follow dos parados e confirma aqui." aria-label="Mensagem entre agentes" maxLength={4000} rows={3} required />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <label className="pl-hint">Para o agente de{' '}
+                  <select className="pl-input" value={alvoMsg} onChange={e => setAlvoMsg(e.target.value)} aria-label="Alvo da mensagem entre agentes">
+                    <option value="PESSOA">Uma pessoa</option>
+                    {painel.podeEnviarMensagemEquipe && <option value="EQUIPE">Equipe</option>}
+                    {painel.podeEnviarMensagemEquipe && <option value="TODOS">Todos</option>}
+                  </select>
+                </label>
+                {alvoMsg === 'PESSOA' && (
+                  <select className="pl-input" value={pessoaMsg} onChange={e => setPessoaMsg(e.target.value)} aria-label="Pessoa da mensagem entre agentes">
+                    {painel.pessoas.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                    <option value="EQUIPE">Dono (Ultron/João)</option>
+                  </select>
+                )}
+                <button type="submit" className="pl-btn pl-btn-primary" disabled={assuntoMsg.trim().length < 3 || textoMsg.trim().length < 3}>Enviar ao agente</button>
+              </div>
+            </form>
+            <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+              {painel.mensagens.length === 0 && <p className="pl-hint">Nenhuma mensagem entre agentes ainda.</p>}
+              {painel.mensagens.map(m => (
+                <article key={m.id} style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: 'var(--pl-ink-1)', fontSize: 13.5 }}>{m.assunto}</b>
+                      <div className="pl-hint">{m.remetenteNome} → {m.destinatarioNome} · {ROTULO_STATUS[m.status] ?? m.status} · {quando(m.criadoEm)}</div>
+                    </div>
+                    {m.destinatarioPessoa === painel.pessoa && m.status === 'PENDENTE' && (
+                      <button type="button" className="pl-btn" onClick={() => void confirmarMensagem(m.id, 'RECEBIDA')}>Confirmar recebimento</button>
+                    )}
+                    {m.destinatarioPessoa === painel.pessoa && (m.status === 'PENDENTE' || m.status === 'RECEBIDA') && (
+                      <button type="button" className="pl-btn pl-btn-primary" onClick={() => void confirmarMensagem(m.id, 'CONCLUIDA')}>Concluir</button>
+                    )}
+                  </div>
+                  <p style={{ margin: '6px 0 0', color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{m.mensagem}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         <Detalhes titulo="Como o agente de cada pessoa obedece">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             <li>O Muse pessoal de cada pessoa lê as diretivas dela em <code>GET /pro-labore/muse-pessoal/diretivas</code> (chave pessoal, isolamento por pessoa) e o briefing já traz quantas estão abertas/vencidas.</li>
@@ -186,6 +314,8 @@ export default function CentralUltronPage() {
             <li>Diretiva tem precedência operacional sobre sugestão do agente. Informação do sistema, o agente busca primeiro no ARIES/Ultron pela ponte; a conversa pessoal continua livre.</li>
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
+            <li>Doutrina ARIES: leitura obrigatória antes de responder sobre o sistema. O agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
+            <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>
       </div>

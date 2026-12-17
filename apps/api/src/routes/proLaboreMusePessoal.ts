@@ -33,15 +33,18 @@ import {
 import {
   lerAnotacoes, lerAtividades, lerBriefing, lerBusca, lerCatalogo, lerComercial, lerConfiguracoes,
   lerConversaDetalhe, lerCrm, lerDefinicoes, lerDisparo, lerEquipe, lerEstoque, lerEstudos,
-  lerEu, lerEvolucao, lerFunil, lerGargalos, lerHome, lerIndicadores, lerInteligencia, lerLeadDetalhe,
+  lerDoutrinaAtual, lerEu, lerEvolucao, lerFunil, lerGargalos, lerHome, lerIndicadores, lerInteligencia, lerLeadDetalhe,
   lerPainel, lerPlaybook, lerRelatorios, lerResumo, lerSocial, lerTrafego, lerWhatsapp,
   type CtxPonte, type ParamsPonte,
 } from '../lib/musePessoalLeituras'
 import {
-  HIERARQUIA_ULTRON, compararDiretivas, destinatariosDoAlvo, diretivaAberta, podeCancelarDiretiva,
-  podeCriarDiretiva, podeCriarDiretivaPelaPonte, statusEfetivoDiretiva, transicaoConfirmacao,
-  validarEntradaDiretiva, veCentralInteira,
+  HIERARQUIA_ULTRON, LIVRO_REGRAS_CORPORATIVAS, compararDiretivas, destinatariosDoAlvo, diretivaAberta,
+  doutrinaDesatualizada, podeCancelarDiretiva, podeCriarDiretiva, podeCriarDiretivaPelaPonte,
+  podeEnviarMensagemAgente, proximaVersaoDoutrina, statusEfetivoDiretiva, transicaoConfirmacao,
+  validarEntradaDiretiva, validarMensagemAgente, validarPublicacaoDoutrina,
+  veAuditoriaMensagens, veCentralInteira,
 } from '../lib/centralUltron'
+import { randomUUID } from 'node:crypto'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -237,18 +240,33 @@ router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response)
   semCache(res)
   const c = req.museSessao!
   const inteira = veCentralInteira(c.papel)
-  const [diretivas, pessoas] = await Promise.all([
+  const auditoria = veAuditoriaMensagens(c.papel)
+  const [diretivas, pessoas, mensagens, doutrina, confirmacoesDoutrina] = await Promise.all([
     prisma.ultronDiretiva.findMany({
       where: { usuarioId: c.usuarioId, ...(inteira ? {} : { destinatarios: { some: { pessoa: c.pessoa } } }) },
       orderBy: { criadoEm: 'desc' }, take: 100, select: selectDiretiva,
     }),
+    // Nomes/ids da equipe ativa: todo mundo precisa escolher destinatário
+    // de mensagem entre agentes; dado de produção continua por papel.
+    prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, ativo: true }, select: { id: true, nome: true, papel: true }, orderBy: { nome: 'asc' } }),
+    prisma.ultronMensagemAgente.findMany({
+      where: {
+        usuarioId: c.usuarioId,
+        ...(auditoria ? {} : { OR: [{ destinatarioPessoa: c.pessoa }, { remetentePessoa: c.pessoa }] }),
+      },
+      orderBy: { criadoEm: 'desc' }, take: 100, select: selectMensagem,
+    }),
+    lerDoutrinaAtual(c.usuarioId, c.pessoa),
     inteira
-      ? prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, ativo: true }, select: { id: true, nome: true, papel: true }, orderBy: { nome: 'asc' } })
-      : Promise.resolve([] as Array<{ id: string; nome: string; papel: string }>),
+      ? prisma.ultronDoutrinaConfirmacao.findMany({ where: { usuarioId: c.usuarioId }, select: { pessoa: true, versao: true, confirmadaEm: true } })
+      : Promise.resolve([] as Array<{ pessoa: string; versao: number; confirmadaEm: Date }>),
   ])
   const nomes = new Map(pessoas.map(p => [p.id, p.nome]))
   if (!inteira) {
-    const ids = [...new Set(diretivas.flatMap(d => d.destinatarios.map(x => x.pessoa)).filter(p => p !== 'EQUIPE'))]
+    const ids = [...new Set([
+      ...diretivas.flatMap(d => d.destinatarios.map(x => x.pessoa)),
+      ...mensagens.flatMap(m => [m.remetentePessoa, m.destinatarioPessoa]),
+    ].filter(p => p !== 'EQUIPE'))]
     const vs = ids.length ? await prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, id: { in: ids } }, select: { id: true, nome: true } }) : []
     for (const v of vs) nomes.set(v.id, v.nome)
   }
@@ -261,11 +279,26 @@ router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response)
   res.json({
     papel: c.papel, pessoa: c.pessoa, podeCriar: podeCriarDiretiva(c.papel), veCentralInteira: inteira,
     hierarquia: HIERARQUIA_ULTRON,
+    livroRegras: LIVRO_REGRAS_CORPORATIVAS,
+    veAuditoriaMensagens: auditoria,
+    podeEnviarMensagemEquipe: podeEnviarMensagemAgente(c.papel, 'EQUIPE'),
     pessoas: pessoas.map(p => ({ id: p.id, nome: p.nome, papel: p.papel })),
     diretivas: itens,
+    mensagens: mensagens.map(m => dtoMensagem(m, nomes)),
+    doutrina,
+    podePublicarDoutrina: c.papel === 'DONO',
+    agentesDoutrina: inteira ? [
+      { pessoa: 'EQUIPE', nome: 'Agente do dono (Ultron)', versaoConfirmada: confirmacoesDoutrina.find(x => x.pessoa === 'EQUIPE')?.versao ?? null, desatualizado: doutrinaDesatualizada(confirmacoesDoutrina.find(x => x.pessoa === 'EQUIPE')?.versao, doutrina.versao) },
+      ...pessoas.map(pessoa => ({
+        pessoa: pessoa.id, nome: pessoa.nome,
+        versaoConfirmada: confirmacoesDoutrina.find(x => x.pessoa === pessoa.id)?.versao ?? null,
+        desatualizado: doutrinaDesatualizada(confirmacoesDoutrina.find(x => x.pessoa === pessoa.id)?.versao, doutrina.versao),
+      })),
+    ] : [],
     resumo: {
       minhasAbertas: itens.filter(d => d.meuStatus && diretivaAberta(d.meuStatus)).length,
       minhasVencidas: itens.filter(d => d.meuStatus === 'VENCIDA').length,
+      mensagensPendentes: mensagens.filter(m => m.destinatarioPessoa === c.pessoa && (m.status === 'PENDENTE' || m.status === 'RECEBIDA')).length,
       total: itens.length,
     },
   })
@@ -306,6 +339,149 @@ router.post('/central-ultron/diretivas/:id/confirmar', ...baseSessao, async (req
   const c = req.museSessao!
   const r = await confirmarDiretivaCentral(c.usuarioId, c.pessoa, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
   if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.json(r.resultado)
+})
+
+// ---------- Central Ultron: mensagens agente <-> agente ----------
+
+const selectMensagem = {
+  id: true, grupoId: true, remetentePessoa: true, remetentePapel: true, destinatarioPessoa: true,
+  alvoTipo: true, assunto: true, mensagem: true, prioridade: true, emRespostaAId: true,
+  status: true, recebidaEm: true, concluidaEm: true, criadoEm: true,
+} as const
+type MensagemLinha = {
+  id: string; grupoId: string; remetentePessoa: string; remetentePapel: string; destinatarioPessoa: string
+  alvoTipo: string; assunto: string; mensagem: string; prioridade: string; emRespostaAId: string | null
+  status: string; recebidaEm: Date | null; concluidaEm: Date | null; criadoEm: Date
+}
+const dtoMensagem = (m: MensagemLinha, nomes: Map<string, string>) => ({
+  ...m,
+  remetenteNome: m.remetentePessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.remetentePessoa) ?? 'Agente da equipe',
+  destinatarioNome: m.destinatarioPessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.destinatarioPessoa) ?? 'Agente da equipe',
+})
+
+async function enviarMensagemAgente(
+  usuarioId: string, remetentePessoa: string, remetentePapel: string, corpo: unknown,
+): Promise<{ ok: true; grupoId: string; mensagens: MensagemLinha[] } | { ok: false; status: number; erro: string }> {
+  const v = validarMensagemAgente(corpo)
+  if (!v.ok) return { ok: false, status: 400, erro: v.erro }
+  if (!podeEnviarMensagemAgente(remetentePapel, v.dados.alvoTipo)) {
+    return { ok: false, status: 403, erro: 'Seu papel envia mensagem de agente só para uma pessoa. Equipe/todos é supervisor ou dono.' }
+  }
+  const equipe = await prisma.vendedor.findMany({ where: { usuarioId, ativo: true }, select: { id: true } })
+  const pessoas = destinatariosDoAlvo(v.dados.alvoTipo, v.dados.pessoaId, equipe.map(x => x.id))
+    .filter(pessoa => pessoa !== remetentePessoa)
+  if (v.dados.alvoTipo === 'PESSOA' && v.dados.pessoaId !== 'EQUIPE' && !equipe.some(x => x.id === v.dados.pessoaId)) {
+    return { ok: false, status: 404, erro: 'Pessoa não encontrada na equipe ativa desta loja.' }
+  }
+  if (!pessoas.length) return { ok: false, status: 400, erro: 'Nenhum destinatário válido (não dá para mandar para o próprio agente).' }
+  if (v.dados.emRespostaAId) {
+    const original = await prisma.ultronMensagemAgente.findFirst({
+      where: { id: v.dados.emRespostaAId, usuarioId }, select: { id: true },
+    })
+    if (!original) return { ok: false, status: 404, erro: 'Mensagem original não encontrada nesta loja.' }
+  }
+  const grupoId = randomUUID()
+  await prisma.ultronMensagemAgente.createMany({
+    data: pessoas.map(destinatarioPessoa => ({
+      grupoId, usuarioId, remetentePessoa, remetentePapel, destinatarioPessoa,
+      alvoTipo: v.dados.alvoTipo, assunto: v.dados.assunto, mensagem: v.dados.mensagem,
+      prioridade: v.dados.prioridade, emRespostaAId: v.dados.emRespostaAId,
+    })),
+  })
+  const mensagens = await prisma.ultronMensagemAgente.findMany({
+    where: { grupoId, usuarioId }, orderBy: { criadoEm: 'asc' }, select: selectMensagem,
+  })
+  return { ok: true, grupoId, mensagens }
+}
+
+async function confirmarMensagemAgente(usuarioId: string, pessoa: string, mensagemId: string, acao: unknown) {
+  const linha = await prisma.ultronMensagemAgente.findFirst({
+    where: { id: mensagemId, usuarioId, destinatarioPessoa: pessoa },
+    select: { id: true, status: true },
+  })
+  if (!linha) return { ok: false as const, status: 404, erro: 'Mensagem não encontrada para o seu agente.' }
+  const novo = transicaoConfirmacao(linha.status, String(acao ?? ''))
+  if (!novo) return { ok: false as const, status: 409, erro: 'Confirmação inválida para o status atual (use RECEBIDA ou CONCLUIDA).' }
+  const agora = new Date()
+  const atualizada = await prisma.ultronMensagemAgente.update({
+    where: { id: linha.id },
+    data: novo === 'RECEBIDA' ? { status: novo, recebidaEm: agora } : { status: novo, concluidaEm: agora, recebidaEm: linha.status === 'PENDENTE' ? agora : undefined },
+    select: { id: true, status: true, recebidaEm: true, concluidaEm: true },
+  })
+  return { ok: true as const, resultado: atualizada }
+}
+
+// Sessão: enviar ao agente de pessoa/equipe e confirmar as recebidas. A
+// lista/auditoria vai no GET /central-ultron (dono vê todas; demais, as suas).
+router.post('/central-ultron/mensagens', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const r = await enviarMensagemAgente(c.usuarioId, c.pessoa, c.papel, req.body ?? {})
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  const pessoas = await prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId }, select: { id: true, nome: true } })
+  const nomes = new Map(pessoas.map(p => [p.id, p.nome]))
+  res.status(201).json({ grupoId: r.grupoId, mensagens: r.mensagens.map(m => dtoMensagem(m, nomes)) })
+})
+
+router.post('/central-ultron/mensagens/:id/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const r = await confirmarMensagemAgente(c.usuarioId, c.pessoa, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.json(r.resultado)
+})
+
+// ---------- Doutrina ARIES: publicar (dono) e confirmar versão ----------
+
+async function confirmarDoutrina(usuarioId: string, pessoa: string, versaoBruta: unknown) {
+  const atual = await lerDoutrinaAtual(usuarioId, pessoa)
+  const versao = Number(versaoBruta)
+  if (!Number.isInteger(versao) || versao < 1) return { ok: false as const, status: 400, erro: 'Informe a versão da Doutrina ARIES lida.' }
+  if (versao !== atual.versao) {
+    return {
+      ok: false as const, status: 409,
+      erro: versao < atual.versao
+        ? `Agente desatualizado: a Doutrina ARIES vigente é a v${atual.versao}. Releia e confirme a v${atual.versao}.`
+        : `Versão inexistente: a Doutrina ARIES vigente é a v${atual.versao}.`,
+      versaoAtual: atual.versao,
+    }
+  }
+  const agora = new Date()
+  await prisma.ultronDoutrinaConfirmacao.upsert({
+    where: { usuarioId_pessoa: { usuarioId, pessoa } },
+    create: { usuarioId, pessoa, versao, confirmadaEm: agora },
+    update: { versao, confirmadaEm: agora },
+  })
+  return { ok: true as const, resultado: { pessoa, versaoConfirmada: versao, versaoAtual: atual.versao, desatualizado: false, confirmadaEm: agora } }
+}
+
+router.post('/central-ultron/doutrina', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono publica nova versão da Doutrina ARIES.' }); return }
+  const v = validarPublicacaoDoutrina(req.body ?? {})
+  if (!v.ok) { res.status(400).json({ error: v.erro }); return }
+  const maior = await prisma.ultronDoutrinaVersao.aggregate({ where: { usuarioId: c.usuarioId }, _max: { versao: true } })
+  const versao = proximaVersaoDoutrina(maior._max.versao)
+  await prisma.$transaction([
+    prisma.ultronDoutrinaVersao.updateMany({ where: { usuarioId: c.usuarioId, ativa: true }, data: { ativa: false } }),
+    prisma.ultronDoutrinaVersao.create({
+      data: {
+        usuarioId: c.usuarioId, versao, titulo: v.dados.titulo, regras: v.dados.regras,
+        diretrizes: v.dados.diretrizes, informacoes: v.dados.informacoes,
+        publicadaPorPessoa: c.pessoa, publicadaPorPapel: c.papel,
+      },
+    }),
+  ])
+  res.status(201).json(await lerDoutrinaAtual(c.usuarioId, c.pessoa))
+})
+
+router.post('/central-ultron/doutrina/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const r = await confirmarDoutrina(c.usuarioId, c.pessoa, (req.body as { versao?: unknown } | undefined)?.versao)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro, versaoAtual: r.versaoAtual }); return }
   res.json(r.resultado)
 })
 
@@ -446,10 +622,10 @@ function rotaAba(caminho: string, aba: string, leitor: LeitorAba, periodoPadrao 
 }
 
 // Transversal. /eu mantém campos no topo (compatibilidade) + catálogo.
-router.get('/muse-pessoal/eu', ...basePonte, exigeAba('eu'), (req: Request, res: Response) => {
+router.get('/muse-pessoal/eu', ...basePonte, exigeAba('eu'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   res.json(mascararProfundo({
-    ...lerEu(ctx),
+    ...(await lerEu(ctx)),
     leituras: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).flatMap(a => a.endpoints),
   }))
 })
@@ -569,6 +745,8 @@ router.get('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), 
     versao: 2, aba: 'central-ultron', geradoEm: agora,
     escopoAplicado: { papel: ctx.papel, escopoDados: ctx.escopoDados, pessoa: pessoaFiltro ?? 'EQUIPE' },
     hierarquia: HIERARQUIA_ULTRON,
+    livroRegras: LIVRO_REGRAS_CORPORATIVAS,
+    doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
     resumo: {
       abertas: itens.filter(i => diretivaAberta(i.status)).length,
       vencidas: itens.filter(i => i.status === 'VENCIDA').length,
@@ -615,8 +793,81 @@ router.post('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'),
   }))
 })
 
+// Doutrina ARIES pela ponte: leitura obrigatória antes de responder sobre o
+// sistema; o agente confirma a versão e desatualizado fica sinalizado.
+router.get('/muse-pessoal/doutrina', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  res.json(mascararProfundo({
+    versao: 2, aba: 'central-ultron', geradoEm: new Date(),
+    hierarquia: HIERARQUIA_ULTRON, livroRegras: LIVRO_REGRAS_CORPORATIVAS,
+    doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
+  }))
+})
+
+router.post('/muse-pessoal/doutrina/confirmar', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const r = await confirmarDoutrina(ctx.usuarioId, ctx.pessoaChave, (req.body as { versao?: unknown } | undefined)?.versao)
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'doutrina/confirmar', resultado: r.ok ? 'CONFIRMADA' : 'NEGADO_CONFIRMACAO',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro, versaoAtual: r.versaoAtual }); return }
+  res.json(r.resultado)
+})
+
+// Canal agente <-> agente mediado pela Central: auditado, por papel, sem
+// WhatsApp para pessoas. Dono lê a auditoria completa; os demais, as suas.
+router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const limite = limiteMuse(req.query.limite)
+  if (limite === null) { res.status(400).json({ error: 'limite deve ser de 1 a 100.' }); return }
+  const auditoria = veAuditoriaMensagens(ctx.papel)
+  const todas = req.query.status === 'todas'
+  const linhas = await prisma.ultronMensagemAgente.findMany({
+    where: {
+      usuarioId: ctx.usuarioId,
+      ...(auditoria ? {} : { OR: [{ destinatarioPessoa: ctx.pessoaChave }, { remetentePessoa: ctx.pessoaChave }] }),
+      ...(todas ? {} : { status: { in: ['PENDENTE', 'RECEBIDA'] } }),
+    },
+    orderBy: { criadoEm: 'desc' }, take: limite, select: selectMensagem,
+  })
+  res.json(mascararProfundo({
+    versao: 2, aba: 'central-ultron', geradoEm: new Date(),
+    escopoAplicado: { papel: ctx.papel, auditoriaCompleta: auditoria },
+    livroRegras: LIVRO_REGRAS_CORPORATIVAS,
+    doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
+    resumo: {
+      pendentesParaMim: linhas.filter(m => m.destinatarioPessoa === ctx.pessoaChave && m.status === 'PENDENTE').length,
+      total: linhas.length,
+    },
+    mensagens: linhas.map(m => ({ ...m, confirmarEm: `/pro-labore/muse-pessoal/mensagens/${m.id}/confirmar` })),
+  }))
+})
+
+router.post('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const r = await enviarMensagemAgente(ctx.usuarioId, ctx.pessoaChave, ctx.papel, req.body ?? {})
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'mensagens/enviar', resultado: r.ok ? 'ENVIADA' : 'NEGADO_ENVIO',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.status(201).json(mascararProfundo({ grupoId: r.grupoId, mensagens: r.mensagens }))
+})
+
+router.post('/muse-pessoal/mensagens/:id/confirmar', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const r = await confirmarMensagemAgente(ctx.usuarioId, ctx.pessoaChave, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'mensagens/confirmar', resultado: r.ok ? 'CONFIRMADA' : 'NEGADO_CONFIRMACAO',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.json(r.resultado)
+})
+
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo) e só escreve na Central Ultron: confirmar a própria diretiva e, com a chave do dono, criar diretiva.' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo) e só escreve na Central Ultron: confirmar diretiva/mensagem/Doutrina, enviar mensagem ao agente de outra pessoa e, com a chave do dono, criar diretiva.' })
 })
 
 export default router
