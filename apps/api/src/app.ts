@@ -54,6 +54,7 @@ import proLaboreSmDesempenhoRoutes from './routes/proLaboreSmDesempenho'
 import proLaboreSmMetodoRoutes from './routes/proLaboreSmMetodo'
 import proLaboreSmCentralRoutes from './routes/proLaboreSmCentral'
 import proLaboreCopilotoRoutes from './routes/proLaboreCopiloto'
+import proLaboreMusePessoalRoutes from './routes/proLaboreMusePessoal'
 import proLaboreIntelRoutes from './routes/proLaboreIntel'
 import proLaboreSistemaRoutes from './routes/proLaboreSistema'
 import proLaboreJornadaRoutes from './routes/proLaboreJornada'
@@ -265,6 +266,7 @@ app.use('/pro-labore', proLaboreSmDesempenhoRoutes)
 app.use('/pro-labore', proLaboreSmMetodoRoutes)
 app.use('/pro-labore', proLaboreSmCentralRoutes)
 app.use('/pro-labore', proLaboreCopilotoRoutes)
+app.use('/pro-labore', proLaboreMusePessoalRoutes)
 app.use('/pro-labore', proLaboreIntelRoutes)
 app.use('/pro-labore', proLaboreSistemaRoutes)
 app.use('/pro-labore', proLaboreJornadaRoutes)

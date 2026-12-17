@@ -3,7 +3,7 @@
 // opt-in. Nada ensina sem a pessoa ligar; desligar pausa e apagar remove.
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { proLaboreApi, type CpAnotacaoPergunte, type CpMensagem } from '@/lib/proLaboreApi'
+import { proLaboreApi, type CpAnotacaoPergunte, type CpMensagem, type CpMuseToken } from '@/lib/proLaboreApi'
 
 function Ajuda({ texto }: { texto: string }) {
   const [aberto, setAberto] = useState(false)
@@ -100,6 +100,112 @@ export function PlaybookSemana() {
       <p><b style={{ color: 'var(--pl-ink-1)' }}>Exercício:</b> {c.exercicio}</p>
       <p><b style={{ color: 'var(--pl-ink-1)' }}>Critério:</b> {c.criterio}</p>
       <p className="pl-hint">Fontes: {c.fontes.join(' · ')}</p>
+      <p style={{ margin: '10px 0 0' }}><button type="button" className="pl-btn" onClick={() => void baixarPdfPlaybook(pb)}>Baixar playbook em PDF</button></p>
     </div>}
+  </section>
+}
+
+
+async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSemanal) {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const c = pb.conteudo
+  let y = 18
+  const escrever = (texto: string, tamanho = 11, negrito = false, espaco = 6) => {
+    doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setFontSize(tamanho)
+    for (const linha of doc.splitTextToSize(texto, 170) as string[]) {
+      if (y > 278) { doc.addPage(); y = 18 }
+      doc.text(linha, 20, y); y += espaco
+    }
+    y += 2
+  }
+  escrever('ARIES — Playbook da semana', 16, true, 8)
+  escrever(`Sábado ${pb.semana} · foco ${pb.foco}${pb.indiceAntes != null ? ` · índice antes ${pb.indiceAntes}` : ''}${pb.indiceDepois != null ? ` · depois ${pb.indiceDepois}` : ''}`, 10)
+  escrever(c.titulo, 13, true, 7)
+  escrever(c.situacao)
+  escrever('Passos da semana', 12, true)
+  c.passos.forEach((passo, i) => escrever(`${i + 1}. ${passo}`))
+  escrever('Abordagem pronta', 12, true); escrever(c.abordagemPronta)
+  escrever('Exercício', 12, true); escrever(c.exercicio)
+  escrever('Critério', 12, true); escrever(c.criterio)
+  escrever(`Fontes: ${c.fontes.join(' · ')}`, 9)
+  doc.save(`playbook-aries-${pb.semana}.pdf`)
+}
+
+const ESCOPOS_MUSE_UI: Array<{ chave: string; rotulo: string }> = [
+  { chave: 'briefing', rotulo: 'Briefing do dia' }, { chave: 'indicadores', rotulo: 'Indicadores' },
+  { chave: 'funil', rotulo: 'Funil' }, { chave: 'gargalos', rotulo: 'Gargalos' },
+  { chave: 'playbook', rotulo: 'Playbook da semana' }, { chave: 'anotacoes', rotulo: 'Anotações autorizadas' },
+  { chave: 'evolucao', rotulo: 'Evolução' }, { chave: 'estudos', rotulo: 'Estudos' },
+]
+const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
+
+export function PonteMusePessoal() {
+  const [tokens, setTokens] = useState<CpMuseToken[] | null>(null)
+  const [escopos, setEscopos] = useState<string[]>(ESCOPOS_MUSE_UI.map(e => e.chave))
+  const [dias, setDias] = useState(90)
+  const [nome, setNome] = useState('Meu Muse')
+  const [novaChave, setNovaChave] = useState('')
+  const [copiado, setCopiado] = useState(false)
+  const [erro, setErro] = useState('')
+  const [gerando, setGerando] = useState(false)
+  const carregar = () => proLaboreApi.copiloto.museTokens().then(d => setTokens(d.tokens)).catch(e => setErro(e instanceof Error ? e.message : 'Não foi possível carregar suas chaves'))
+  useEffect(() => { void carregar() }, [])
+  async function gerar() {
+    if (gerando || !escopos.length) return
+    setGerando(true); setErro(''); setCopiado(false)
+    try {
+      const r = await proLaboreApi.copiloto.gerarMuseToken({ nome: nome.trim() || 'Meu Muse', escopos, diasValidade: dias })
+      setNovaChave(r.token); await carregar()
+    } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível gerar a chave') } finally { setGerando(false) }
+  }
+  async function revogar(t: CpMuseToken) {
+    if (!window.confirm(`Revogar a chave ${t.prefixo} agora. Seu Muse perde o acesso na hora.`)) return
+    try { await proLaboreApi.copiloto.revogarMuseToken(t.id); if (novaChave.startsWith(t.prefixo.slice(0, -1))) setNovaChave(''); await carregar() }
+    catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível revogar') }
+  }
+  async function copiar() {
+    try { await navigator.clipboard.writeText(novaChave); setCopiado(true) } catch { setCopiado(false) }
+  }
+  return <section className="pl-card" aria-label="Conectar meu Muse" data-ponte-muse style={{ marginBottom: 14 }}>
+    {cabecalho('Conectar meu Muse pessoal', 'Chave só de leitura dos seus dados, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES em modo somente leitura: briefing, indicadores, funil, gargalos, playbook, evolução, estudos e apenas as anotações que você autorizou ensinar, sempre mascaradas. Vendedor lê só os próprios dados; o dono lê a equipe conforme o papel. A chave não escreve nada, não manda mensagem para ninguém e não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
+    {erro && <p className="pl-hint" role="alert">{erro}</p>}
+    <div style={{ display: 'grid', gap: 10, marginTop: 12, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <input className="pl-input" value={nome} onChange={e => setNome(e.target.value)} maxLength={60} aria-label="Nome da chave" style={{ flex: '1 1 180px' }} />
+        <select className="pl-input" value={dias} onChange={e => setDias(Number(e.target.value))} aria-label="Validade da chave" style={{ flex: '0 1 170px' }}>
+          <option value={30}>Vale 30 dias</option><option value={90}>Vale 90 dias</option><option value={180}>Vale 180 dias</option><option value={365}>Vale 1 ano</option>
+        </select>
+      </div>
+      <fieldset style={{ border: '1px solid var(--pl-border, #ccc)', borderRadius: 10, padding: '10px 12px', margin: 0 }}>
+        <legend style={{ padding: '0 6px', fontSize: 12.5 }}>O que seu Muse pode ler</legend>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {ESCOPOS_MUSE_UI.map(e => <label key={e.chave} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+            <input type="checkbox" checked={escopos.includes(e.chave)} onChange={ev => setEscopos(xs => ev.target.checked ? [...xs, e.chave] : xs.filter(x => x !== e.chave))} />{e.rotulo}
+          </label>)}
+        </div>
+      </fieldset>
+      <div><button type="button" className="pl-btn pl-btn-primary" disabled={gerando || !escopos.length} onClick={() => void gerar()}>{gerando ? 'Gerando…' : 'Gerar minha chave'}</button></div>
+      {novaChave && <div role="status" style={{ border: '1px solid var(--pl-border, #ccc)', borderRadius: 10, padding: '12px 14px' }}>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Copie agora, ela não aparece de novo.</b>
+        <code style={{ display: 'block', wordBreak: 'break-all', margin: '8px 0', fontSize: 12.5 }}>{novaChave}</code>
+        <button type="button" className="pl-btn" onClick={() => void copiar()}>{copiado ? 'Copiada' : 'Copiar chave'}</button>
+        <ol style={{ paddingLeft: 18, margin: '12px 0 0', display: 'grid', gap: 5 }}>
+          <li>No seu Muse, crie um conector personalizado (custom connector) para o host <code>api.ariessalessystems.app</code>.</li>
+          <li>Autenticação por chave de API no cabeçalho <code>Authorization</code>, com o valor <code>Bearer</code> seguido da sua chave.</li>
+          <li>Peça a leitura completa em <code>GET /pro-labore/muse-pessoal/resumo</code> ou uma parte em <code>briefing</code>, <code>indicadores</code>, <code>funil</code>, <code>gargalos</code>, <code>playbook</code>, <code>anotacoes</code>, <code>evolucao</code> e <code>estudos</code> no mesmo caminho.</li>
+          <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>: a resposta mostra seu papel, seus escopos e confirma somente leitura.</li>
+        </ol>
+      </div>}
+      {tokens === null && !erro && <p className="pl-hint" style={{ margin: 0 }}>Carregando suas chaves…</p>}
+      {tokens?.length === 0 && <p style={{ margin: 0 }}>Você ainda não tem chave. Gere a primeira acima e conecte seu Muse.</p>}
+      {tokens?.map(t => <div key={t.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between', borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <b style={{ color: 'var(--pl-ink-1)' }}>{t.nome || 'Meu Muse'}</b> <code style={{ fontSize: 12 }}>{t.prefixo}</code>
+          <div className="pl-hint">{t.revogadoEm ? `revogada em ${dataCurta(t.revogadoEm)}` : t.ativo ? `ativa até ${dataCurta(t.expiraEm)}` : `expirou em ${dataCurta(t.expiraEm)}`} · último uso {dataCurta(t.ultimoUsoEm)} · lê {t.escopos.join(', ')}</div>
+        </div>
+        {t.ativo && <button type="button" className="pl-btn" onClick={() => void revogar(t)}>Revogar</button>}
+      </div>)}
+    </div>
   </section>
 }

@@ -7,7 +7,7 @@ import { abaPorChave } from '@/lib/abasAries'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
 import { PergunteChat } from '../_padrao/PergunteChat'
 import { BriefingHoje } from './BriefingHoje'
-import { AgentePessoal, AnotacoesQueEnsinam, PlaybookSemana } from './AgentePessoal'
+import { AgentePessoal, AnotacoesQueEnsinam, PlaybookSemana, PonteMusePessoal } from './AgentePessoal'
 
 function Conteudo() {
   const q = useSearchParams().get('q') ?? undefined
@@ -20,6 +20,7 @@ function Conteudo() {
         <PlaybookSemana />
         <AgentePessoal />
         <AnotacoesQueEnsinam />
+        <PonteMusePessoal />
         <PergunteChat inicial={q} />
         <Detalhes titulo="Como o ARIES responde">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
