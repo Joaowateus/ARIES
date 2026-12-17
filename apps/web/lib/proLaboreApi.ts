@@ -1073,11 +1073,14 @@ export const proLaboreApi = {
     usarSugestao: (id: string, indice: number, editada?: boolean) => request<CpSugestao>(`/pro-labore/copiloto/sugestoes/${id}/usar`, { method: 'POST', body: JSON.stringify({ indice, editada }) }),
     avaliarSugestao: (id: string, util: boolean) => request<CpSugestao>(`/pro-labore/copiloto/sugestoes/${id}/feedback`, { method: 'POST', body: JSON.stringify({ util }) }),
     chat: () => request<{ mensagens: CpMensagem[]; iaLigada: boolean }>('/pro-labore/copiloto/chat'),
-    enviarChat: (texto: string) => request<{ mensagem: CpMensagem; lembrados: string[] }>('/pro-labore/copiloto/chat', { method: 'POST', body: JSON.stringify({ texto }) }),
+    enviarChat: (texto: string) => request<{ mensagem: CpMensagem; lembrados: string[]; fontes: string[] }>('/pro-labore/copiloto/chat', { method: 'POST', body: JSON.stringify({ texto }) }),
     memoria: () => request<CpMemoria[]>('/pro-labore/copiloto/memoria'),
     criarMemoria: (tipo: CpTipoMemoria, texto: string) => request<CpMemoria>('/pro-labore/copiloto/memoria', { method: 'POST', body: JSON.stringify({ tipo, texto }) }),
     editarMemoria: (id: string, data: { texto?: string; ativa?: boolean }) => request<CpMemoria>(`/pro-labore/copiloto/memoria/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     apagarMemoria: (id: string) => request<{ ok: boolean }>(`/pro-labore/copiloto/memoria/${id}`, { method: 'DELETE' }),
+    anotacoesPergunte: () => request<CpAnotacaoPergunte[]>('/pro-labore/copiloto/pergunte/anotacoes'),
+    ensinarAnotacao: (id: string, ativa: boolean) => request<{ id: string; ensinando: boolean; memoriaId: string }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/ensinar`, { method: 'POST', body: JSON.stringify({ ativa }) }),
+    apagarAprendizadoAnotacao: (id: string) => request<{ ok: boolean; apagado: boolean }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/aprendizado`, { method: 'DELETE' }),
     perfil: () => request<CpPerfil & { whatsappDisponivel: boolean }>('/pro-labore/copiloto/perfil'),
     salvarPerfil: (data: Partial<Pick<CpPerfil, 'nivel' | 'minutosEstudoDia' | 'objetivo' | 'whatsappDiario'>>) => request<CpPerfil>('/pro-labore/copiloto/perfil', { method: 'PUT', body: JSON.stringify(data) }),
   },
@@ -3386,6 +3389,7 @@ export interface CpConversa {
   mensagens: Array<{ id: string; remetente: string; texto: string; criadoEm: string }>; sugestao: CpSugestao | null; conteudos: CpConteudo[]
 }
 export interface CpMensagem { id: string; autor: 'USUARIO' | 'COPILOTO'; texto: string; origem: string | null; criadoEm: string }
+export interface CpAnotacaoPergunte { id: string; titulo: string | null; trecho: string; atualizadoEm: string; ensinando: boolean; memoriaId: string | null }
 export interface CpMemoria { id: string; tipo: CpTipoMemoria; texto: string; natureza: 'FATO' | 'HIPOTESE' | 'PEDIDO'; origem: 'USUARIO' | 'COPILOTO' | 'RESULTADO'; ativa: boolean; criadoEm: string; atualizadoEm: string }
 
 

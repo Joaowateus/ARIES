@@ -18,6 +18,7 @@ import { sugestaoModelo } from '../lib/copilotoModelos'
 import { semDinheiro } from '../lib/smIA'
 import { respostasAtivas, respostasDaLojaParaIA, respostasParaIA, sugestoesDaBase, textoParaIA, ultimasDoCliente } from '../lib/assistenteRespostas'
 import { Prisma } from '@prisma/client'
+import { chaveAnotacao, textoDaAnotacaoParaMemoria } from '../lib/perguntePessoal'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -344,8 +345,8 @@ const chatSchema = z.object({ texto: z.string().trim().min(1, 'Escreva uma mensa
 router.post('/copiloto/chat', ...base, soDaPessoa, escrita, async (req: Request, res: Response) => {
   const p = chatSchema.safeParse(req.body); if (!p.success) { erroValidacao(res, p.error); return }
   const c = req.copiloto!
-  const { mensagem, lembrados } = await conversarComCopiloto(c, p.data.texto)
-  res.status(201).json({ mensagem, lembrados })
+  const { mensagem, lembrados, fontes } = await conversarComCopiloto(c, p.data.texto)
+  res.status(201).json({ mensagem, lembrados, fontes })
 })
 
 // ---------- Memória ----------
@@ -374,6 +375,39 @@ router.delete('/copiloto/memoria/:id', ...base, soDaPessoa, escrita, async (req:
   const r = await prisma.copilotoMemoria.deleteMany({ where: { id: String(req.params.id), usuarioId: c.usuarioId, pessoa: c.pessoa } })
   if (!r.count) { res.status(404).json({ error: 'Memória não encontrada' }); return }
   res.json({ ok: true })
+})
+
+
+// ---------- Pergunte pessoal: anotações que ensinam (opt-in) ----------
+// Só a própria pessoa, só as anotações dela, e só ensina quem ligar.
+// Desligar pausa o aprendizado; apagar remove a memória derivada.
+const vendedorDasNotas = (c: Contexto) => c.pessoa === EQUIPE ? null : c.pessoa
+router.get('/copiloto/pergunte/anotacoes', ...base, soDaPessoa, async (req: Request, res: Response) => {
+  const c = req.copiloto!
+  const [notas, memorias] = await Promise.all([
+    prisma.nota.findMany({ where: { usuarioId: c.usuarioId, vendedorId: vendedorDasNotas(c), reuniaoId: null }, orderBy: { atualizadoEm: 'desc' }, take: 30, select: { id: true, titulo: true, conteudo: true, atualizadoEm: true } }),
+    prisma.copilotoMemoria.findMany({ where: { usuarioId: c.usuarioId, pessoa: c.pessoa, chave: { startsWith: 'anotacao:' } }, select: { id: true, chave: true, ativa: true } }),
+  ])
+  const porChave = new Map(memorias.map(m => [m.chave, m]))
+  res.json(notas.map(n => { const m = porChave.get(chaveAnotacao(n.id)); return { id: n.id, titulo: n.titulo, trecho: n.conteudo.replace(/\s+/g, ' ').trim().slice(0, 180), atualizadoEm: n.atualizadoEm, ensinando: !!m?.ativa, memoriaId: m?.id ?? null } }))
+})
+router.post('/copiloto/pergunte/anotacoes/:id/ensinar', ...base, soDaPessoa, escrita, async (req: Request, res: Response) => {
+  const p = z.object({ ativa: z.boolean() }).safeParse(req.body); if (!p.success) { erroValidacao(res, p.error); return }
+  const c = req.copiloto!
+  const nota = await prisma.nota.findFirst({ where: { id: String(req.params.id), usuarioId: c.usuarioId, vendedorId: vendedorDasNotas(c) } })
+  if (!nota) { res.status(404).json({ error: 'Anotação não encontrada' }); return }
+  const chave = chaveAnotacao(nota.id)
+  const existente = await prisma.copilotoMemoria.findFirst({ where: { usuarioId: c.usuarioId, pessoa: c.pessoa, chave } })
+  const texto = textoDaAnotacaoParaMemoria(nota.titulo, nota.conteudo)
+  const memoria = existente
+    ? await prisma.copilotoMemoria.update({ where: { id: existente.id }, data: { texto, ativa: p.data.ativa } })
+    : await prisma.copilotoMemoria.create({ data: { usuarioId: c.usuarioId, pessoa: c.pessoa, chave, tipo: 'APRENDIZADO', texto, natureza: 'PEDIDO', origem: 'USUARIO', ativa: p.data.ativa } })
+  res.json({ id: nota.id, ensinando: memoria.ativa, memoriaId: memoria.id })
+})
+router.delete('/copiloto/pergunte/anotacoes/:id/aprendizado', ...base, soDaPessoa, escrita, async (req: Request, res: Response) => {
+  const c = req.copiloto!
+  const r = await prisma.copilotoMemoria.deleteMany({ where: { usuarioId: c.usuarioId, pessoa: c.pessoa, chave: chaveAnotacao(String(req.params.id)) } })
+  res.json({ ok: true, apagado: r.count > 0 })
 })
 
 // ---------- Perfil ----------

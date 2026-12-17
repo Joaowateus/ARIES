@@ -14,6 +14,7 @@ export interface ResultadoChat {
   resposta: string
   origem: 'IA' | 'MODELO'
   lembrados: string[]
+  fontes: string[]
 }
 
 export async function conversarComCopiloto(c: { usuarioId: string; pessoa: string; nome: string }, pergunta: string): Promise<ResultadoChat> {
@@ -21,6 +22,7 @@ export async function conversarComCopiloto(c: { usuarioId: string; pessoa: strin
   const lembrete = pedidoDeMemoria(pergunta)
   let resposta: string, origem: 'IA' | 'MODELO' = 'MODELO'
   const lembrados: string[] = []
+  const fontes = ['Seu briefing e gargalos de hoje', 'Sua fila e plano do dia', 'Sua memória pessoal e anotações que você autorizou ensinar']
   if (lembrete) {
     await prisma.copilotoMemoria.create({ data: { usuarioId: c.usuarioId, pessoa: c.pessoa, tipo: 'PREFERENCIA', texto: lembrete, natureza: 'PEDIDO', origem: 'USUARIO' } })
     lembrados.push(lembrete)
@@ -56,5 +58,5 @@ export async function conversarComCopiloto(c: { usuarioId: string; pessoa: strin
     }
   }
   const mensagem = await prisma.copilotoMensagem.create({ data: { usuarioId: c.usuarioId, pessoa: c.pessoa, autor: 'COPILOTO', texto: resposta, origem } })
-  return { mensagem, resposta, origem, lembrados }
+  return { mensagem, resposta, origem, lembrados, fontes }
 }
