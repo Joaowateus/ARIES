@@ -107,7 +107,7 @@ export function Linha({ rotulo, valor, max, cor, sufixo = '', onClick }: { rotul
     <b>{valor}{sufixo}</b>
   </>
   return onClick
-    ? <button type="button" className="hp-row hp-row-btn" onClick={onClick} aria-label={`Abrir: ${rotulo} (${valor}${sufixo})`}>{conteudo}</button>
+    ? <button type="button" className="hp-row hp-row-btn" onClick={onClick} title={rotulo} aria-label={`Abrir: ${rotulo} (${valor}${sufixo})`}>{conteudo}</button>
     : <div className="hp-row">{conteudo}</div>
 }
 
@@ -139,11 +139,16 @@ export function Funil({ etapas, taxas, metas, gargalo, onEtapa }: { etapas: Arra
 export function BarraPontos({ criterios }: { criterios: Record<'proxima_acao' | 'etapa' | 'dados' | 'interacao', [number, number]> }) {
   const ordem: Array<keyof typeof criterios> = ['proxima_acao', 'etapa', 'dados', 'interacao']
   const tons = ['rgba(236,236,239,.95)', 'rgba(236,236,239,.7)', 'rgba(236,236,239,.5)', 'rgba(236,236,239,.35)']
-  const ganho = ordem.reduce((s, k) => s + criterios[k][0], 0)
+  // Clamp 0–100: ponto fora da faixa (dado torto) nunca vira segmento negativo
+  // nem estoura a barra; o que falta é rotulado "faltam X", não "−X".
+  const clamp = (n: number, max: number) => Math.min(Math.max(n, 0), Math.max(max, 0))
+  const pontos = ordem.map(k => clamp(criterios[k][0], criterios[k][1]))
+  const ganho = Math.min(pontos.reduce((s, n) => s + n, 0), 100)
+  const faltam = 100 - ganho
   return (
-    <div style={{ position: 'relative', height: 30, borderRadius: 9, display: 'flex', overflow: 'hidden', marginTop: 16 }}>
-      {ordem.map((k, i) => criterios[k][0] > 0 && <i key={k} title={`${k.replace('_', ' ')}: ${criterios[k][0]} de ${criterios[k][1]}`} style={{ width: `${criterios[k][0]}%`, background: tons[i], display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 750, color: '#0a0b0e', fontStyle: 'normal' }}>{criterios[k][0]}</i>)}
-      <i style={{ flex: 1, background: 'rgba(255,133,137,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 750, color: '#ffd0d2', fontStyle: 'normal' }}>−{100 - ganho}</i>
+    <div style={{ position: 'relative', height: 30, borderRadius: 9, display: 'flex', overflow: 'hidden', marginTop: 16 }} role="img" aria-label={`Organização: ${ganho} de 100 pontos, faltam ${faltam}`}>
+      {ordem.map((k, i) => pontos[i] > 0 && <i key={k} title={`${k.replace('_', ' ')}: ${pontos[i]} de ${criterios[k][1]}`} style={{ width: `${pontos[i]}%`, background: tons[i], display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 750, color: '#0a0b0e', fontStyle: 'normal' }}>{pontos[i]}</i>)}
+      {faltam > 0 && <i title={`Faltam ${faltam} pontos para 100`} style={{ flex: 1, background: 'rgba(255,133,137,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 750, color: '#ffd0d2', fontStyle: 'normal', whiteSpace: 'nowrap' }}>{faltam >= 18 ? `faltam ${faltam}` : faltam}</i>}
     </div>
   )
 }
