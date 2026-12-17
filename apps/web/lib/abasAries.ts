@@ -65,7 +65,8 @@ export const ABAS: AbaAries[] = [
   // Sistema
   { chave: 'configuracoes', nome: 'Configurações', grupo: 'Sistema', href: '/pro-labore/configuracoes', paraQuem: 'Dono', pergunta: 'Como o sistema está configurado?', acaoPrincipal: 'Ajustar e conectar', numeros: [], lente: 'configuracoes', papeis: ['DONO'], tambem: ['/pro-labore/equipe/acessos'] },
 ]
-export const GRUPOS = ['Início', 'Inteligência', 'CRM', 'Tráfego', 'Comercial', 'Estoque', 'Produtos', 'Equipe', 'Relatórios', 'Sistema'] as const
+// 17/12: Inteligência acima do Início, a pedido do João (é a primeira tela ao entrar).
+export const GRUPOS = ['Inteligência', 'Início', 'CRM', 'Tráfego', 'Comercial', 'Estoque', 'Produtos', 'Equipe', 'Relatórios', 'Sistema'] as const
 
 const bate = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
 /** A aba da página aberta (a rota mais longa que bate). */
