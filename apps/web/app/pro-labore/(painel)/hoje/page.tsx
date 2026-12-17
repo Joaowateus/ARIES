@@ -32,7 +32,7 @@ function HojeComSubabas() {
   const params = useSearchParams()
   const q = params.get('sub')
   const sub: Sub = q === 'painel' ? 'painel' : 'hoje'
-  // "Minha fila" (menu): a mesma home, na visão Eu, já rolada até a fila de hoje.
+  // ?sub=fila (link antigo da aba "Minha fila", removida do menu em 17/12): a mesma home, visão Eu, rolada até a fila.
   const fila = q === 'fila'
   // Home de produção (15/12/2026) é o Início da equipe comercial. A tela anterior saiu (pedido do dono em 15/12/2026);
   // endereços antigos como ?sub=classico também abrem a home nova.
