@@ -98,7 +98,7 @@ const APELIDOS: Record<string, string[]> = {
 }
 // PDF 04 · ícone de cada aba do menu novo (7 grupos).
 const ICONE_ABA: Record<string, NavIconName> = {
-  hoje: 'home', fila: 'flag', disparo: 'chat', pergunte: 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
+  hoje: 'home', disparo: 'chat', pergunte: 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
   'estoque-demanda': 'cart', 'pos-venda': 'file', trafego: 'funnel', 'social-media': 'at', 'origem-vendas': 'chart', equipe: 'users', desenvolvimento: 'compass',
   'rotina-auditoria': 'shield', ocorrencias: 'flag', reunioes: 'mic', 'vendas-pagamentos': 'cart', financeiro: 'wallet', 'metas-premissas': 'chart',
   'plano-crescimento': 'chart', relatorios: 'file', playbook: 'notebook', 'central-conhecimento': 'notebook', anotacoes: 'notebook', configuracoes: 'gear',
@@ -342,16 +342,15 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const itensVisiveis = grupos.flatMap(g => g.items)
   const paginasVisiveis = itensVisiveis.flatMap(paginasDo)
   const itemDoMenuAtual = itemAtual ? itensVisiveis.find(i => paginasDo(i).some(p => p.href === itemAtual.href)) : undefined
-  const abaAtual = nova ? (pathname === '/pro-labore/hoje' && subInicio === 'painel' ? abaPorChave('painel') : pathname === '/pro-labore/hoje' && subInicio === 'fila' ? abaPorChave('fila') : pathname === '/pro-labore/whatsapp' && abaQuery === 'estoque' ? abaPorChave('vitrine') : abaDaRota(pathname)) : null
+  const abaAtual = nova ? (pathname === '/pro-labore/hoje' && subInicio === 'painel' ? abaPorChave('painel') : pathname === '/pro-labore/whatsapp' && abaQuery === 'estoque' ? abaPorChave('vitrine') : abaDaRota(pathname)) : null
   const ativo = (item: NavItem) => (nova ? !!abaAtual && item.href === abaAtual.href : item === itemDoMenuAtual)
   const paginaAtual = itemAtual && bate(pathname, itemAtual.href) ? paginasVisiveis.find(p => p.href === itemAtual.href) : undefined
   const grupoAtual = nova ? abaAtual?.grupo ?? null : grupos.find(g => g.items.includes(itemDoMenuAtual as NavItem))?.label ?? null
   const abasDoTopo = !nova && itemDoMenuAtual?.abas && itemDoMenuAtual.abas.length > 1 ? itemDoMenuAtual.abas : null
   const temPagina = (item: NavItem, href: string) => paginasDo(item).some(p => p.href === href)
   // Menu pelos 9 módulos (17/11): selos somados no módulo fechado; o módulo da página aberta fica aberto.
-  // "Minha fila" (home de produção): selo com os atrasados de follow e ligação.
-  const contagem = (item: NavItem) => (item.href === '/pro-labore/hoje?sub=fila' ? followsDia.atrasados + ligacoesDia.atrasadas : 0) + (temPagina(item, '/pro-labore/leads') ? followsDia.atrasados + followsDia.hoje : 0) + (temPagina(item, '/pro-labore/ligacoes') ? ligacoesDia.atrasadas + ligacoesDia.hoje : 0) + (item.href === '/pro-labore/reunioes' && reunioesAoVivo === 0 ? pedidosReuniao : 0) + (item.href === '/pro-labore/disparo' ? disparoAprovar : 0)
-  const atrasado = (itens: NavItem[]) => itens.some(i => (i.href === '/pro-labore/hoje?sub=fila' && followsDia.atrasados + ligacoesDia.atrasadas > 0) || (temPagina(i, '/pro-labore/leads') && followsDia.atrasados > 0) || (temPagina(i, '/pro-labore/ligacoes') && ligacoesDia.atrasadas > 0))
+  const contagem = (item: NavItem) => (temPagina(item, '/pro-labore/leads') ? followsDia.atrasados + followsDia.hoje : 0) + (temPagina(item, '/pro-labore/ligacoes') ? ligacoesDia.atrasadas + ligacoesDia.hoje : 0) + (item.href === '/pro-labore/reunioes' && reunioesAoVivo === 0 ? pedidosReuniao : 0) + (item.href === '/pro-labore/disparo' ? disparoAprovar : 0)
+  const atrasado = (itens: NavItem[]) => itens.some(i => (temPagina(i, '/pro-labore/leads') && followsDia.atrasados > 0) || (temPagina(i, '/pro-labore/ligacoes') && ligacoesDia.atrasadas > 0))
   const modulosVisiveis = MODULOS.flatMap(m => { const g = gruposNovos.find(x => x.label === m.grupo); return g ? [{ chave: m.chave, nome: m.nome, rota: m.rota, href: m.chave === 'inicio' ? '/pro-labore/hoje' : g.items[0].href }] : [] })
   // Seta do módulo: abre/recolhe a lista sem sair da tela (também no módulo da página aberta).
   const alternarModulo = (label: string, contemAtivo: boolean) => {
