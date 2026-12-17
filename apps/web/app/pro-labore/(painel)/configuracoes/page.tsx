@@ -25,6 +25,7 @@ import { AceiteAjuste1Card } from './_jornada/Ajuste1'
 import { BibliotecaFrases, ConfigExpediente } from './_jornada/HojeConfig'
 import { MatrizAcoes } from './_jornada/MatrizAcoes'
 import { AceitePdf02 } from './_jornada/AceitePdf02'
+import { MetasEquipe } from '../hoje/producao/MetasEquipe'
 
 export default function ProLaboreConfiguracoesPage() {
   const { usuario } = useProLaboreAuth()
@@ -395,7 +396,7 @@ export default function ProLaboreConfiguracoesPage() {
   // de 18 mil px). Os mesmos formulários, componentes e regras de antes.
   const grupos: GrupoConfig[] = [
     { id: 'voce', rotulo: 'Seu jeito', descricao: 'Preferências que valem só para você.', corpo: <SeuJeito /> },
-    { id: 'metas', rotulo: 'Metas e limites', descricao: 'Tetos de pró-labore e comissão, metas de faturamento e as premissas da jornada.', corpo: <>{formTetos}<PremissasJornada podeEditar={dono} />{formPlano}</> },
+    { id: 'metas', rotulo: 'Metas e limites', descricao: 'Tetos de pró-labore e comissão, metas de faturamento, metas de produção e ausências da equipe e as premissas da jornada.', corpo: <>{formTetos}<div style={{ marginBottom: 20 }}><MetasEquipe aoSalvar={() => undefined} /></div><PremissasJornada podeEditar={dono} />{formPlano}</> },
     { id: 'rotina', rotulo: 'Rotina da equipe', descricao: 'Expediente, rodízio de leads, régua de cobrança e a auditoria da Agenda.', corpo: <>{dono && <ConfigExpediente />}<RodizioLeads /><ReguaCobranca podeEditar={dono} />{formAgenda}{dono && <BibliotecaFrases />}</> },
     { id: 'aries', rotulo: 'Métricas e ARIES', descricao: 'Como o ARIES mede, detecta e recomenda.', corpo: <><DicionarioMetricas podeEditar={dono} /><Detectores podeEditar={dono} />{dono && <AreasOnda4 />}<MatrizAcoes /></> },
     { id: 'whatsapp', rotulo: 'WhatsApp', descricao: 'O ARIES no WhatsApp da loja.', corpo: <AgenteWhatsapp /> },
@@ -406,7 +407,7 @@ export default function ProLaboreConfiguracoesPage() {
 }
 
 type GrupoConfig = { id: string; rotulo: string; descricao: string; corpo: ReactNode }
-const GRUPO_DA_ANCORA: Record<string, string> = { auditoria: 'dados', copia: 'dados', espaco: 'dados', armazenamento: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
+const GRUPO_DA_ANCORA: Record<string, string> = { 'metas-equipe': 'metas', auditoria: 'dados', copia: 'dados', espaco: 'dados', armazenamento: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
 
 /** Índice à esquerda (no celular, no topo) e o grupo escolhido; o grupo fica no endereço (?secao=). */
 function IndiceConfig({ grupos }: { grupos: GrupoConfig[] }) {
