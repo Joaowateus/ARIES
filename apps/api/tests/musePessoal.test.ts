@@ -32,7 +32,7 @@ test('hash confere só com a chave certa; revogada ou expirada não vale', () =>
   assert.equal(tokenMuseAtivo({ revogadoEm: null, expiraEm: agora }, agora), false)
 })
 
-test('escopos: só conhecidos, sem repetir; validade limitada', () => {
+test('escopos legados: só conhecidos, sem repetir (ignorados na leitura); validade limitada', () => {
   assert.deepEqual(limparEscoposMuse(['funil', 'briefing', 'funil', 'admin', 'escrever']), ['briefing', 'funil'])
   assert.deepEqual(limparEscoposMuse('briefing'), [])
   assert.deepEqual(limparEscoposMuse([]), [])
@@ -45,7 +45,7 @@ test('escopos: só conhecidos, sem repetir; validade limitada', () => {
   assert.equal(diasValidadeMuse(1.5), null)
 })
 
-test('isolamento: dono é equipe, vendedor só ele, pedir outra pessoa é negado', () => {
+test('isolamento legado da sessão: dono é equipe, vendedor só ele', () => {
   assert.equal(pessoaDaSessaoMuse({ papel: 'DONO' }), 'EQUIPE')
   assert.equal(pessoaDaSessaoMuse({ papel: 'VENDEDOR', vendedorId: 'v1' }), 'v1')
   assert.equal(pessoaDaSessaoMuse({ papel: 'SUPERVISOR', vendedorId: 'v2' }), 'v2')
@@ -97,4 +97,103 @@ test('funil da ponte soma etapas e estágios só em contagens', () => {
   ])
   assert.equal(r.total, 7); assert.equal(r.abertos, 5); assert.equal(r.semEtapa, 3)
   assert.equal(r.porEtapa.VENDA, 1); assert.equal(r.porEstagio.PERDIDO, 1)
+})
+
+// ---------- Sem escopos: tudo do papel, aba por aba (17/12/2026) ----------
+import {
+  ABAS_MUSE, DEFINICOES_MUSE, FALTANTES_SEM_DADOS_MUSE, acessoAbaMuse, codificarCursorMuse,
+  decodificarCursorMuse, faixaMonetaria, limiteMuse, mascararEmail, mascararNome, mascararTelefone,
+  paginarMuse, percentual, pessoaIdPermitido, resolverPeriodoMuse,
+} from '../src/lib/musePessoalCatalogo'
+
+// Mapas espelham os padrões de lib/acessos.ts (teste puro, sem Express).
+const PADRAO_VENDEDOR = { painel: 'VER', crm: 'EDITAR', agenda: 'VER', reunioes: 'EDITAR', anotacoes: 'EDITAR', socialMedia: 'EDITAR', assistente: 'EDITAR', copiloto: 'EDITAR', disparo: 'EDITAR' }
+const dono = { papel: 'DONO', escopoDados: 'EQUIPE' as const, permissoes: {} as Record<string, string> }
+const supervisor = { papel: 'SUPERVISOR', escopoDados: 'EQUIPE' as const, permissoes: { ...PADRAO_VENDEDOR, agenda: 'EDITAR', ocorrencias: 'EDITAR' } }
+const vendedor = { papel: 'VENDEDOR', escopoDados: 'PROPRIO' as const, permissoes: { ...PADRAO_VENDEDOR } }
+const sdr = { ...vendedor, sdr: true, permissoes: { ...PADRAO_VENDEDOR, socialMedia: 'NENHUM' } }
+
+test('catálogo cobre todas as abas e dono alcança tudo', () => {
+  const chaves = ABAS_MUSE.map(a => a.chave)
+  for (const aba of ['eu', 'catalogo', 'busca', 'home', 'painel', 'crm', 'atividades', 'whatsapp', 'disparo', 'trafego', 'social', 'inteligencia', 'comercial', 'equipe', 'estoque', 'relatorios', 'configuracoes']) {
+    assert.ok(chaves.includes(aba), aba)
+    assert.equal(acessoAbaMuse(aba, dono).disponivel, true, aba)
+  }
+  assert.ok(DEFINICOES_MUSE.length >= 12)
+  assert.ok(FALTANTES_SEM_DADOS_MUSE.length >= 5)
+})
+
+test('isolamento por papel: vendedor só o dele, supervisor equipe nos módulos dele', () => {
+  // Vendedor padrão: sem tráfego, sem equipe, sem configurações.
+  assert.equal(acessoAbaMuse('trafego', vendedor).disponivel, false)
+  assert.equal(acessoAbaMuse('equipe', vendedor).disponivel, false)
+  assert.equal(acessoAbaMuse('configuracoes', vendedor).disponivel, false)
+  for (const aba of ['home', 'painel', 'crm', 'atividades', 'whatsapp', 'disparo', 'social', 'inteligencia', 'estoque', 'relatorios']) {
+    assert.equal(acessoAbaMuse(aba, vendedor).disponivel, true, aba)
+  }
+  // Supervisor: equipe sim; tráfego/configurações só se o dono liberar o módulo.
+  assert.equal(acessoAbaMuse('equipe', supervisor).disponivel, true)
+  assert.equal(acessoAbaMuse('trafego', supervisor).disponivel, false)
+  const supervisorLiberado = { ...supervisor, permissoes: { ...supervisor.permissoes, trafego: 'VER', configuracoes: 'VER', vendas: 'VER' } }
+  assert.equal(acessoAbaMuse('trafego', supervisorLiberado).disponivel, true)
+  assert.equal(acessoAbaMuse('configuracoes', supervisorLiberado).disponivel, true)
+  // Tirar módulo fecha a aba na hora (permissão atual, não a da criação).
+  const semCrm = { ...vendedor, permissoes: { ...vendedor.permissoes, crm: 'NENHUM' } }
+  assert.equal(acessoAbaMuse('crm', semCrm).disponivel, false)
+  // Comercial próprio em faixa; SDR só quantidades.
+  assert.equal(acessoAbaMuse('comercial', vendedor).disponivel, true)
+  assert.match(acessoAbaMuse('comercial', sdr).restricao ?? '', /SDR/)
+  assert.equal(acessoAbaMuse('social', sdr).disponivel, false)
+})
+
+test('pessoaId: próprio não pede outro nem EQUIPE; equipe pede pessoa ou EQUIPE', () => {
+  assert.equal(pessoaIdPermitido('PROPRIO', 'v1', undefined), true)
+  assert.equal(pessoaIdPermitido('PROPRIO', 'v1', 'v1'), true)
+  assert.equal(pessoaIdPermitido('PROPRIO', 'v1', 'v2'), false)
+  assert.equal(pessoaIdPermitido('PROPRIO', 'v1', 'EQUIPE'), false)
+  assert.equal(pessoaIdPermitido('EQUIPE', null, 'v2'), true)
+  assert.equal(pessoaIdPermitido('EQUIPE', null, 'EQUIPE'), true)
+})
+
+test('P1: nome, telefone e e-mail mascarados; dinheiro só em faixa', () => {
+  assert.equal(mascararNome('Ana Maria Dias'), 'Ana D.')
+  assert.equal(mascararNome('Ana'), 'Ana')
+  assert.equal(mascararTelefone('5591999991234'), '** ****-**34')
+  assert.equal(mascararEmail('Maria.Silva@Loja.com'), 'm***@loja.com')
+  const faixa = faixaMonetaria(6234.56)
+  assert.deepEqual(faixa, { unidade: 'faixa_monetaria', moeda: 'BRL', faixa: '5–7,5 mil', minimo: 5000, maximo: 7500 })
+  assert.ok(!JSON.stringify(faixa).includes('6234'))
+  assert.equal((faixaMonetaria(300) as { faixa: string }).faixa, 'até 500')
+  assert.equal((faixaMonetaria(2_000_000) as { faixa: string }).faixa, 'acima de 1 mi')
+  assert.deepEqual(faixaMonetaria(null), { estado: 'sem_dados', valor: null })
+  assert.deepEqual(percentual(0, 0), { valor: null, unidade: 'percentual', numerador: 0, denominador: 0, amostra: 0, estado: 'sem_dados' })
+  assert.equal(percentual(1, 4).estado, 'amostra_pequena')
+  assert.equal(percentual(50, 100).valor, 50)
+})
+
+test('parâmetros: período, limite e cursor validados', () => {
+  const agora = new Date('2026-12-17T19:00:00Z')
+  assert.equal(resolverPeriodoMuse('hoje', agora)?.de.toISOString(), '2026-12-17T03:00:00.000Z')
+  assert.equal(resolverPeriodoMuse('mes', agora)?.de.toISOString(), '2026-12-01T03:00:00.000Z')
+  assert.equal(resolverPeriodoMuse('ano', agora), null)
+  assert.equal(limiteMuse(undefined), 25)
+  assert.equal(limiteMuse('100'), 100)
+  assert.equal(limiteMuse('101'), null)
+  assert.equal(limiteMuse('0'), null)
+  const cursor = codificarCursorMuse({ criadoEm: '2026-12-17T10:00:00.000Z', id: 'abc' })
+  assert.deepEqual(decodificarCursorMuse(cursor), { criadoEm: '2026-12-17T10:00:00.000Z', id: 'abc' })
+  assert.equal(decodificarCursorMuse('lixo!!'), 'invalido')
+  assert.equal(decodificarCursorMuse(undefined), null)
+  const linhas = [1, 2, 3].map(n => ({ id: `id${n}`, criadoEm: new Date(`2026-12-1${n}T10:00:00Z`) }))
+  const pagina = paginarMuse(linhas, 2)
+  assert.equal(pagina.itens.length, 2)
+  assert.equal(pagina.temMais, true)
+  assert.ok(pagina.proximoCursor)
+})
+
+test('catálogo e definições não carregam segredo nem campo proibido', () => {
+  const texto = JSON.stringify({ ABAS_MUSE, DEFINICOES_MUSE, FALTANTES_SEM_DADOS_MUSE })
+  for (const proibido of ['senhaHash', 'accessToken', 'webhookSegredo', 'DATABASE_URL', 'tokenHash']) {
+    assert.ok(!texto.includes(proibido), proibido)
+  }
 })

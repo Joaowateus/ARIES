@@ -132,17 +132,10 @@ async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSema
   doc.save(`playbook-aries-${pb.semana}.pdf`)
 }
 
-const ESCOPOS_MUSE_UI: Array<{ chave: string; rotulo: string }> = [
-  { chave: 'briefing', rotulo: 'Briefing do dia' }, { chave: 'indicadores', rotulo: 'Indicadores' },
-  { chave: 'funil', rotulo: 'Funil' }, { chave: 'gargalos', rotulo: 'Gargalos' },
-  { chave: 'playbook', rotulo: 'Playbook da semana' }, { chave: 'anotacoes', rotulo: 'Anotações autorizadas' },
-  { chave: 'evolucao', rotulo: 'Evolução' }, { chave: 'estudos', rotulo: 'Estudos' },
-]
 const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
 
 export function PonteMusePessoal() {
   const [tokens, setTokens] = useState<CpMuseToken[] | null>(null)
-  const [escopos, setEscopos] = useState<string[]>(ESCOPOS_MUSE_UI.map(e => e.chave))
   const [dias, setDias] = useState(90)
   const [nome, setNome] = useState('Meu Muse')
   const [novaChave, setNovaChave] = useState('')
@@ -152,10 +145,10 @@ export function PonteMusePessoal() {
   const carregar = () => proLaboreApi.copiloto.museTokens().then(d => setTokens(d.tokens)).catch(e => setErro(e instanceof Error ? e.message : 'Não foi possível carregar suas chaves'))
   useEffect(() => { void carregar() }, [])
   async function gerar() {
-    if (gerando || !escopos.length) return
+    if (gerando) return
     setGerando(true); setErro(''); setCopiado(false)
     try {
-      const r = await proLaboreApi.copiloto.gerarMuseToken({ nome: nome.trim() || 'Meu Muse', escopos, diasValidade: dias })
+      const r = await proLaboreApi.copiloto.gerarMuseToken({ nome: nome.trim() || 'Meu Muse', diasValidade: dias })
       setNovaChave(r.token); await carregar()
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível gerar a chave') } finally { setGerando(false) }
   }
@@ -168,7 +161,7 @@ export function PonteMusePessoal() {
     try { await navigator.clipboard.writeText(novaChave); setCopiado(true) } catch { setCopiado(false) }
   }
   return <section className="pl-card" aria-label="Conectar meu Muse" data-ponte-muse style={{ marginBottom: 14 }}>
-    {cabecalho('Conectar meu Muse pessoal', 'Chave só de leitura dos seus dados, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES em modo somente leitura: briefing, indicadores, funil, gargalos, playbook, evolução, estudos e apenas as anotações que você autorizou ensinar, sempre mascaradas. Vendedor lê só os próprios dados; o dono lê a equipe conforme o papel. A chave não escreve nada, não manda mensagem para ninguém e não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
+    {cabecalho('Conectar meu Muse pessoal', 'Chave só de leitura de tudo que seu papel acessa, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES em modo somente leitura, sem escopos para escolher: ele lê tudo que o seu papel já acessa, aba por aba e indicador por indicador (Home/produção, Painel, CRM, atividades, WhatsApp, Disparo, Tráfego, Social, Inteligência, Comercial, Equipe, Estoque, Relatórios e Configurações não-secretas, conforme seus módulos), sempre mascarado: nome, telefone e e-mail reduzidos, dinheiro só em faixa/percentual e segredo nunca. Vendedor lê só os próprios dados; supervisor lê a equipe nos módulos dele; o dono lê a operação. Se o gestor tirar um módulo seu, aquela aba fecha na hora. A chave não escreve nada, não manda mensagem para ninguém e não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
     {erro && <p className="pl-hint" role="alert">{erro}</p>}
     <div style={{ display: 'grid', gap: 10, marginTop: 12, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -177,15 +170,8 @@ export function PonteMusePessoal() {
           <option value={30}>Vale 30 dias</option><option value={90}>Vale 90 dias</option><option value={180}>Vale 180 dias</option><option value={365}>Vale 1 ano</option>
         </select>
       </div>
-      <fieldset style={{ border: '1px solid var(--pl-border, #ccc)', borderRadius: 10, padding: '10px 12px', margin: 0 }}>
-        <legend style={{ padding: '0 6px', fontSize: 12.5 }}>O que seu Muse pode ler</legend>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {ESCOPOS_MUSE_UI.map(e => <label key={e.chave} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
-            <input type="checkbox" checked={escopos.includes(e.chave)} onChange={ev => setEscopos(xs => ev.target.checked ? [...xs, e.chave] : xs.filter(x => x !== e.chave))} />{e.rotulo}
-          </label>)}
-        </div>
-      </fieldset>
-      <div><button type="button" className="pl-btn pl-btn-primary" disabled={gerando || !escopos.length} onClick={() => void gerar()}>{gerando ? 'Gerando…' : 'Gerar minha chave'}</button></div>
+      <p style={{ margin: 0 }}>Sem escolher escopo: a chave lê <b>tudo que o seu papel já acessa</b> no ARIES, aba por aba (Home, CRM, WhatsApp, Comercial, Inteligência e as demais que você tem), sempre somente leitura e mascarado. O limite é o seu acesso: vendedor lê só os próprios dados, supervisor lê a equipe nos módulos dele e o dono lê a operação.</p>
+      <div><button type="button" className="pl-btn pl-btn-primary" disabled={gerando} onClick={() => void gerar()}>{gerando ? 'Gerando…' : 'Gerar minha chave'}</button></div>
       {novaChave && <div role="status" style={{ border: '1px solid var(--pl-border, #ccc)', borderRadius: 10, padding: '12px 14px' }}>
         <b style={{ color: 'var(--pl-ink-1)' }}>Copie agora, ela não aparece de novo.</b>
         <code style={{ display: 'block', wordBreak: 'break-all', margin: '8px 0', fontSize: 12.5 }}>{novaChave}</code>
@@ -193,8 +179,8 @@ export function PonteMusePessoal() {
         <ol style={{ paddingLeft: 18, margin: '12px 0 0', display: 'grid', gap: 5 }}>
           <li>No seu Muse, crie um conector personalizado (custom connector) para o host <code>api.ariessalessystems.app</code>.</li>
           <li>Autenticação por chave de API no cabeçalho <code>Authorization</code>, com o valor <code>Bearer</code> seguido da sua chave.</li>
-          <li>Peça a leitura completa em <code>GET /pro-labore/muse-pessoal/resumo</code> ou uma parte em <code>briefing</code>, <code>indicadores</code>, <code>funil</code>, <code>gargalos</code>, <code>playbook</code>, <code>anotacoes</code>, <code>evolucao</code> e <code>estudos</code> no mesmo caminho.</li>
-          <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>: a resposta mostra seu papel, seus escopos e confirma somente leitura.</li>
+          <li>Comece pelo catálogo em <code>GET /pro-labore/muse-pessoal/catalogo</code>: ele lista todas as abas que a sua chave alcança. A leitura completa vem em <code>GET /pro-labore/muse-pessoal/resumo</code> e cada aba tem seu caminho (<code>home</code>, <code>painel</code>, <code>crm</code>, <code>atividades</code>, <code>whatsapp</code>, <code>disparo</code>, <code>trafego</code>, <code>social</code>, <code>inteligencia</code>, <code>comercial</code>, <code>equipe</code>, <code>estoque</code>, <code>relatorios</code>, <code>configuracoes</code>, <code>busca</code> e <code>definicoes</code>).</li>
+          <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>: a resposta mostra seu papel, seus módulos, as abas disponíveis e confirma somente leitura.</li>
         </ol>
       </div>}
       {tokens === null && !erro && <p className="pl-hint" style={{ margin: 0 }}>Carregando suas chaves…</p>}
@@ -202,7 +188,7 @@ export function PonteMusePessoal() {
       {tokens?.map(t => <div key={t.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between', borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 10 }}>
         <div style={{ minWidth: 0 }}>
           <b style={{ color: 'var(--pl-ink-1)' }}>{t.nome || 'Meu Muse'}</b> <code style={{ fontSize: 12 }}>{t.prefixo}</code>
-          <div className="pl-hint">{t.revogadoEm ? `revogada em ${dataCurta(t.revogadoEm)}` : t.ativo ? `ativa até ${dataCurta(t.expiraEm)}` : `expirou em ${dataCurta(t.expiraEm)}`} · último uso {dataCurta(t.ultimoUsoEm)} · lê {t.escopos.join(', ')}</div>
+          <div className="pl-hint">{t.revogadoEm ? `revogada em ${dataCurta(t.revogadoEm)}` : t.ativo ? `ativa até ${dataCurta(t.expiraEm)}` : `expirou em ${dataCurta(t.expiraEm)}`} · último uso {dataCurta(t.ultimoUsoEm)} · lê tudo que seu papel acessa</div>
         </div>
         {t.ativo && <button type="button" className="pl-btn" onClick={() => void revogar(t)}>Revogar</button>}
       </div>)}

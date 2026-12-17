@@ -1,12 +1,17 @@
 // Ponte ARIES <-> Muse pessoal de cada usuário: regras puras (sem banco).
-// A chave pessoal é só leitura, de escopo mínimo e revogável. O banco guarda
-// apenas o SHA-256 da chave; o texto puro aparece uma única vez, na criação.
-// Nenhuma rota desta ponte escreve dado da operação, chama IA paga ou manda
-// mensagem: ela só lê o que a própria pessoa já pode ver, mascarado (P1).
+// A chave pessoal é só leitura e revogável, SEM escopos (decisão do João,
+// 17/12/2026): ela lê tudo que o papel da pessoa já acessa, aba por aba
+// (catálogo em musePessoalCatalogo.ts). O banco guarda apenas o SHA-256 da
+// chave; o texto puro aparece uma única vez, na criação. Nenhuma rota desta
+// ponte escreve dado da operação, chama IA paga ou manda mensagem: ela só
+// lê o que a pessoa já pode ver no papel dela, mascarado (P1).
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mascararTextoP1 } from './perguntePessoal'
 
 export const PREFIXO_TOKEN_MUSE = 'ar_muse_'
+/** Legado: chaves antigas guardam escopos na coluna, mas eles são IGNORADOS
+ * na leitura desde 17/12/2026 (vale o papel). Mantido só para compatibilidade
+ * de rollback; nenhuma tela escolhe escopo e nenhuma rota exige escopo. */
 export const ESCOPOS_MUSE = ['briefing', 'indicadores', 'funil', 'gargalos', 'playbook', 'anotacoes', 'evolucao', 'estudos'] as const
 export type EscopoMuse = (typeof ESCOPOS_MUSE)[number]
 export const ROTULO_ESCOPO_MUSE: Record<EscopoMuse, string> = {
