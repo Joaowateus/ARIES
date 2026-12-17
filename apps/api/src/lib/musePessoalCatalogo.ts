@@ -1,0 +1,229 @@
+// Ponte ARIES <-> Muse pessoal: catálogo de leitura aba por aba (regras puras).
+// Decisão do João (17/12/2026): sem escopos na chave. A chave lê TUDO que o
+// papel da pessoa já acessa no ARIES, aba por aba, indicador por indicador.
+// O limite é permissão de módulo + escopo de dados (próprio/equipe), checados
+// no servidor a cada leitura, mais P1: nome/telefone/e-mail mascarados,
+// dinheiro só em faixa/percentual, segredo nunca (nem para o dono).
+// Sem importar acessos.ts (que puxa tipos do Express): nível é só comparação.
+export type PermissoesPonte = Record<string, string | undefined>
+const ORDEM_NIVEL: Record<string, number> = { NENHUM: 0, VER: 1, EDITAR: 2 }
+const nivelAtende = (tem: string | undefined, precisa: string) => (ORDEM_NIVEL[tem ?? 'NENHUM'] ?? 0) >= (ORDEM_NIVEL[precisa] ?? 0)
+
+export interface AbaMuse {
+  chave: string
+  rotulo: string
+  /** Módulos (lib/acessos.ts) dos quais basta VER em um. Vazio = sempre. */
+  modulos: string[]
+  endpoints: string[]
+  descricao: string
+}
+
+const B = '/pro-labore/muse-pessoal'
+export const ABAS_MUSE: AbaMuse[] = [
+  { chave: 'eu', rotulo: 'Quem sou eu', modulos: [], endpoints: [`${B}/eu`], descricao: 'Papel, escopo de dados, módulos acessíveis e validade da chave.' },
+  { chave: 'catalogo', rotulo: 'Catálogo e capacidades', modulos: [], endpoints: [`${B}/catalogo`, `${B}/capacidades`, `${B}/definicoes`], descricao: 'Tudo que esta chave alcança, aba por aba, com fórmulas e definições.' },
+  { chave: 'busca', rotulo: 'Busca', modulos: [], endpoints: [`${B}/busca`], descricao: 'Busca mascarada em leads, estoque, campanhas, conteúdos e equipe, conforme o papel.' },
+  { chave: 'home', rotulo: 'Home / Produção', modulos: ['painel', 'crm'], endpoints: [`${B}/home`], descricao: 'Score 0–100, os 6 eixos com pesos, série, percentil anônimo e fila do dia.' },
+  { chave: 'painel', rotulo: 'Painel da operação', modulos: ['painel'], endpoints: [`${B}/painel`], descricao: 'Demanda, funil da operação, origem das vendas e projeção do mês.' },
+  { chave: 'crm', rotulo: 'CRM / Funil', modulos: ['crm'], endpoints: [`${B}/crm`, `${B}/crm/leads/:id`, `${B}/funil`], descricao: 'Carteira, etapas, conversão com denominador e leads mascarados com filtros.' },
+  { chave: 'atividades', rotulo: 'Atividades, agenda e follow-up', modulos: ['agenda', 'crm'], endpoints: [`${B}/atividades`], descricao: 'Tarefas, follows e atividades com prazo, vencidas e concluídas.' },
+  { chave: 'whatsapp', rotulo: 'WhatsApp / Assistente', modulos: ['assistente'], endpoints: [`${B}/whatsapp`, `${B}/whatsapp/conversas/:id`], descricao: 'Conversas por estado, espera/SLA e trechos recentes mascarados.' },
+  { chave: 'disparo', rotulo: 'Disparo', modulos: ['disparo'], endpoints: [`${B}/disparo`], descricao: 'Campanhas e agregados de entrega, resposta, opt-out e falha.' },
+  { chave: 'trafego', rotulo: 'Tráfego', modulos: ['trafego'], endpoints: [`${B}/trafego`], descricao: 'Agregados Meta por campanha/conjunto/anúncio, gasto em faixa, sem token.' },
+  { chave: 'social', rotulo: 'Social Media', modulos: ['socialMedia'], endpoints: [`${B}/social`], descricao: 'Contas, alcance, pautas/conteúdos e conversas sociais agregadas, sem token.' },
+  { chave: 'inteligencia', rotulo: 'Inteligência / Desenvolvimento', modulos: ['copiloto'], endpoints: [`${B}/inteligencia`, `${B}/briefing`, `${B}/indicadores`, `${B}/gargalos`, `${B}/playbook`, `${B}/anotacoes`, `${B}/evolucao`, `${B}/estudos`], descricao: 'Briefing, gargalos, playbook, evolução, estudos e anotações autorizadas.' },
+  { chave: 'comercial', rotulo: 'Comercial / Vendas', modulos: ['vendas', 'financeiro'], endpoints: [`${B}/comercial`], descricao: 'Vendas e comissões mascaradas, valores em faixa/percentual (P1).' },
+  { chave: 'equipe', rotulo: 'Equipe', modulos: ['vendedores'], endpoints: [`${B}/equipe`], descricao: 'Produção pessoa a pessoa para quem tem escopo de equipe.' },
+  { chave: 'estoque', rotulo: 'Estoque / Produtos', modulos: ['crm', 'socialMedia'], endpoints: [`${B}/estoque`], descricao: 'Motos em estoque por modelo/ano/cor, dias paradas e preço em faixa.' },
+  { chave: 'relatorios', rotulo: 'Relatórios', modulos: ['indicadores', 'painel'], endpoints: [`${B}/relatorios`], descricao: 'Funil mensal, metas de etapa e recomendações agregadas.' },
+  { chave: 'configuracoes', rotulo: 'Configurações', modulos: ['configuracoes'], endpoints: [`${B}/configuracoes`], descricao: 'Ajustes não-secretos e integrações só como configurado sim/não.' },
+]
+export const abaMuse = (chave: string) => ABAS_MUSE.find(a => a.chave === chave)
+
+export interface AcessoPonte {
+  papel: string // DONO | SUPERVISOR | VENDEDOR
+  escopoDados: 'PROPRIO' | 'EQUIPE'
+  permissoes: PermissoesPonte
+  sdr?: boolean
+  funcao?: string | null
+}
+
+export interface ResultadoAcessoAba { disponivel: boolean; motivo: string | null; restricao: string | null }
+
+/**
+ * A chave não tem escopo próprio: vale o papel. Dono lê a operação; supervisor
+ * lê a equipe nos módulos que acessa; vendedor/SDR só o permitido, só o dele.
+ */
+export function acessoAbaMuse(chave: string, a: AcessoPonte): ResultadoAcessoAba {
+  const aba = abaMuse(chave)
+  if (!aba) return { disponivel: false, motivo: 'Aba desconhecida.', restricao: null }
+  if (a.papel === 'DONO') return { disponivel: true, motivo: null, restricao: null }
+  const temModulo = aba.modulos.length === 0 || aba.modulos.some(m => nivelAtende(a.permissoes[m], 'VER'))
+  if (chave === 'equipe') {
+    if (a.escopoDados !== 'EQUIPE') return { disponivel: false, motivo: 'Seu acesso mostra só os seus dados, não os da equipe.', restricao: null }
+    if (a.papel === 'SUPERVISOR' || temModulo) return { disponivel: true, motivo: null, restricao: null }
+    return { disponivel: false, motivo: 'Seu acesso não inclui Vendedores.', restricao: null }
+  }
+  if (chave === 'comercial') {
+    // A própria produção a pessoa já vê na Home/Dashboard; valores sempre em
+    // faixa (P1) e SDR nunca vê valor de venda/comissão, só quantidade.
+    if (temModulo || a.escopoDados === 'PROPRIO') {
+      return { disponivel: true, motivo: null, restricao: a.sdr ? 'SDR: só quantidades, sem valores.' : 'Valores em faixa/percentual (P1).' }
+    }
+    return { disponivel: false, motivo: 'Seu acesso não inclui Vendas nem Financeiro.', restricao: null }
+  }
+  if (!temModulo) return { disponivel: false, motivo: `Seu acesso não inclui ${aba.rotulo}. Peça ao gestor para liberar o módulo.`, restricao: null }
+  return { disponivel: true, motivo: null, restricao: a.escopoDados === 'PROPRIO' ? 'Só os seus dados.' : null }
+}
+
+/** pessoaId pedido: próprio só ele mesmo; equipe pode pedir pessoa ou EQUIPE. */
+export function pessoaIdPermitido(escopoDados: 'PROPRIO' | 'EQUIPE', propria: string | null, solicitada: unknown): boolean {
+  if (solicitada === undefined || solicitada === null || solicitada === '') return true
+  if (escopoDados === 'EQUIPE') return typeof solicitada === 'string'
+  return solicitada === propria
+}
+
+// ---------- P1: máscaras e faixas (a IA nunca vê o dado em claro) ----------
+
+/** "Ana Maria Dias" -> "Ana D."; nome único fica só o primeiro nome. */
+export function mascararNome(nome: string | null | undefined): string | null {
+  if (!nome) return null
+  const partes = nome.trim().split(/\s+/).filter(Boolean)
+  if (!partes.length) return null
+  return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[partes.length - 1][0].toUpperCase()}.`
+}
+
+/** Só os 2 últimos dígitos: "** ****-**34". */
+export function mascararTelefone(tel: string | null | undefined): string | null {
+  if (!tel) return null
+  const d = tel.replace(/\D/g, '')
+  return d.length >= 2 ? `** ****-**${d.slice(-2)}` : '** ****-****'
+}
+
+export function mascararEmail(email: string | null | undefined): string | null {
+  if (!email || !email.includes('@')) return null
+  const [local, dominio] = email.split('@')
+  return `${(local[0] ?? '*').toLowerCase()}***@${dominio.toLowerCase()}`
+}
+
+const CORTES_FAIXA = [0, 500, 1000, 2500, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000, 150000, 250000, 500000, 1000000]
+const rotuloCorte = (v: number) => (v >= 1000000 ? `${String(v / 1000000).replace('.', ',')} mi` : v >= 1000 ? `${String(v / 1000).replace('.', ',')} mil` : String(v))
+
+export interface FaixaMonetaria {
+  unidade: 'faixa_monetaria'; moeda: 'BRL'; faixa: string; minimo: number; maximo: number | null
+}
+/** Dinheiro para a IA só em faixa (P1): nunca o valor exato, nem do dono. */
+export function faixaMonetaria(valor: number | null | undefined): FaixaMonetaria | { estado: 'sem_dados'; valor: null } {
+  if (valor === null || valor === undefined || !Number.isFinite(valor)) return { estado: 'sem_dados', valor: null }
+  const v = Math.abs(valor)
+  let i = 0
+  while (i < CORTES_FAIXA.length - 1 && v >= CORTES_FAIXA[i + 1]) i++
+  const minimo = CORTES_FAIXA[i]
+  const maximo = i < CORTES_FAIXA.length - 1 ? CORTES_FAIXA[i + 1] : null
+  const faixa = maximo === null ? `acima de ${rotuloCorte(minimo)}`
+    : minimo === 0 ? `até ${rotuloCorte(maximo)}`
+    : minimo >= 1000 && maximo < 1000000 ? `${String(minimo / 1000).replace('.', ',')}–${String(maximo / 1000).replace('.', ',')} mil`
+    : `${rotuloCorte(minimo)}–${rotuloCorte(maximo)}`
+  return { unidade: 'faixa_monetaria', moeda: 'BRL', faixa: valor < 0 ? `-${faixa}` : faixa, minimo, maximo }
+}
+
+/** Percentual sempre com numerador/denominador; sem base = sem_dados. */
+export function percentual(numerador: number, denominador: number) {
+  if (!denominador) return { valor: null, unidade: 'percentual' as const, numerador, denominador, amostra: denominador, estado: 'sem_dados' as const }
+  return {
+    valor: Math.round((numerador / denominador) * 1000) / 10, unidade: 'percentual' as const,
+    numerador, denominador, amostra: denominador,
+    estado: denominador < 10 ? ('amostra_pequena' as const) : ('ok' as const),
+  }
+}
+
+// ---------- Parâmetros comuns: período, limite, cursor ----------
+
+export const PERIODOS_MUSE = ['hoje', 'ontem', '7d', '30d', '90d', 'mes', 'mes_anterior'] as const
+const OFFSET_BELEM = 3 * 3600e3
+const inicioDiaBelem = (d: Date) => {
+  const local = new Date(d.getTime() - OFFSET_BELEM)
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + OFFSET_BELEM)
+}
+export interface PeriodoMuse { tipo: string; de: Date; ate: Date; fuso: 'America/Belem' }
+export function resolverPeriodoMuse(tipo: unknown, agora = new Date(), padrao = '30d'): PeriodoMuse | null {
+  const t = tipo === undefined || tipo === null || tipo === '' ? padrao : String(tipo)
+  if (!(PERIODOS_MUSE as readonly string[]).includes(t)) return null
+  const hoje = inicioDiaBelem(agora)
+  const DIA = 24 * 3600e3
+  const local = new Date(agora.getTime() - OFFSET_BELEM)
+  const inicioMes = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) + OFFSET_BELEM)
+  const inicioMesAnterior = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 1, 1) + OFFSET_BELEM)
+  switch (t) {
+    case 'hoje': return { tipo: t, de: hoje, ate: agora, fuso: 'America/Belem' }
+    case 'ontem': return { tipo: t, de: new Date(hoje.getTime() - DIA), ate: hoje, fuso: 'America/Belem' }
+    case '7d': return { tipo: t, de: new Date(hoje.getTime() - 6 * DIA), ate: agora, fuso: 'America/Belem' }
+    case '90d': return { tipo: t, de: new Date(hoje.getTime() - 89 * DIA), ate: agora, fuso: 'America/Belem' }
+    case 'mes': return { tipo: t, de: inicioMes, ate: agora, fuso: 'America/Belem' }
+    case 'mes_anterior': return { tipo: t, de: inicioMesAnterior, ate: inicioMes, fuso: 'America/Belem' }
+    default: return { tipo: '30d', de: new Date(hoje.getTime() - 29 * DIA), ate: agora, fuso: 'America/Belem' }
+  }
+}
+
+/** limite 1–100 (padrão 25); fora disso é erro, nunca truncar em silêncio. */
+export function limiteMuse(entrada: unknown): number | null {
+  if (entrada === undefined || entrada === null || entrada === '') return 25
+  const n = Number(entrada)
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null
+}
+
+export interface CursorMuse { criadoEm: string; id: string }
+export const codificarCursorMuse = (c: CursorMuse) => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url')
+export function decodificarCursorMuse(entrada: unknown): CursorMuse | null | 'invalido' {
+  if (entrada === undefined || entrada === null || entrada === '') return null
+  try {
+    const c = JSON.parse(Buffer.from(String(entrada), 'base64url').toString('utf8')) as CursorMuse
+    if (typeof c.id !== 'string' || typeof c.criadoEm !== 'string' || Number.isNaN(Date.parse(c.criadoEm))) return 'invalido'
+    return c
+  } catch { return 'invalido' }
+}
+/** Filtro Prisma para paginação estável (criadoEm desc, id desc). */
+export const filtroCursorMuse = (c: CursorMuse | null) => (c
+  ? { OR: [{ criadoEm: { lt: new Date(c.criadoEm) } }, { criadoEm: new Date(c.criadoEm), id: { lt: c.id } }] }
+  : {})
+
+/** Fecha uma lista buscada com limite+1 em itens + proximoCursor. */
+export function paginarMuse<T extends { id: string; criadoEm: Date }>(linhas: T[], limite: number) {
+  const temMais = linhas.length > limite
+  const itens = temMais ? linhas.slice(0, limite) : linhas
+  const ultimo = itens[itens.length - 1]
+  return { itens, temMais, proximoCursor: temMais && ultimo ? codificarCursorMuse({ criadoEm: ultimo.criadoEm.toISOString(), id: ultimo.id }) : null }
+}
+
+// ---------- Definições: fórmula/meta de cada indicador (o "?" do card) ----------
+
+export interface DefinicaoMuse { chave: string; aba: string; rotulo: string; definicao: string; formula: string; fonte: string }
+export const DEFINICOES_MUSE: DefinicaoMuse[] = [
+  { chave: 'score_home', aba: 'home', rotulo: 'Score de produção', definicao: 'Nota 0–100 do dia; faixas: 85+ excelente, 70+ bom, 50+ atenção, abaixo crítico. Esperado 75 (60 nos primeiros 30 dias).', formula: 'Média ponderada dos eixos com amostra; eixo sem dados sai e o peso é redistribuído.', fonte: 'HomeScoreDia' },
+  { chave: 'eixos_home', aba: 'home', rotulo: 'Eixos do score', definicao: 'Conversão peso 25, Atividade 20, Follow-up 20, Resposta 15, Organização 10, Constância 10.', formula: 'Cada eixo 0–100 pelas regras da Home de produção aprovadas em 15/12/2026.', fonte: 'HomeScoreDia.eixos' },
+  { chave: 'sla_resposta', aba: 'home', rotulo: 'SLA de primeira resposta', definicao: 'Primeira resposta humana em até 5 minutos, seg–sáb 8h–18h; relógio pausa fora do horário. Robô não conta.', formula: 'Conversas com primeira resposta humana ≤5 min comerciais ÷ conversas com primeira resposta humana.', fonte: 'AssistenteMensagem.primeiraRespostaHumana' },
+  { chave: 'conversao_etapa', aba: 'crm', rotulo: 'Conversão por etapa', definicao: 'Quantos avançaram de uma etapa para a seguinte, sempre com numerador e denominador.', formula: 'Leads que entraram na etapa seguinte ÷ leads que entraram na etapa, no período.', fonte: 'LeadEstagioHistorico / Lead.etapa' },
+  { chave: 'lead_parado', aba: 'crm', rotulo: 'Lead parado', definicao: 'Lead aberto sem movimento além do prazo da etapa; 30+ dias é base fria.', formula: 'Hoje − última atualização do lead aberto.', fonte: 'Lead.atualizadoEm' },
+  { chave: 'follow_vencido', aba: 'atividades', rotulo: 'Follow-up vencido', definicao: 'Follow pendente com prazo já passado.', formula: 'LeadFollow PENDENTE com agendadoPara < agora.', fonte: 'LeadFollow' },
+  { chave: 'espera_whatsapp', aba: 'whatsapp', rotulo: 'Espera no WhatsApp', definicao: 'Conversa aguardando vendedor e há quanto tempo espera.', formula: 'Status AGUARDANDO_VENDEDOR; espera = agora − aguardandoVendedorEm.', fonte: 'AssistenteConversa' },
+  { chave: 'disparo_taxas', aba: 'disparo', rotulo: 'Taxas do disparo', definicao: 'Entrega, resposta, opt-out e falha por campanha, sempre com denominador.', formula: 'Destinatários por status ÷ destinatários da campanha.', fonte: 'DisparoDestinatario' },
+  { chave: 'cpl_trafego', aba: 'trafego', rotulo: 'Custo por lead (faixa)', definicao: 'Gasto Meta em faixa dividido pelos leads do período; sem atribuição completa, declarar cobertura.', formula: 'Gasto do período (faixa P1) ÷ leads; CPL exato nunca sai para a IA.', fonte: 'TrafegoInsightDiario' },
+  { chave: 'social_alcance', aba: 'social', rotulo: 'Alcance social', definicao: 'Alcance, interações e seguidores por dia sincronizado do Instagram.', formula: 'Soma dos snapshots diários do período.', fonte: 'SocialMediaSnapshotDiario' },
+  { chave: 'indice_inteligencia', aba: 'inteligencia', rotulo: 'Índice do dia', definicao: 'Índice de desenvolvimento do briefing diário, com gargalo e plano.', formula: 'Gerado pelo Copiloto a partir dos fatos do dia; a ponte só lê, não gera.', fonte: 'CopilotoDia' },
+  { chave: 'vendido_pago', aba: 'comercial', rotulo: 'Vendido × pago', definicao: 'Vendido é venda confirmada; pago é comissão/pró-labore já pagos. Valores só em faixa (P1).', formula: 'Contagem e faixa das vendas CONFIRMADA no período; pago = com pagamento vinculado.', fonte: 'Venda / PagamentoComissao' },
+  { chave: 'meta_mes', aba: 'comercial', rotulo: 'Meta do mês', definicao: 'Realizado em faixa e percentual da meta mensal da pessoa/operação.', formula: 'Faixa do vendido do mês ÷ meta mensal (percentual com denominador em faixa).', fonte: 'Venda / Vendedor.metaMensal / ParametroLiquidez' },
+  { chave: 'estoque_parado', aba: 'estoque', rotulo: 'Moto parada', definicao: 'Dias desde a entrada da moto disponível em estoque.', formula: 'Hoje − entradaEm, só situacao DISPONIVEL/RESERVADA.', fonte: 'SmMotoEstoque' },
+  { chave: 'funil_mensal', aba: 'relatorios', rotulo: 'Funil mensal', definicao: 'Leads, abordados, negociação e proposta registrados mês a mês.', formula: 'Registro mensal da operação, sem recálculo.', fonte: 'FunilMensal' },
+]
+
+/** Cobertura que ainda não existe: responder sem_dados, nunca inventar. */
+export const FALTANTES_SEM_DADOS_MUSE: Array<{ chave: string; aba: string; motivo: string }> = [
+  { chave: 'pos_venda', aba: 'comercial', motivo: 'Pós-venda/revisões ainda não têm entidade própria no sistema.' },
+  { chave: 'temperatura_calculada', aba: 'crm', motivo: 'Temperatura só sai quando preenchida/calculada; vazia vira sem_dados.' },
+  { chave: 'demanda_estoque_normalizada', aba: 'estoque', motivo: 'Modelo pedido × estoque depende de normalização de modelo ainda inexistente.' },
+  { chave: 'decisoes_trafego_registradas', aba: 'trafego', motivo: 'Decisão de tráfego aprovada/executada ainda não tem entidade própria.' },
+  { chave: 'segmentos_disparo_salvos', aba: 'disparo', motivo: 'Segmento salvo formal ainda não existe; só agregados de campanha.' },
+  { chave: 'social_media_login_proprio', aba: 'social', motivo: 'Login Social Media ainda não gera chave própria; lê pelo dono/gestão.' },
+  { chave: 'evidencias_gargalo_trechos', aba: 'inteligencia', motivo: 'Trecho de conversa como evidência de gargalo depende de pipeline próprio.' },
+  { chave: 'caixa_categorias_detalhe', aba: 'comercial', motivo: 'Caixa sai agregado por categoria em faixa; lançamento a lançamento não sai para a IA.' },
+]

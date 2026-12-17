@@ -1083,8 +1083,8 @@ export const proLaboreApi = {
     anotacoesPergunte: () => request<CpAnotacaoPergunte[]>('/pro-labore/copiloto/pergunte/anotacoes'),
     ensinarAnotacao: (id: string, ativa: boolean) => request<{ id: string; ensinando: boolean; memoriaId: string }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/ensinar`, { method: 'POST', body: JSON.stringify({ ativa }) }),
     apagarAprendizadoAnotacao: (id: string) => request<{ ok: boolean; apagado: boolean }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/aprendizado`, { method: 'DELETE' }),
-    museTokens: () => request<{ tokens: CpMuseToken[]; escoposDisponiveis: string[]; maxAtivos: number; host: string }>('/pro-labore/copiloto/pergunte/muse-tokens'),
-    gerarMuseToken: (data: { nome?: string; escopos: string[]; diasValidade: number }) => request<CpMuseTokenGerado>('/pro-labore/copiloto/pergunte/muse-tokens', { method: 'POST', body: JSON.stringify(data) }),
+    museTokens: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/copiloto/pergunte/muse-tokens'),
+    gerarMuseToken: (data: { nome?: string; diasValidade: number }) => request<CpMuseTokenGerado>('/pro-labore/copiloto/pergunte/muse-tokens', { method: 'POST', body: JSON.stringify(data) }),
     revogarMuseToken: (id: string) => request<{ ok: boolean; revogado: boolean }>(`/pro-labore/copiloto/pergunte/muse-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     perfil: () => request<CpPerfil & { whatsappDisponivel: boolean }>('/pro-labore/copiloto/perfil'),
     salvarPerfil: (data: Partial<Pick<CpPerfil, 'nivel' | 'minutosEstudoDia' | 'objetivo' | 'whatsappDiario'>>) => request<CpPerfil>('/pro-labore/copiloto/perfil', { method: 'PUT', body: JSON.stringify(data) }),
@@ -3396,7 +3396,7 @@ export interface CpConversa {
 export interface CpMensagem { id: string; autor: 'USUARIO' | 'COPILOTO'; texto: string; origem: string | null; criadoEm: string }
 export interface CpPlaybookSemanal { id: string; semana: string; foco: string; gargalo: string; origem: string; indiceAntes: number | null; indiceDepois: number | null; geradoEm: string; conteudo: { titulo: string; situacao: string; passos: string[]; abordagemPronta: string; exercicio: string; criterio: string; fontes: string[] } }
 export interface CpAnotacaoPergunte { id: string; titulo: string | null; trecho: string; atualizadoEm: string; ensinando: boolean; memoriaId: string | null }
-export interface CpMuseToken { id: string; nome: string | null; prefixo: string; escopos: string[]; papel: string; expiraEm: string; revogadoEm: string | null; ultimoUsoEm: string | null; criadoEm: string; ativo: boolean }
+export interface CpMuseToken { id: string; nome: string | null; prefixo: string; papel: string; acesso: string; expiraEm: string; revogadoEm: string | null; ultimoUsoEm: string | null; criadoEm: string; ativo: boolean }
 export interface CpMuseTokenGerado extends CpMuseToken { token: string; aviso: string }
 export interface CpMemoria { id: string; tipo: CpTipoMemoria; texto: string; natureza: 'FATO' | 'HIPOTESE' | 'PEDIDO'; origem: 'USUARIO' | 'COPILOTO' | 'RESULTADO'; ativa: boolean; criadoEm: string; atualizadoEm: string }
 
