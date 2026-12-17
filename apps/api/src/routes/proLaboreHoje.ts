@@ -12,7 +12,10 @@ import { alternarVersao, definirParticipante, liberarParaTodos, participantes, v
 import { ErroRec, aceitar, concluirAtividade, descartar } from '../lib/recomendacoes'
 import { hojeBrt } from '../lib/metricas'
 import { criarAcao, envioSeguro } from '../lib/pergunte'
-import { perguntarAgente, type TrocaAnterior } from '../lib/pergunteAgente'
+import { perguntarAgente, respostaSimples, type TrocaAnterior } from '../lib/pergunteAgente'
+import { contextoPessoalParaIa, ehPerguntaPessoal, euDoPedido, lembrar, pedidoDeMemoria, respostaPessoalSemIa } from '../lib/pergunteEuMesmo'
+import { iaLigada } from '../lib/smIA'
+import { logger } from '../lib/logger'
 import { contextoDoPedido } from '../lib/centralConhecimento/contexto'
 import { leadWhereBase } from '../lib/escopoLead'
 import { nivelAtende } from '../lib/acessos'
@@ -262,7 +265,25 @@ router.post('/pergunte', requireProLaboreAuth, async (req: Request, res: Respons
     .filter((t: unknown): t is TrocaAnterior => !!t && typeof (t as TrocaAnterior).pergunta === 'string' && typeof (t as TrocaAnterior).resposta === 'string')
     .slice(-6)
   // PDF 07: o Pergunte responde pela Central de Conhecimento, com as permissões de quem pergunta (P7) e o P1.
-  res.json(await perguntarAgente(contextoDoPedido(req), pergunta.slice(0, 2000), anteriores))
+  // 17/12: e com o contexto pessoal de quem pergunta (o que era o "Debata com seu agente").
+  const ctx = contextoDoPedido(req)
+  const p = pergunta.slice(0, 2000)
+  const eu = await euDoPedido(req).catch(e => { logger.warn({ err: e }, 'pergunte: contexto pessoal indisponível'); return null })
+  if (eu) {
+    const lembrete = pedidoDeMemoria(p)
+    if (lembrete) {
+      if (!eu.podeLembrar) { res.json(await respostaSimples(ctx, p, 'Seu acesso ao Desenvolvimento é só para ver: não consigo guardar lembretes para você.', 'Sua memória pessoal')); return }
+      await lembrar(eu, lembrete)
+      res.json(await respostaSimples(ctx, p, `Anotado${eu.nome ? `, ${eu.nome}` : ''}: "${lembrete}". Vou levar isso em conta nas próximas respostas. Você vê e muda o que eu lembro em Equipe › Desenvolvimento › Memória.`, 'Sua memória pessoal'))
+      return
+    }
+    if (!iaLigada() && ehPerguntaPessoal(p)) {
+      const texto = await respostaPessoalSemIa(eu).catch(e => { logger.warn({ err: e }, 'pergunte: dia pessoal falhou'); return null })
+      if (texto) { res.json(await respostaSimples(ctx, p, texto, 'Seu briefing, gargalos e fila de hoje')); return }
+    }
+  }
+  const pessoal = eu && iaLigada() ? await contextoPessoalParaIa(eu).catch(e => { logger.warn({ err: e }, 'pergunte: contexto pessoal falhou'); return null }) : null
+  res.json(await perguntarAgente(ctx, p, anteriores, 'TELA', new Date(), undefined, pessoal))
 })
 router.get('/pergunte/historico', requireProLaboreAuth, async (req: Request, res: Response) => {
   const pessoa = pessoaDe(req)

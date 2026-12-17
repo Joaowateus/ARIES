@@ -15,7 +15,7 @@ import { EsferaAries } from './EsferaAries'
 
 // Redesign 01/12: as sugestões vêm em dois grupos, como na proposta.
 const SUGESTOES = [
-  { grupo: 'Sobre a operação', itens: ['Como está a previsão de fechamento do mês?', 'Quais leads quentes estão parados há mais de 3 dias?', 'Quanto falta para eu bater a meta?', 'Quais motos estão há mais tempo no estoque?'] },
+  { grupo: 'Sobre a operação', itens: ['Por onde eu começo hoje?', 'Como está a previsão de fechamento do mês?', 'Quais leads quentes estão parados há mais de 3 dias?', 'Quanto falta para eu bater a meta?', 'Quais motos estão há mais tempo no estoque?'] },
   { grupo: 'Sobre o mundo', itens: ['Como funciona o financiamento com CNH em processo?'] },
 ]
 const saudacao = () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24; return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite' }
@@ -45,7 +45,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
         <div className="ar-pg-vazio" style={{ marginBottom: 12 }} data-pergunte-vazio>
           {!compacto && <div className="ar-pg-orbe"><EsferaAries tamanho={300} /></div>}
           <h3>{compacto ? 'Pergunte qualquer coisa' : `${ola}${primeiroNome ? `, ${primeiroNome}` : ''}. O que você quer saber?`}</h3>
-          <p>Sobre a sua operação (leads, vendas, metas, estoque, atividades), o ARIES consulta o sistema com o seu acesso. Sobre qualquer outro assunto, responde como um chat e busca na internet quando precisa, citando as fontes.</p>
+          <p>Sobre a sua operação (leads, vendas, metas, estoque, atividades, o seu dia e a sua fila), o ARIES consulta o sistema com o seu acesso e lembra do que você pedir. Sobre qualquer outro assunto, responde como um chat e busca na internet quando precisa, citando as fontes.</p>
           {SUGESTOES.map(g => (
             <div key={g.grupo} className="ar-pg-grupo">
               <span className="ar-pg-grupo-nome">{g.grupo}</span>
