@@ -30,7 +30,7 @@ export function AgentePessoal() {
     setEnviando(true); setErro('')
     try {
       const r = await proLaboreApi.copiloto.enviarChat(t)
-      setMsgs(m => [...m, { id: `u-${Date.now()}`, autor: 'USUARIO', texto: t, origem: null, criadoEm: new Date().toISOString() }, r.mensagem].slice(-8))
+      setMsgs(m => [...m, { id: `u-${Date.now()}`, autor: 'USUARIO' as const, texto: t, origem: null, criadoEm: new Date().toISOString() }, r.mensagem].slice(-8))
       setFontes(r.fontes ?? []); setTexto('')
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível debater agora') } finally { setEnviando(false) }
   }
