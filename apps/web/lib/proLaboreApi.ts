@@ -606,7 +606,7 @@ export const proLaboreApi = {
   },
   vendas: {
     listar: (ano?: number) => request<Venda[]>(`/pro-labore/vendas${ano ? `?ano=${ano}` : ''}`),
-    criar: (data: { data: string; valorVenda: number; valorProLabore: number; vendedorId?: string; valorComissao?: number; observacao?: string; placa?: string; motoId?: string; confirmarRepetida?: boolean }) =>
+    criar: (data: { data: string; valorVenda: number; valorProLabore: number; vendedorId?: string; valorComissao?: number; observacao?: string; placa?: string; motoId?: string; confirmarRepetida?: boolean; leadId?: string; clienteNovo?: { nomeCliente: string; telefone?: string; origemLista: 'LOJA_FISICA' | 'INDICACAO' | 'RETORNO_ESPONTANEO' }; importacaoHistorica?: boolean }) =>
       request<Venda>('/pro-labore/vendas', { method: 'POST', body: JSON.stringify(data) }),
     estoque: () => request<MotoParaVenda[]>('/pro-labore/vendas/estoque'),
     fechamentos: (ano: number) => request<FechamentoMesVendas[]>(`/pro-labore/vendas/fechamentos?ano=${ano}`),
