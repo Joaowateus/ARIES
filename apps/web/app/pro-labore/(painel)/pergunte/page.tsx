@@ -16,10 +16,11 @@ function Conteudo() {
       <Cabecalho aba={aba} />
       <div style={{ maxWidth: 860 }}>
         {/* Briefing de hoje e playbook da semana saíram da tela a pedido do João (17/12); os componentes seguem nos arquivos. */}
+        {/* A esfera e o chat abrem a tela (visual da área Inteligência, 17/12); as ferramentas do agente pessoal vêm depois. */}
+        <PergunteChat inicial={q} />
         <AgentePessoal />
         <AnotacoesQueEnsinam />
         <PonteMusePessoal />
-        <PergunteChat inicial={q} />
         <Detalhes titulo="Como o ARIES responde">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             <li>Sobre a sua operação (leads, vendas, metas, estoque, atividades, conhecimento comercial, recomendações), o ARIES consulta a Central de Conhecimento na hora e não inventa números: se não encontrar, diz que não sabe e onde procurar.</li>

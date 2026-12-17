@@ -1,0 +1,87 @@
+/* ===== Área Inteligência · visual futurista (17/12/2026, referência do João) =====
+   Esfera de partículas brasa/prata como centro, fundo com brilho distante, cartões com
+   fio de luz no topo, rótulos em mono. Só vale nas telas do grupo Inteligência
+   (Pergunte ao ARIES, Recomendações, Playbook, Central de Conhecimento, Anotações):
+   o layout marca o .pl-shell com data-grupo. As funções das telas não mudam. */
+
+.pl-app[data-theme] {
+  --intel-quente: #ff9a4d;
+  --intel-frio: #e8e8ec;
+  --intel-fio: linear-gradient(90deg, transparent, rgba(255, 154, 77, .55) 30%, rgba(232, 232, 236, .45) 70%, transparent);
+  --intel-borda: rgba(255, 255, 255, .09);
+  --intel-vidro: rgba(14, 14, 16, .72);
+}
+.pl-app[data-theme="light"] {
+  --intel-quente: #e0661a;
+  --intel-frio: #5b5b66;
+  --intel-fio: linear-gradient(90deg, transparent, rgba(224, 102, 26, .5) 30%, rgba(91, 91, 102, .4) 70%, transparent);
+  --intel-borda: rgba(0, 0, 0, .1);
+  --intel-vidro: rgba(255, 255, 255, .8);
+}
+
+/* Fundo: dois brilhos distantes, brasa no alto e prata embaixo, presos à tela */
+.pl-shell[data-grupo='Inteligência'] { position: relative; isolation: isolate; }
+.pl-shell[data-grupo='Inteligência']::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(600px 340px at 62% -6%, rgba(255, 140, 60, .10), transparent 70%),
+    radial-gradient(700px 380px at 40% 108%, rgba(220, 220, 230, .06), transparent 70%);
+}
+.pl-app[data-theme="light"] .pl-shell[data-grupo='Inteligência']::before {
+  background:
+    radial-gradient(600px 340px at 62% -6%, rgba(255, 140, 60, .12), transparent 70%),
+    radial-gradient(700px 380px at 40% 108%, rgba(90, 90, 110, .06), transparent 70%);
+}
+
+/* Cabeçalho: rótulo em mono e um fio de luz embaixo */
+.pl-shell[data-grupo='Inteligência'] .ar-cabecalho { position: relative; padding-bottom: 16px; border-bottom: 0; }
+.pl-shell[data-grupo='Inteligência'] .ar-cabecalho::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--intel-fio); }
+.pl-shell[data-grupo='Inteligência'] .pl-eyebrow { font-family: var(--font-geist-mono, ui-monospace, monospace); letter-spacing: .18em; color: var(--intel-quente); }
+
+/* Cartões: vidro escuro, borda fina e o fio de luz no topo */
+.pl-shell[data-grupo='Inteligência'] .pl-card,
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio,
+.pl-shell[data-grupo='Inteligência'] details {
+  position: relative; background: var(--intel-vidro); border: 1px solid var(--intel-borda); border-radius: 16px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.pl-shell[data-grupo='Inteligência'] .pl-card::before,
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio::before {
+  content: ''; position: absolute; left: 24px; right: 24px; top: -1px; height: 1px; background: var(--intel-fio); pointer-events: none;
+}
+.pl-shell[data-grupo='Inteligência'] .pl-card-title { letter-spacing: -.01em; }
+
+/* Botões: contorno fino; o principal ganha brilho de brasa ao passar o mouse */
+.pl-shell[data-grupo='Inteligência'] .pl-btn { border-radius: 999px; transition: border-color .18s, box-shadow .18s, background .18s; }
+.pl-shell[data-grupo='Inteligência'] .pl-btn:not(.pl-btn-primary):hover { border-color: rgba(255, 154, 77, .45); }
+.pl-shell[data-grupo='Inteligência'] .pl-btn-primary:hover:not(:disabled) { box-shadow: 0 0 0 1px rgba(255, 154, 77, .35), 0 0 24px -4px rgba(255, 140, 60, .45); }
+.pl-shell[data-grupo='Inteligência'] .pl-input:focus,
+.pl-shell[data-grupo='Inteligência'] textarea:focus { outline: none; border-color: rgba(255, 154, 77, .55); box-shadow: 0 0 0 3px rgba(255, 140, 60, .12); }
+
+/* Pergunte ao ARIES: a esfera no centro, saudação e sugestões centralizadas */
+.ar-pg-orbe { display: flex; justify-content: center; margin: -4px 0 4px; position: relative; }
+.ar-pg-orbe::before { content: ''; position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side at 50% 30%, rgba(255, 140, 60, .16), transparent 70%), radial-gradient(closest-side at 50% 72%, rgba(230, 230, 238, .08), transparent 70%); }
+.ar-pg-orbe .ar-esfera { position: relative; }
+.ar-esfera { display: block; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio { text-align: center; padding: 8px 24px 16px; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio::before { display: none; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio h3 { font-size: 28px; letter-spacing: -.035em; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-vazio p { margin-left: auto; margin-right: auto; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-grupo-nome { letter-spacing: .18em; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-sugestoes { justify-content: center; }
+.pl-shell[data-grupo='Inteligência'] .ar-pg-sugestoes .pl-btn { background: rgba(255, 255, 255, .03); }
+.pl-app[data-theme="light"] .pl-shell[data-grupo='Inteligência'] .ar-pg-sugestoes .pl-btn { background: rgba(0, 0, 0, .02); }
+.pl-shell[data-grupo='Inteligência'] [data-pergunte] form .pl-input { border-radius: 999px; padding-left: 18px; min-height: 44px; }
+.pl-shell[data-grupo='Inteligência'] [data-pergunte] form { background: transparent !important; }
+.pl-shell[data-grupo='Inteligência'] [data-pergunte] { margin-bottom: 20px; }
+.ar-pg-pensando { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+
+@media (max-width: 600px) {
+  .pl-shell[data-grupo='Inteligência'] .ar-pg-vazio h3 { font-size: 22px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pl-shell[data-grupo='Inteligência'] .pl-card,
+  .pl-shell[data-grupo='Inteligência'] .ar-pg-vazio,
+  .pl-shell[data-grupo='Inteligência'] details { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--pl-surface); }
+}
