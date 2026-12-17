@@ -3333,13 +3333,34 @@ router.post('/assistente/reparar', requireProLaboreAuth, requireModulo('assisten
     res.status(502).json({ error: mensagemErroWhatsapp(e) })
   }
 })
+// Saúde de um conjunto de sessões: qualquer uma caída (SESSAO_CAIDA/DESCONECTADO com
+// instância) = vermelha; todas conectadas e respondendo = verde; o resto (sem instância,
+// aguardando QR, servidor não configurado, leitura inconclusiva) = sem leitura, nunca inventado.
+async function saudeDasSessoes(sessoes: Array<{ instancia: string | null; numeroWhatsapp: string | null; status: string }>): Promise<boolean | null> {
+  const comInstancia = sessoes.filter(a => a.instancia)
+  if (!comInstancia.length) return null
+  if (comInstancia.some(a => a.status === 'SESSAO_CAIDA' || a.status === 'DESCONECTADO')) return false
+  if (comInstancia.some(a => a.status !== 'CONECTADO') || !evolutionConfigurada()) return null
+  const leituras = await Promise.all(comInstancia.map(a => sessaoVivaWhatsapp(a.instancia!, a.numeroWhatsapp)))
+  if (leituras.some(v => v === false)) return false
+  return leituras.every(v => v === true) ? true : null
+}
+
 // A conexão funciona de verdade? (o card confere ao abrir; o servidor pode dizer "conectado" com a sessão morta)
+// DONO sem vendedorId (semáforo da home): agrega as sessões da operação inteira.
 router.get('/assistente/saude', requireProLaboreAuth, requireModulo('assistente', 'VER'), async (req: Request, res: Response) => {
+  if (!assistenteVendedorIdAlvo(req, req.query.vendedorId) && req.proLaboreUser!.papel === 'DONO') {
+    const sessoes = await prisma.assistenteComercial.findMany({
+      where: { vendedor: { usuarioId: req.proLaboreUser!.sub, ativo: true } },
+      select: { instancia: true, numeroWhatsapp: true, status: true },
+    })
+    res.json({ viva: await saudeDasSessoes(sessoes) })
+    return
+  }
   const vendedor = await resolverVendedorDoAssistente(req, res, req.query.vendedorId)
   if (!vendedor) return
   const a = await prisma.assistenteComercial.findUnique({ where: { vendedorId: vendedor.id }, select: { instancia: true, numeroWhatsapp: true, status: true } })
-  if (!a?.instancia || a.status !== 'CONECTADO' || !evolutionConfigurada()) { res.json({ viva: null }); return }
-  res.json({ viva: await sessaoVivaWhatsapp(a.instancia, a.numeroWhatsapp) })
+  res.json({ viva: await saudeDasSessoes(a ? [a] : []) })
 })
 
 router.delete('/assistente/config', requireProLaboreAuth, requireModulo('assistente', 'EDITAR'), async (req: Request, res: Response) => {

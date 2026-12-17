@@ -5,7 +5,7 @@
 // o que mostra, como ler, qual decisão gera e o que cada botão do bloco faz.
 // Abre no hover, no foco do teclado e no toque/clique; fecha com Esc, clique fora ou ao sair.
 // Clicar no "?" nunca dispara a ação ao lado (stopPropagation) e o tooltip é preso à tela (clamp).
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 export function Ajuda({ titulo, texto }: { titulo: string; texto: string }) {
   const [aberto, setAberto] = useState(false)
@@ -16,8 +16,13 @@ export function Ajuda({ titulo, texto }: { titulo: string; texto: string }) {
   const balao = useRef<HTMLSpanElement>(null)
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
 
+  // Fechar zera o clamp: sem isso, a reabertura mede o balão já deslocado da vez
+  // anterior e o cálculo nasce errado (balão fora do lugar ou piscando).
+  const fechar = useCallback(() => { setAberto(false); setFixo(false); setDeslocamento(0); setParaCima(false) }, [])
+
   // Mantém o balão dentro da tela: desloca na horizontal e vira para cima perto do rodapé.
-  useEffect(() => {
+  // useLayoutEffect mede e corrige antes da pintura, sem o balão aparecer fora do lugar.
+  useLayoutEffect(() => {
     if (!aberto || !balao.current) return
     const r = balao.current.getBoundingClientRect()
     const margem = 8
@@ -30,14 +35,14 @@ export function Ajuda({ titulo, texto }: { titulo: string; texto: string }) {
 
   useEffect(() => {
     if (!aberto) return
-    const fora = (e: PointerEvent) => { if (!raiz.current?.contains(e.target as Node)) { setAberto(false); setFixo(false) } }
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { setAberto(false); setFixo(false) } }
+    const fora = (e: PointerEvent) => { if (!raiz.current?.contains(e.target as Node)) fechar() }
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar() }
     document.addEventListener('pointerdown', fora)
     document.addEventListener('keydown', tecla)
     return () => { document.removeEventListener('pointerdown', fora); document.removeEventListener('keydown', tecla) }
-  }, [aberto])
+  }, [aberto, fechar])
 
-  const fecharSeNaoFixo = () => { if (!fixo) setAberto(false) }
+  const fecharSeNaoFixo = () => { if (!fixo) fechar() }
   return (
     <span
       ref={raiz}
@@ -56,7 +61,7 @@ export function Ajuda({ titulo, texto }: { titulo: string; texto: string }) {
         onClick={e => {
           e.stopPropagation()
           e.preventDefault()
-          if (fixo) { setFixo(false); setAberto(false) } else { setFixo(true); setAberto(true) }
+          if (fixo) fechar(); else { setFixo(true); setAberto(true) }
         }}
       >
         ?

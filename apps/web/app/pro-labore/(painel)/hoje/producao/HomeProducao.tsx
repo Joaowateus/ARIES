@@ -9,7 +9,7 @@
 // Regras do servidor: vendedor só recebe a própria produção; o bloco de equipe nem vem na resposta.
 import './producao.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { homeProducaoApi, proLaboreApi, type DeltaHome, type EixoHome, type HomeProducao as Dados, type ItemFilaProducao, type ResultadoLigacao } from '@/lib/proLaboreApi'
+import { getUsuario, homeProducaoApi, proLaboreApi, temAcesso, type DeltaHome, type EixoHome, type HomeProducao as Dados, type ItemFilaProducao, type ResultadoLigacao } from '@/lib/proLaboreApi'
 import { linkTel } from '../../_ligacoes/Ligacoes'
 import * as G from './graficos'
 import { Ajuda } from './Ajuda'
@@ -189,16 +189,21 @@ function Barra({ d, visao, vendoOutro, onVisao, onVoltar }: { d: Dados; visao: '
   )
 }
 
-/** Semáforo de saúde discreto: a sessão do WhatsApp está viva? Falha de leitura = cinza, nunca inventado. */
+/** Semáforo de saúde discreto: a sessão do WhatsApp está viva? Falha de leitura = cinza, nunca inventado.
+ *  Sem o módulo assistente, o semáforo nem aparece (a rota barra com 403). */
 function SaudeWhatsApp() {
   const [viva, setViva] = useState<boolean | null | undefined>(undefined)
+  // Sessão antiga sem o mapa de acessos não esconde: quem decide é o 403 da rota.
+  const [oculto, setOculto] = useState(() => { const u = getUsuario(); return !!u && u.papel !== 'DONO' && !!u.acessos && !temAcesso(u, 'assistente') })
   useEffect(() => {
+    if (oculto) return
     let ativo = true
     proLaboreApi.assistente.saude()
       .then(r => { if (ativo) setViva(r.viva) })
-      .catch(() => { if (ativo) setViva(null) })
+      .catch(e => { if (!ativo) return; if ((e as { status?: number })?.status === 403) setOculto(true); else setViva(null) })
     return () => { ativo = false }
-  }, [])
+  }, [oculto])
+  if (oculto) return null
   const estado = viva === true ? 'viva' : viva === false ? 'caida' : 'sem-leitura'
   const texto = viva === true ? 'WhatsApp conectado' : viva === false ? 'WhatsApp caído' : 'WhatsApp sem leitura'
   const detalhe = viva === true
