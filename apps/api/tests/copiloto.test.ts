@@ -105,3 +105,31 @@ test('plano da manhã: sinais de compra e follows entram depois do WhatsApp, sem
   // lead parado comum não entra por aqui (o plano já cuida dos parados)
   assert.ok(!r.some(a => a.refId === 'l3'))
 })
+
+// Inteligência etapa 1: o card de briefing do Pergunte reusa o relatório do
+// dia; a leitura pura (destinos, teto de ações, origem) fica em briefing.ts.
+test('briefing: cada ação leva a uma tela real, sem link morto', async () => {
+  const { destinoDaAcao } = await import('../../web/app/pro-labore/(painel)/pergunte/briefing')
+  assert.deepEqual(destinoDaAcao({ refTipo: 'LEAD', refId: 'l9' }), { href: '/pro-labore/leads?lead=l9', rotulo: 'Abrir o lead' })
+  assert.equal(destinoDaAcao({ refTipo: 'LEAD', refId: null }).href, '/pro-labore/leads')
+  assert.equal(destinoDaAcao({ refTipo: 'AGENDA', refId: 't1' }).href, '/pro-labore/agenda')
+  assert.equal(destinoDaAcao({ refTipo: 'CONVERSA', refId: 'c1' }).href, '/pro-labore/copiloto')
+  assert.equal(destinoDaAcao({ refTipo: 'VENDEDOR', refId: 'v1' }).href, '/pro-labore/copiloto')
+  assert.equal(destinoDaAcao({ refTipo: null, refId: null }).href, '/pro-labore/copiloto')
+})
+
+test('briefing: no máximo 3 ações, só pendentes, na ordem do plano', async () => {
+  const { acoesDoBriefing } = await import('../../web/app/pro-labore/(painel)/pergunte/briefing')
+  const a = (status: string, texto: string) => ({ status, texto, porque: '', refTipo: null, refId: null })
+  const r = acoesDoBriefing([a('FEITA', 'feita'), a('PENDENTE', '1'), a('IGNORADA', 'x'), a('PENDENTE', '2'), a('PENDENTE', '3'), a('PENDENTE', '4')])
+  assert.deepEqual(r.map(x => x.texto), ['1', '2', '3'])
+  assert.deepEqual(acoesDoBriefing([a('FEITA', 'feita')]), [])
+})
+
+test('briefing: origem diz regras ou IA sem prometer IA que não escreveu', async () => {
+  const { origemRotulo } = await import('../../web/app/pro-labore/(painel)/pergunte/briefing')
+  assert.match(origemRotulo('IA', true, false), /escrita pela IA/)
+  assert.match(origemRotulo('MODELO', true, true), /regras do sistema.*ainda não escreveu/)
+  assert.match(origemRotulo('MODELO', false, false), /IA desligada/)
+  assert.equal(origemRotulo('MODELO', true, false), 'Análise pelas regras do sistema')
+})

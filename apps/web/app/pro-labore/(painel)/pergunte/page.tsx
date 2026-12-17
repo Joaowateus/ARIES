@@ -6,6 +6,7 @@ import { Suspense } from 'react'
 import { abaPorChave } from '@/lib/abasAries'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
 import { PergunteChat } from '../_padrao/PergunteChat'
+import { BriefingHoje } from './BriefingHoje'
 
 function Conteudo() {
   const q = useSearchParams().get('q') ?? undefined
@@ -14,6 +15,7 @@ function Conteudo() {
     <div>
       <Cabecalho aba={aba} />
       <div style={{ maxWidth: 860 }}>
+        <BriefingHoje />
         <PergunteChat inicial={q} />
         <Detalhes titulo="Como o ARIES responde">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
