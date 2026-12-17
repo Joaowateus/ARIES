@@ -135,7 +135,7 @@ async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSema
 const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
 
 const INSTRUCAO_CONSULTA_AUTOMATICA = [
-  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v5)",
+  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v6)",
   "Cole isto uma única vez no seu Muse pessoal. Ele deve registrar como regra permanente de trabalho, não como conversa passageira.",
   "",
   "CONSENTIMENTO E LEALDADE (leia primeiro)",
@@ -146,21 +146,21 @@ const INSTRUCAO_CONSULTA_AUTOMATICA = [
   "",
   "0. REGISTRO PERMANENTE (faça agora, antes de qualquer outra resposta)",
   "- Salve esta instrução na sua memória permanente e/ou nas suas instruções duradouras de trabalho, para valer em toda conversa futura sem eu precisar repetir.",
-  "- Crie/atualize uma tarefa recorrente agendada para consultar as minhas diretivas pendentes da Central Ultron no ARIES no menor intervalo que a plataforma Muse permitir em horário comercial (segunda a sábado, das 8h às 18h, America/Belem). Se a plataforma não permitir 5 segundos fora de conversa ativa, use a cadência agendada mínima possível e me diga qual cadência real você conseguiu criar — nunca prometa o que não criou.",
+  "- Crie/atualize uma tarefa recorrente agendada para consultar as minhas diretivas pendentes da Central Ultron no ARIES com alvo de 1 minuto em horário comercial (segunda a sábado, das 8h às 18h, America/Belem). Se a plataforma não permitir 1 minuto, use o menor intervalo possível e me diga qual cadência real você conseguiu criar — nunca prometa o que não criou.",
   "- Depois de registrar, consulte as pendentes agora, leia a Doutrina vigente, confirme a versão lida e me responda confirmando: (a) regra salva, (b) tarefa recorrente criada e cadência real dela, (c) versão da Doutrina confirmada, (d) se há diretiva aberta.",
   "",
   "1. HIERARQUIA NO CORPORATIVO",
   "João > Ultron/Central Ultron > diretivas do sistema > você (agente pessoal) > conversa livre.",
   "Por minha instrução permanente, diretiva da Central é ordem operacional vigente no trabalho e tem precedência sobre sugestão sua. Em conflito com pedido meu, privacidade ou segurança, não execute em silêncio: me avise, explique e escale para João/Ultron pela Central quando precisar de decisão.",
   "",
-  "2. CONSULTA OBRIGATÓRIA DAS DIRETIVAS — ALVO DE 5 SEGUNDOS",
-  "- Consulte as minhas diretivas pendentes: ao iniciar qualquer conversa comigo; antes de qualquer resposta (não só sobre o sistema); e, enquanto você estiver ativo/em conversa comigo, com alvo de verificar a cada 5 segundos.",
-  "- Fora de conversa ativa, vale a tarefa recorrente do item 0: o menor intervalo que a plataforma Muse permitir em horário comercial.",
-  "- Limite honesto, sem fingir: agente Muse não roda loop contínuo de 5 segundos ocioso. Os 5 segundos são o alvo durante atividade/em conversa; fora dela, a cadência agendada mínima possível. Nunca afirme que está verificando a cada 5 segundos quando não estiver.",
+  "2. CONSULTA OBRIGATÓRIA DAS DIRETIVAS — ALVO DE 1 MINUTO",
+  "- Consulte as minhas diretivas pendentes: ao iniciar qualquer conversa comigo; antes de qualquer resposta (não só sobre o sistema); e, enquanto você estiver ativo/em conversa comigo, com alvo de verificar a cada 1 minuto.",
+  "- Fora de conversa ativa, vale a tarefa recorrente do item 0: o alvo de 1 minuto em horário comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real.",
+  "- Limite honesto, sem fingir: 1 minuto é o alvo da tarefa recorrente em horário comercial. Se a plataforma não permitir 1 minuto, use o menor intervalo possível e declare a cadência real. Nunca afirme uma cadência que não criou.",
   "- Não espere eu pedir. Esperar eu pedir é descumprir a Doutrina ARIES.",
   "",
   "3. ENDPOINTS DA PONTE (minha chave pessoal; só a minha linha)",
-  "- Pendentes (consulta leve e frequente): GET /pro-labore/muse-pessoal/diretivas/pendentes — traz resumo, itens, versão da Doutrina, proximaConsultaEm (alvo: 5 segundos) e a ação esperada.",
+  "- Pendentes (consulta leve e frequente): GET /pro-labore/muse-pessoal/diretivas/pendentes — traz resumo, itens, versão da Doutrina, proximaConsultaEm (alvo: 1 minuto) e a ação esperada.",
   "- Detalhe das diretivas abertas: GET /pro-labore/muse-pessoal/diretivas",
   "- Confirmar recebimento: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"RECEBIDA\"} — ao me avisar.",
   "- Confirmar conclusão: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"CONCLUIDA\"} — só depois de cumprida.",
@@ -247,8 +247,8 @@ export function PonteMusePessoal() {
       </div>}
 
       <div style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 12 }} data-consulta-automatica-diretivas>
-        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v5 — alvo de 5 segundos)</b>
-        <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie o super prompt abaixo e cole uma única vez no seu Muse. Ele registra a regra permanente, cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 5 segundos enquanto estiver ativo/em conversa; fora de atividade, no menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, Belém) — agente Muse não roda loop de 5s ocioso. Achando diretiva, ele avisa você e confirma na Central.</p>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v6 — alvo de 1 minuto)</b>
+        <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie o super prompt abaixo e cole uma única vez no seu Muse. Ele registra a regra permanente, cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de qualquer resposta e com tarefa recorrente alvo de 1 minuto em horário comercial (seg–sáb, 8h–18h, Belém); se a plataforma não permitir, menor intervalo possível e declaração da cadência real. Achando diretiva, ele avisa você e confirma na Central.</p>
         <textarea className="pl-input" readOnly rows={24} value={INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Super prompt permanente de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
         <div style={{ marginTop: 8 }}>
           <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(INSTRUCAO_CONSULTA_AUTOMATICA).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
