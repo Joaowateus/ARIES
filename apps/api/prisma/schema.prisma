@@ -4113,6 +4113,46 @@ model CopilotoPlaybookSemanal {
   @@map("pro_labore_copiloto_playbooks_semanais")
 }
 
+// Ponte ARIES <-> Muse pessoal: chave de leitura de cada usuário para o
+// próprio Muse. Só o SHA-256 da chave fica no banco (a pura aparece uma
+// vez, na criação); escopo mínimo, validade e revogação por pessoa.
+// `pessoa` = id do Vendedor, ou "EQUIPE" para o dono.
+model MusePessoalToken {
+  id             String    @id @default(cuid())
+  usuarioId      String
+  pessoa         String
+  papel          String // DONO | VENDEDOR | SUPERVISOR | SDR (na criação)
+  nome           String?
+  tokenHash      String    @unique // SHA-256 hex; nunca a chave pura
+  prefixoVisivel String // ar_muse_XXXXXX… para a pessoa reconhecer a chave
+  escopos        String[]  @default([])
+  expiraEm       DateTime
+  revogadoEm     DateTime?
+  ultimoUsoEm    DateTime?
+  criadoEm       DateTime  @default(now())
+  atualizadoEm   DateTime  @updatedAt
+
+  @@index([usuarioId, pessoa])
+  @@map("pro_labore_muse_pessoal_tokens")
+}
+
+// Auditoria da ponte: rota, escopo e resultado, sem PII (sem IP, sem texto
+// de consulta, sem dado lido). Gerar/revogar também deixam trilha.
+model MusePessoalAuditoria {
+  id        String   @id @default(cuid())
+  tokenId   String?
+  usuarioId String?
+  pessoa    String?
+  rota      String
+  escopo    String?
+  resultado String // PERMITIDO | NEGADO_* | GERADO | REVOGADO
+  criadoEm  DateTime @default(now())
+
+  @@index([tokenId, criadoEm])
+  @@index([usuarioId, pessoa, criadoEm])
+  @@map("pro_labore_muse_pessoal_auditoria")
+}
+
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
 // pessoa fez com elas (usou qual, mudou, o lead avançou depois).
 model CopilotoSugestao {
