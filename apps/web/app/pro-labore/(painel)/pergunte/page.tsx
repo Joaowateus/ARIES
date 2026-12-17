@@ -6,8 +6,7 @@ import { Suspense } from 'react'
 import { abaPorChave } from '@/lib/abasAries'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
 import { PergunteChat } from '../_padrao/PergunteChat'
-import { BriefingHoje } from './BriefingHoje'
-import { AgentePessoal, AnotacoesQueEnsinam, PlaybookSemana, PonteMusePessoal } from './AgentePessoal'
+import { AgentePessoal, AnotacoesQueEnsinam, PonteMusePessoal } from './AgentePessoal'
 
 function Conteudo() {
   const q = useSearchParams().get('q') ?? undefined
@@ -16,8 +15,7 @@ function Conteudo() {
     <div>
       <Cabecalho aba={aba} />
       <div style={{ maxWidth: 860 }}>
-        <BriefingHoje />
-        <PlaybookSemana />
+        {/* Briefing de hoje e playbook da semana saíram da tela a pedido do João (17/12); os componentes seguem nos arquivos. */}
         <AgentePessoal />
         <AnotacoesQueEnsinam />
         <PonteMusePessoal />
