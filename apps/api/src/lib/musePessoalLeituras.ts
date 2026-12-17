@@ -1,4 +1,4 @@
-// Ponte ARIES <-> Muse pessoal: leituras aba por aba (somente leitura).
+// Ponte ARIES <-> Muse pessoal: leituras aba por aba; escritas só na Central Ultron.
 // Cada leitor projeta DTO allowlist: campo que não está aqui não sai. P1 em
 // tudo: nome/telefone/e-mail mascarados, dinheiro em faixa/percentual,
 // segredo (senha, token, chave, CPF, nascimento, bancário) nunca é
@@ -6,7 +6,7 @@
 // o papel resolvido no servidor a cada requisição.
 import { prisma } from './prisma'
 import { MODULOS, nivelAtende, type Permissoes } from './acessos'
-import { hojeChave } from './copiloto'
+import { gerarDia, hojeChave } from './copiloto'
 import { chaveDia } from './copilotoFatos'
 import { playbookAtual } from './copilotoPlaybook'
 import {
@@ -18,6 +18,7 @@ import {
   filtroCursorMuse, mascararEmail, mascararNome, mascararTelefone, paginarMuse, percentual,
   type CursorMuse, type PeriodoMuse,
 } from './musePessoalCatalogo'
+import { OPERACOES_CENTRAL_ULTRON, operacoesPonteMuse } from './musePessoalOpenApi'
 
 export interface CtxPonte {
   tokenId: string
@@ -111,7 +112,7 @@ export async function lerDoutrinaAtual(usuarioId: string, pessoa?: string | null
 export async function lerEu(ctx: CtxPonte) {
   return {
     papel: ctx.papel, sdr: ctx.sdr, funcao: ctx.funcao,
-    escopoDados: ctx.escopoDados, somenteLeitura: true, escopos: 'sem_escopos_le_tudo_do_papel',
+    escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', escopos: 'sem_escopos_le_tudo_do_papel',
     expiraEm: ctx.expiraEm, fuso: 'America/Belem',
     modulos: MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: ctx.permissoes[m.chave] ?? 'NENHUM' })),
     abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).map(a => a.chave),
@@ -127,9 +128,9 @@ export async function lerEu(ctx: CtxPonte) {
 
 export async function lerCatalogo(ctx: CtxPonte) {
   return {
-    versao: 2, somenteLeitura: true, escopos: 'sem_escopos_le_tudo_do_papel',
+    versao: 3, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', operacoes: operacoesPonteMuse(), escopos: 'sem_escopos_le_tudo_do_papel',
     papel: ctx.papel, escopoDados: ctx.escopoDados,
-    regra: 'A chave lê tudo que o papel acessa, aba por aba. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
+    regra: 'A chave lê tudo que o papel acessa, aba por aba (GET). Na Central Ultron ela também escreve o mínimo necessário: POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes (criar diretiva só chave do dono). Conector somente GET está incompleto: monte/atualize pelo OpenAPI em /pro-labore/muse-pessoal/openapi.json. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
     hierarquia: HIERARQUIA_ULTRON,
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
@@ -641,12 +642,18 @@ export async function lerSocial(ctx: CtxPonte, p: ParamsPonte, pessoaId: string 
 
 const pessoaCopiloto = (ctx: CtxPonte, alvo: { pessoaId: string | null }) => alvo.pessoaId ?? 'EQUIPE'
 async function ultimoDiaCopiloto(ctx: CtxPonte, pessoa: string) {
-  return prisma.copilotoDia.findFirst({
+  const buscar = () => prisma.copilotoDia.findFirst({
     where: { usuarioId: ctx.usuarioId, pessoa }, orderBy: { dia: 'desc' },
     select: { dia: true, indice: true, origem: true, fatos: true, achados: true, relatorio: true, geradoEm: true },
   })
+  const ultimo = await buscar()
+  if (ultimo?.dia === hojeChave()) return ultimo
+  // Briefing da ponte nunca pode ser foto velha: se o dia de hoje ainda não
+  // foi gerado (cron/perfil), gera agora pelas regras, sem IA paga.
+  await gerarDia(ctx.usuarioId, pessoa, { comIA: false }).catch(() => null)
+  return buscar()
 }
-const semDia = { disponivel: false, motivo: 'Ainda não há briefing gerado para você. Abra o Pergunte ao ARIES uma vez; a ponte não gera análise nem chama IA.' }
+const semDia = { disponivel: false, atual: false, estado: 'sem_briefing', dataReferencia: null, hoje: hojeChave(), motivo: 'Ainda não há briefing gerado para você nem foi possível gerar o de hoje pelas regras. Abra o Pergunte ao ARIES uma vez.' }
 
 /** Diretivas abertas do alvo (Central Ultron): o agente vê antes do briefing. */
 async function diretivasAbertasResumo(ctx: CtxPonte, alvoPessoaId: string | null) {
@@ -679,21 +686,22 @@ export async function lerBriefing(ctx: CtxPonte, pessoaId: string | null) {
   const dia = await ultimoDiaCopiloto(ctx, pessoa)
   if (!dia) return { ...semDia, diretivas, hierarquia: HIERARQUIA_ULTRON, livroRegras: LIVRO_REGRAS_CORPORATIVAS, doutrina }
   const acoes = await prisma.copilotoAcao.findMany({ where: { usuarioId: ctx.usuarioId, pessoa, dia: dia.dia }, orderBy: { ordem: 'asc' }, select: { tipo: true, texto: true, porque: true, status: true } })
-  return { disponivel: true, atual: dia.dia === hojeChave(), geradoEm: dia.geradoEm, diretivas, hierarquia: HIERARQUIA_ULTRON, livroRegras: LIVRO_REGRAS_CORPORATIVAS, doutrina, ...briefingDaPonte(dia, acoes) }
+  const atual = dia.dia === hojeChave()
+  return { disponivel: true, atual, estado: atual ? 'atual' : 'desatualizado', dataReferencia: dia.dia, hoje: hojeChave(), aviso: atual ? null : `Briefing de ${dia.dia}, não de hoje (${hojeChave()}): não apresente como briefing atual; use diretivas/dados atuais da ponte e declare a data.`, geradoEm: dia.geradoEm, diretivas, hierarquia: HIERARQUIA_ULTRON, livroRegras: LIVRO_REGRAS_CORPORATIVAS, doutrina, ...briefingDaPonte(dia, acoes) }
 }
 export async function lerIndicadores(ctx: CtxPonte, pessoaId: string | null) {
   const alvo = await resolverAlvo(ctx, pessoaId, 'PROPRIO')
   if ('erro' in alvo) return alvo
   const dia = await ultimoDiaCopiloto(ctx, pessoaCopiloto(ctx, alvo))
   if (!dia) return semDia
-  return { disponivel: true, atual: dia.dia === hojeChave(), ...indicadoresDaPonte(dia.fatos, dia.indice) }
+  return { disponivel: true, atual: dia.dia === hojeChave(), estado: dia.dia === hojeChave() ? 'atual' : 'desatualizado', dataReferencia: dia.dia, hoje: hojeChave(), ...indicadoresDaPonte(dia.fatos, dia.indice) }
 }
 export async function lerGargalos(ctx: CtxPonte, pessoaId: string | null) {
   const alvo = await resolverAlvo(ctx, pessoaId, 'PROPRIO')
   if ('erro' in alvo) return alvo
   const dia = await ultimoDiaCopiloto(ctx, pessoaCopiloto(ctx, alvo))
   if (!dia) return semDia
-  return { disponivel: true, atual: dia.dia === hojeChave(), ...gargalosDaPonte(dia.fatos, dia.achados) }
+  return { disponivel: true, atual: dia.dia === hojeChave(), estado: dia.dia === hojeChave() ? 'atual' : 'desatualizado', dataReferencia: dia.dia, hoje: hojeChave(), ...gargalosDaPonte(dia.fatos, dia.achados) }
 }
 export async function lerFunil(ctx: CtxPonte, pessoaId: string | null) {
   const alvo = await resolverAlvo(ctx, pessoaId, 'EQUIPE')
@@ -987,5 +995,5 @@ export async function lerResumo(ctx: CtxPonte, p: ParamsPonte, pessoaId: string 
   await tentar('estoque', () => lerEstoque(ctx, { ...p, limite: Math.min(p.limite, 10) }))
   await tentar('relatorios', () => lerRelatorios(ctx, p))
   await tentar('configuracoes', () => lerConfiguracoes(ctx))
-  return { papel: ctx.papel, escopoDados: ctx.escopoDados, somenteLeitura: true, geradoEm: new Date(), catalogo: '/pro-labore/muse-pessoal/catalogo', secoes }
+  return { papel: ctx.papel, escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', geradoEm: new Date(), catalogo: '/pro-labore/muse-pessoal/catalogo', secoes }
 }

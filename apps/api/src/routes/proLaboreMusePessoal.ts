@@ -45,6 +45,7 @@ import {
   veAuditoriaMensagens, veCentralInteira,
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
+import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -611,7 +612,7 @@ function responderAba(res: Response, aba: string, ctx: CtxPonte, p: ParamsPonte,
     res.status(404).json({ error: 'Não encontrado no seu acesso.' }); return
   }
   res.json(mascararProfundo({
-    versao: 2, aba, geradoEm: new Date(), somenteLeitura: true,
+    versao: 3, aba, geradoEm: new Date(), somenteLeitura: false, dadosSomenteLeitura: true, openapi: '/pro-labore/muse-pessoal/openapi.json',
     escopoAplicado: { papel: ctx.papel, escopoDados: ctx.escopoDados },
     periodo: { tipo: p.periodo.tipo, de: p.periodo.de, ate: p.periodo.ate, fuso: p.periodo.fuso },
     dados,
@@ -635,6 +636,8 @@ router.get('/muse-pessoal/eu', ...basePonte, exigeAba('eu'), async (req: Request
     leituras: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).flatMap(a => a.endpoints),
   }))
 })
+router.get('/muse-pessoal/openapi.json', ...basePonte, exigeAba('catalogo'), async (_req: Request, res: Response) => { res.json(openApiPonteMuse()) })
+router.get('/muse-pessoal/openapi', ...basePonte, exigeAba('catalogo'), async (_req: Request, res: Response) => { res.json(openApiPonteMuse()) })
 rotaAba('catalogo', 'catalogo', async ctx => lerCatalogo(ctx))
 rotaAba('capacidades', 'catalogo', async ctx => lerCatalogo(ctx))
 rotaAba('definicoes', 'catalogo', async (_ctx, p) => lerDefinicoes(p))
