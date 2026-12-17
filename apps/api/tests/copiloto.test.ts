@@ -133,3 +133,12 @@ test('briefing: origem diz regras ou IA sem prometer IA que não escreveu', asyn
   assert.match(origemRotulo('MODELO', false, false), /IA desligada/)
   assert.equal(origemRotulo('MODELO', true, false), 'Análise pelas regras do sistema')
 })
+
+test('anotação opt-in: memória nasce mascarada e citada como anotação autorizada', async () => {
+  const { mascararTextoP1, textoDaAnotacaoParaMemoria, chaveAnotacao } = await import('../src/lib/perguntePessoal')
+  const t = textoDaAnotacaoParaMemoria('Cliente 123.456.789-09', 'Ligar para (91) 99999-1234, nasceu 02/04/2002, entrada R$ 5.000, email a@b.com')
+  assert.match(t, /autorizou ensinar/)
+  assert.ok(!t.includes('123.456.789-09') && !t.includes('99999-1234') && !t.includes('02/04/2002') && !t.includes('5.000') && !t.includes('a@b.com'))
+  assert.equal(chaveAnotacao('n1'), 'anotacao:n1')
+  assert.equal(mascararTextoP1('sem segredo'), 'sem segredo')
+})
