@@ -336,12 +336,12 @@ export default function CentralUltronPage() {
 
         <Detalhes titulo="Como o agente de cada pessoa obedece">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
-            <li>O Muse pessoal de cada pessoa lê as diretivas dela em <code>GET /pro-labore/muse-pessoal/diretivas</code> (chave pessoal, isolamento por pessoa) e o briefing já traz quantas estão abertas/vencidas.</li>
+            <li>O Muse pessoal de cada pessoa lê as diretivas dela em <code>GET /pro-labore/muse-pessoal/diretivas/pendentes</code> e <code>GET /pro-labore/muse-pessoal/diretivas</code>, lê <code>doutrina</code>/<code>mensagens</code> e confirma por POST. O contrato completo está em <code>GET /pro-labore/muse-pessoal/openapi.json</code>; conector somente GET deve ser atualizado/recriado.</li>
             <li>Ao ler, o agente avisa a pessoa e confirma o recebimento; ao cumprir, confirma a conclusão. Ninguém confirma pelo outro.</li>
             <li>Diretiva tem precedência operacional sobre sugestão do agente. Informação do sistema, o agente busca primeiro no ARIES/Ultron pela ponte; a conversa pessoal continua livre.</li>
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
-            <li>Doutrina ARIES v3: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de 5 segundos enquanto o agente estiver ativo/em conversa; fora de atividade, tarefa recorrente mínima possível em horário comercial (agente Muse não roda loop de 5s ocioso). Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
+            <li>Doutrina ARIES v5: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de 5 segundos enquanto o agente estiver ativo/em conversa; fora de atividade, tarefa recorrente mínima possível em horário comercial (agente Muse não roda loop de 5s ocioso). Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
             <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>

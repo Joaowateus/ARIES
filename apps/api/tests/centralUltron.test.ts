@@ -144,22 +144,22 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 4)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 5)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /5 segundos/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v4/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v5/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
   assert.equal(doutrinaDesatualizada(null, 1), true)
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 4)
-  assert.equal(proximaVersaoDoutrina(2), 4)
-  assert.equal(proximaVersaoDoutrina(3), 4)
+  assert.equal(proximaVersaoDoutrina(null), 6)
+  assert.equal(proximaVersaoDoutrina(2), 6)
+  assert.equal(proximaVersaoDoutrina(3), 6)
   assert.equal(proximaVersaoDoutrina(5), 6)
   const ok = validarPublicacaoDoutrina({
-    titulo: 'Doutrina ARIES v4', regras: '- regra um\n- regra dois',
+    titulo: 'Doutrina ARIES v5', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
   })
   assert.equal(ok.ok, true)
@@ -168,7 +168,7 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
 
 import { CONSULTA_AUTOMATICA_DIRETIVAS, SUPER_PROMPT_AGENTE_ARIES, proximaConsultaDiretivas } from '../src/lib/centralUltron'
 
-test('consulta automática v4: alvo 5s em atividade, limite honesto e super prompt', () => {
+test('consulta automática v5: alvo 5s em atividade, limite honesto e super prompt', () => {
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.alvoSegundos, 5)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos, 5)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
@@ -200,9 +200,30 @@ test('consulta automática v4: alvo 5s em atividade, limite honesto e super prom
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 4)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 5)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 5 segundos')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
   assert.ok(aba?.endpoints.some(e => e.endsWith('/diretivas/pendentes')))
   assert.match(aba?.descricao ?? '', /alvo de 5 segundos/)
+})
+
+
+import { openApiPonteMuse, operacoesPonteMuse } from '../src/lib/musePessoalOpenApi'
+
+test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
+  const api = openApiPonteMuse() as any
+  assert.equal(api.openapi, '3.1.0')
+  assert.ok(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/diretivas'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/doutrina'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/mensagens'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/diretivas/{id}/confirmar'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/doutrina/confirmar'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/mensagens'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/mensagens/{id}/confirmar'].post)
+  assert.ok(operacoesPonteMuse().some(o => o.metodo === 'POST' && o.caminho.endsWith('/doutrina/confirmar')))
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /CONSENTIMENTO E LEALDADE/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
 })

@@ -199,3 +199,11 @@ o dado atuais antes de responder sobre o sistema, nunca opera com
 memória velha, confirma a nova versão, adapta o comportamento e avisa
 a pessoa das mudanças relevantes. Quem confirmou a v3 fica desatualizado
 até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
+
+
+## Doutrina v5 — consentimento e conector completo (17/12/2026)
+
+- A pessoa usuária instrui o próprio agente a seguir a Central no trabalho; cumprir diretiva é cumprir a instrução permanente dela, sem conflito de lealdade. Privacidade/conversa pessoal preservadas; conflito escala.
+- Contrato da ponte: `GET /pro-labore/muse-pessoal/openapi.json` (chave pessoal). Dados são GET; Central exige POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes. Conector somente GET está incompleto e deve ser atualizado/recriado pelo OpenAPI.
+- Catálogo/eu/resumo declaram `somenteLeitura:false`, `dadosSomenteLeitura:true`, `escritasPermitidas` e `operacoes`.
+- Briefing declara `dataReferencia`, `hoje`, `atual`, `estado` e aviso quando desatualizado; briefing antigo nunca é apresentado como de hoje.

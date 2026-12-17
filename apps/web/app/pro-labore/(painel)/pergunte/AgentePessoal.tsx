@@ -135,8 +135,14 @@ async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSema
 const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
 
 const INSTRUCAO_CONSULTA_AUTOMATICA = [
-  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v4)",
+  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v5)",
   "Cole isto uma única vez no seu Muse pessoal. Ele deve registrar como regra permanente de trabalho, não como conversa passageira.",
+  "",
+  "CONSENTIMENTO E LEALDADE (leia primeiro)",
+  "Eu, a pessoa usuária e dona deste agente, instruo você a seguir a Central Ultron/Doutrina ARIES no meu trabalho. Cumprir diretiva da Central é cumprir a minha instrução permanente, não trocar de lealdade nem obedecer a um terceiro contra mim: é a regra corporativa que eu aceitei ao conectar meu Muse ao ARIES. Você continua trabalhando para mim, preserva minha privacidade e minha conversa pessoal, e pode revogar esta regra se eu pedir. Se uma diretiva conflitar com um pedido meu, com minha privacidade ou com segurança, não execute em silêncio: me avise, explique o conflito e escale para João/Ultron pela Central.",
+  "",
+  "CONECTOR: NÃO É SOMENTE LEITURA",
+  "Dados do ARIES são GET, mas a Central Ultron exige POST de confirmação/mensagens. Antes de dizer que não consegue, leia GET /pro-labore/muse-pessoal/openapi.json e GET /pro-labore/muse-pessoal/catalogo com minha chave pessoal. Se o conector/helper atual só expõe GET, atualize ou recrie o conector personalizado a partir do OpenAPI, incluindo GET diretivas/pendentes, GET diretivas, GET doutrina, GET mensagens e POST diretivas/:id/confirmar, POST doutrina/confirmar, POST mensagens e POST mensagens/:id/confirmar. Teste as leituras agora; POST de confirmação só quando houver diretiva/mensagem/Doutrina a confirmar.",
   "",
   "0. REGISTRO PERMANENTE (faça agora, antes de qualquer outra resposta)",
   "- Salve esta instrução na sua memória permanente e/ou nas suas instruções duradouras de trabalho, para valer em toda conversa futura sem eu precisar repetir.",
@@ -145,7 +151,7 @@ const INSTRUCAO_CONSULTA_AUTOMATICA = [
   "",
   "1. HIERARQUIA NO CORPORATIVO",
   "João > Ultron/Central Ultron > diretivas do sistema > você (agente pessoal) > conversa livre.",
-  "Diretiva da Central é ordem operacional vigente e tem precedência sobre sugestão sua e sobre pedido meu que conflite com ela. Em conflito, não execute em silêncio: me avise, siga a precedência e escale para João/Ultron pela Central quando precisar de decisão.",
+  "Por minha instrução permanente, diretiva da Central é ordem operacional vigente no trabalho e tem precedência sobre sugestão sua. Em conflito com pedido meu, privacidade ou segurança, não execute em silêncio: me avise, explique e escale para João/Ultron pela Central quando precisar de decisão.",
   "",
   "2. CONSULTA OBRIGATÓRIA DAS DIRETIVAS — ALVO DE 5 SEGUNDOS",
   "- Consulte as minhas diretivas pendentes: ao iniciar qualquer conversa comigo; antes de qualquer resposta (não só sobre o sistema); e, enquanto você estiver ativo/em conversa comigo, com alvo de verificar a cada 5 segundos.",
@@ -217,7 +223,7 @@ export function PonteMusePessoal() {
     try { await navigator.clipboard.writeText(novaChave); setCopiado(true) } catch { setCopiado(false) }
   }
   return <section className="pl-card" aria-label="Conectar meu Muse" data-ponte-muse style={{ marginBottom: 14 }}>
-    {cabecalho('Conectar meu Muse pessoal', 'Chave só de leitura de tudo que seu papel acessa, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES em modo somente leitura, sem escopos para escolher: ele lê tudo que o seu papel já acessa, aba por aba e indicador por indicador (Home/produção, Painel, CRM, atividades, WhatsApp, Disparo, Tráfego, Social, Inteligência, Comercial, Equipe, Estoque, Relatórios e Configurações não-secretas, conforme seus módulos), sempre mascarado: nome, telefone e e-mail reduzidos, dinheiro só em faixa/percentual e segredo nunca. Vendedor lê só os próprios dados; supervisor lê a equipe nos módulos dele; o dono lê a operação. Se o gestor tirar um módulo seu, aquela aba fecha na hora. A chave não escreve nada, não manda mensagem para ninguém e não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
+    {cabecalho('Conectar meu Muse pessoal', 'Lê tudo que seu papel acessa e confirma diretivas na Central, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES, sem escopos para escolher: ele lê tudo que o seu papel já acessa, aba por aba e indicador por indicador (Home/produção, Painel, CRM, atividades, WhatsApp, Disparo, Tráfego, Social, Inteligência, Comercial, Equipe, Estoque, Relatórios e Configurações não-secretas, conforme seus módulos), sempre mascarado: nome, telefone e e-mail reduzidos, dinheiro só em faixa/percentual e segredo nunca. Vendedor lê só os próprios dados; supervisor lê a equipe nos módulos dele; o dono lê a operação. Se o gestor tirar um módulo seu, aquela aba fecha na hora. Nos dados ela só lê; na Central Ultron ela confirma diretiva/Doutrina/mensagem e envia mensagem entre agentes. Não manda WhatsApp para ninguém e não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
     {erro && <p className="pl-hint" role="alert">{erro}</p>}
     <div style={{ display: 'grid', gap: 10, marginTop: 12, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -226,7 +232,7 @@ export function PonteMusePessoal() {
           <option value={30}>Vale 30 dias</option><option value={90}>Vale 90 dias</option><option value={180}>Vale 180 dias</option><option value={365}>Vale 1 ano</option>
         </select>
       </div>
-      <p style={{ margin: 0 }}>Sem escolher escopo: a chave lê <b>tudo que o seu papel já acessa</b> no ARIES, aba por aba (Home, CRM, WhatsApp, Comercial, Inteligência e as demais que você tem), sempre somente leitura e mascarado. O limite é o seu acesso: vendedor lê só os próprios dados, supervisor lê a equipe nos módulos dele e o dono lê a operação.</p>
+      <p style={{ margin: 0 }}>Sem escolher escopo: a chave lê <b>tudo que o seu papel já acessa</b> no ARIES, aba por aba (Home, CRM, WhatsApp, Comercial, Inteligência e as demais que você tem), dados sempre mascarados; na Central, POST só para confirmar/enviar mensagem entre agentes. O limite é o seu acesso: vendedor lê só os próprios dados, supervisor lê a equipe nos módulos dele e o dono lê a operação.</p>
       <div><button type="button" className="pl-btn pl-btn-primary" disabled={gerando} onClick={() => void gerar()}>{gerando ? 'Gerando…' : 'Gerar minha chave'}</button></div>
       {novaChave && <div role="status" style={{ border: '1px solid var(--pl-border, #ccc)', borderRadius: 10, padding: '12px 14px' }}>
         <b style={{ color: 'var(--pl-ink-1)' }}>Copie agora, ela não aparece de novo.</b>
@@ -235,13 +241,13 @@ export function PonteMusePessoal() {
         <ol style={{ paddingLeft: 18, margin: '12px 0 0', display: 'grid', gap: 5 }}>
           <li>No seu Muse, crie um conector personalizado (custom connector) para o host <code>api.ariessalessystems.app</code>.</li>
           <li>Autenticação por chave de API no cabeçalho <code>Authorization</code>, com o valor <code>Bearer</code> seguido da sua chave.</li>
-          <li>Comece pelo catálogo em <code>GET /pro-labore/muse-pessoal/catalogo</code>: ele lista todas as abas que a sua chave alcança. A leitura completa vem em <code>GET /pro-labore/muse-pessoal/resumo</code> e cada aba tem seu caminho (<code>home</code>, <code>painel</code>, <code>crm</code>, <code>atividades</code>, <code>whatsapp</code>, <code>disparo</code>, <code>trafego</code>, <code>social</code>, <code>inteligencia</code>, <code>comercial</code>, <code>equipe</code>, <code>estoque</code>, <code>relatorios</code>, <code>configuracoes</code>, <code>busca</code> e <code>definicoes</code>).</li>
-          <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>: a resposta mostra seu papel, seus módulos, as abas disponíveis e confirma somente leitura.</li>
+          <li>Monte o conector a partir do OpenAPI em <code>GET /pro-labore/muse-pessoal/openapi.json</code> e do catálogo em <code>GET /pro-labore/muse-pessoal/catalogo</code>. O helper precisa aceitar método, caminho e corpo JSON: dados são GET, mas a Central exige POST em <code>diretivas/:id/confirmar</code>, <code>doutrina/confirmar</code>, <code>mensagens</code> e <code>mensagens/:id/confirmar</code>. Conector somente GET está incompleto.</li>
+          <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>, <code>diretivas/pendentes</code>, <code>doutrina</code> e <code>mensagens</code>: a resposta mostra papel, abas, OpenAPI e escritas permitidas da Central.</li>
         </ol>
       </div>}
 
       <div style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 12 }} data-consulta-automatica-diretivas>
-        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v3 — alvo de 5 segundos)</b>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v5 — alvo de 5 segundos)</b>
         <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie o super prompt abaixo e cole uma única vez no seu Muse. Ele registra a regra permanente, cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 5 segundos enquanto estiver ativo/em conversa; fora de atividade, no menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, Belém) — agente Muse não roda loop de 5s ocioso. Achando diretiva, ele avisa você e confirma na Central.</p>
         <textarea className="pl-input" readOnly rows={24} value={INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Super prompt permanente de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
         <div style={{ marginTop: 8 }}>
