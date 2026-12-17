@@ -153,7 +153,7 @@ export default function CentralUltronPage() {
           <section className="pl-card" aria-label="Consulta automática das diretivas" data-central-ultron-consulta-automatica>
             <div className="pl-card-title">Consulta automática das diretivas (Doutrina ARIES v{painel.doutrina.versao})</div>
             <div className="pl-card-sub">
-              O agente de cada pessoa consulta as pendentes ao iniciar a conversa, antes de qualquer resposta e com tarefa recorrente alvo de 1 minuto em horário comercial ({painel.consultaAutomatica.horarioComercial}); se a plataforma não permitir, menor intervalo possível e o agente declara a cadência real. Copie o super prompt e mande a pessoa colar no agente dela uma única vez: ele registra a regra permanente e cria a tarefa.
+              O agente de cada pessoa consulta as pendentes ao iniciar a conversa, antes de qualquer resposta e com tarefa recorrente alvo de 1 minuto, 24h todos os dias, sem janela comercial ({painel.consultaAutomatica.janelaConsulta}); se a plataforma não permitir, menor intervalo possível e o agente declara a cadência real, sem prometer loop contínuo ocioso. Copie o super prompt e mande a pessoa colar no agente dela uma única vez: ele registra a regra permanente e cria a tarefa.
             </div>
             <textarea className="pl-input" readOnly rows={24} value={painel.consultaAutomatica.instrucaoPronta} aria-label="Super prompt permanente para o agente pessoal" style={{ marginTop: 12, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
             <div style={{ marginTop: 8 }}>
@@ -341,7 +341,7 @@ export default function CentralUltronPage() {
             <li>Diretiva tem precedência operacional sobre sugestão do agente. Informação do sistema, o agente busca primeiro no ARIES/Ultron pela ponte; a conversa pessoal continua livre.</li>
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
-            <li>Doutrina ARIES v6: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e e tarefa recorrente com alvo de 1 minuto em horário comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
+            <li>Doutrina ARIES v7: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
             <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>

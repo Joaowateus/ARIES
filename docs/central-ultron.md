@@ -214,3 +214,10 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
 - Se a plataforma Muse não permitir 1 minuto, o agente usa o **menor intervalo possível e declara a cadência real** criada; nunca promete cadência que não criou.
 - Doutrina base, livro de regras, super prompt (Central Ultron e Pergunte), catálogo e OpenAPI sobem para a v6; quem confirmou a v5 fica desatualizado até reler e confirmar a v6. `proximaConsultaSegundos` passa a 60.
 - Rollback: reverter o merge (volta à v5).
+
+## Doutrina v7 — cadência de 1 minuto 24h, sem janela comercial (17/12/2026)
+
+- João pediu tirar o limite 8h–18h: a tarefa recorrente de consulta das diretivas mantém **alvo de 1 minuto, agora 24h todos os dias, sem janela comercial** (supera a janela seg–sáb 8h–18h da v6), mantendo consulta ao iniciar conversa e antes de qualquer resposta.
+- Se a plataforma Muse não permitir 1 minuto, o agente usa o **menor intervalo possível e declara a cadência real** criada; nunca promete loop contínuo ocioso nem cadência que não criou.
+- Doutrina base, livro de regras, super prompt (Central Ultron e Pergunte), catálogo e OpenAPI (`7.0.0`) sobem para a v7; quem confirmou a v6 fica desatualizado até reler e confirmar a v7. `proximaConsultaSegundos` continua 60 e `consultaAutomatica.janelaConsulta` substitui `horarioComercial`.
+- Sem migration e sem WhatsApp para a equipe. Rollback: reverter o merge (volta à v6, janela seg–sáb 8h–18h).

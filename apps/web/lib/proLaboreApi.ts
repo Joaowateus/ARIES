@@ -3443,7 +3443,7 @@ export interface CentralUltronPainel {
   doutrina: CentralUltronDoutrina
   podePublicarDoutrina: boolean
   agentesDoutrina: Array<{ pessoa: string; nome: string; versaoConfirmada: number | null; desatualizado: boolean }>
-  consultaAutomatica: { regra: string; endpointLeve: string; endpointCompleto: string; alvoSegundos: number; proximaConsultaSegundos: number; tarefaRecorrente: string; limiteHonesto: string; horarioComercial: string; gatilhos: string[]; instrucaoPronta: string; superPrompt: string }
+  consultaAutomatica: { regra: string; endpointLeve: string; endpointCompleto: string; alvoSegundos: number; proximaConsultaSegundos: number; tarefaRecorrente: string; limiteHonesto: string; janelaConsulta: string; gatilhos: string[]; instrucaoPronta: string; superPrompt: string }
   alertaVencidas: Array<{ diretivaId: string; titulo: string; prioridade: string; prazoEm: string | null; pessoa: string; nome: string }>
   resumo: { minhasAbertas: number; minhasVencidas: number; vencidasEquipe: number; mensagensPendentes: number; total: number }
 }

@@ -144,22 +144,25 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 6)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 7)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v6/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v7/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /24h sem janela comercial/)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /24h todos os dias, sem janela comercial/)
+  assert.doesNotMatch(DOUTRINA_ARIES_BASE.leituraObrigatoria, /8h|horário comercial(?!.*sem)/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
   assert.equal(doutrinaDesatualizada(null, 1), true)
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 7)
-  assert.equal(proximaVersaoDoutrina(2), 7)
-  assert.equal(proximaVersaoDoutrina(3), 7)
-  assert.equal(proximaVersaoDoutrina(6), 7)
+  assert.equal(proximaVersaoDoutrina(null), 8)
+  assert.equal(proximaVersaoDoutrina(2), 8)
+  assert.equal(proximaVersaoDoutrina(3), 8)
+  assert.equal(proximaVersaoDoutrina(7), 8)
   const ok = validarPublicacaoDoutrina({
-    titulo: 'Doutrina ARIES v6', regras: '- regra um\n- regra dois',
+    titulo: 'Doutrina ARIES v7', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
   })
   assert.equal(ok.ok, true)
@@ -168,7 +171,7 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
 
 import { CONSULTA_AUTOMATICA_DIRETIVAS, SUPER_PROMPT_AGENTE_ARIES, proximaConsultaDiretivas } from '../src/lib/centralUltron'
 
-test('consulta automática v6: alvo 1 minuto, limite honesto e super prompt', () => {
+test('consulta automática v7: alvo 1 minuto 24h sem janela comercial, limite honesto e super prompt', () => {
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.alvoSegundos, 60)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos, 60)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
@@ -178,7 +181,11 @@ test('consulta automática v6: alvo 1 minuto, limite honesto e super prompt', ()
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /ao iniciar qualquer conversa/)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /antes de qualquer resposta/)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /alvo de verificar a cada 1 minuto/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /alvo de 1 minuto em horário comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /nunca prometer loop contínuo ocioso/)
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.janelaConsulta, '24h, todos os dias (sem janela comercial)')
+  assert.doesNotMatch(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /8h–18h/)
+  assert.doesNotMatch(SUPER_PROMPT_AGENTE_ARIES, /8h às 18h|segunda a sábado/)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /se a plataforma não permitir, vale o menor intervalo possível e o agente declara a cadência real/)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /Não esperar a pessoa pedir/)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, SUPER_PROMPT_AGENTE_ARIES)
@@ -200,11 +207,12 @@ test('consulta automática v6: alvo 1 minuto, limite honesto e super prompt', ()
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 6)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 7)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
   assert.ok(aba?.endpoints.some(e => e.endsWith('/diretivas/pendentes')))
-  assert.match(aba?.descricao ?? '', /alvo de 1 minuto/)
+  assert.match(aba?.descricao ?? '', /alvo de 1 minuto, 24h todos os dias, sem janela comercial/)
 })
 
 
@@ -226,4 +234,8 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
+  assert.equal(api.info.version, '7.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v7/)
+  assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
+  assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
