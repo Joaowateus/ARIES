@@ -156,3 +156,33 @@ painel da Central):
 - Sem WhatsApp direto para a equipe: quem avisa a pessoa é o agente dela,
   pelo canal pessoal dela. Rollback: reverter o merge (sem migration;
   Doutrina volta à v1 e agentes reconfirmam).
+
+## Consulta automática v3 — alvo de 5 segundos + super prompt (17/12/2026)
+
+Supera a cadência de 15 minutos da v2. **Doutrina ARIES v3** (base do
+código; agentes em v2 ficam desatualizados até reler/confirmar):
+
+- **Alvo de 5 segundos** enquanto o agente está **ativo/em conversa**;
+  consulta obrigatória **ao iniciar qualquer conversa** e **antes de
+  qualquer resposta** (não só sobre o sistema).
+- **Limite honesto:** agente Muse não roda loop contínuo de 5s ocioso.
+  Fora de atividade vale a **tarefa recorrente no menor intervalo que a
+  plataforma Muse permitir em horário comercial** (seg–sáb, 8h–18h,
+  America/Belem), e o agente declara a cadência real que criou.
+- **Endpoint:** `GET /pro-labore/muse-pessoal/diretivas/pendentes` traz
+  `proximaConsultaSegundos: 5` e `proximaConsultaEm` = consulta + 5s
+  (`proximaConsultaDiretivas` em `lib/centralUltron.ts`); detalhe em
+  `GET …/diretivas`; confirmar `RECEBIDA`/`CONCLUIDA` em
+  `POST …/diretivas/:id/confirmar`; Doutrina em `GET …/doutrina` +
+  `POST …/doutrina/confirmar`.
+- **Super prompt permanente** (`SUPER_PROMPT_AGENTE_ARIES`, exposto em
+  `consultaAutomatica.instrucaoPronta`/`superPrompt`, card copiável na
+  Central Ultron e no Pergunte/Conectar meu Muse): a pessoa cola uma
+  única vez no agente dela; ele salva na memória permanente, cria a
+  tarefa recorrente mínima possível, consulta na hora, confirma a
+  Doutrina e reporta a cadência real. Inclui hierarquia
+  João > Ultron/Central > diretivas > agente > conversa livre, nunca
+  inventar/P1, agente↔agente só pela Central, sem WhatsApp para pessoas
+  sem aprovação e liberdade pessoal fora do corporativo.
+- Sem migration e sem WhatsApp para a equipe. Rollback: reverter o merge
+  (Doutrina volta à v2 e agentes reconfirmam).

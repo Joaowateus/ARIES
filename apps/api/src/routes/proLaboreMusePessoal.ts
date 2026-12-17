@@ -38,7 +38,7 @@ import {
   type CtxPonte, type ParamsPonte,
 } from '../lib/musePessoalLeituras'
 import {
-  CONSULTA_AUTOMATICA_DIRETIVAS, HIERARQUIA_ULTRON, LIVRO_REGRAS_CORPORATIVAS, compararDiretivas, destinatariosDoAlvo, diretivaAberta,
+  CONSULTA_AUTOMATICA_DIRETIVAS, HIERARQUIA_ULTRON, proximaConsultaDiretivas, LIVRO_REGRAS_CORPORATIVAS, compararDiretivas, destinatariosDoAlvo, diretivaAberta,
   doutrinaDesatualizada, podeCancelarDiretiva, podeCriarDiretiva, podeCriarDiretivaPelaPonte,
   podeEnviarMensagemAgente, proximaVersaoDoutrina, statusEfetivoDiretiva, transicaoConfirmacao,
   validarEntradaDiretiva, validarMensagemAgente, validarPublicacaoDoutrina,
@@ -714,10 +714,11 @@ router.get('/muse-pessoal/estudos', ...basePonte, exigeAba('inteligencia'), asyn
 // supervisor/dono podem pedir pessoaId ou ver a equipe; confirmar, porém, só
 // a própria linha (ninguém confirma pelo outro). Criar, só a chave do dono.
 
-// Consulta automática (Doutrina ARIES v2): endpoint leve para o agente
-// pessoal consultar a cada 15 min em horário comercial, ao iniciar conversa
-// e antes de responder sobre o sistema. Só a própria linha da chave, sem
-// instrução longa: achou aberta, o agente lê o detalhe, avisa e confirma.
+// Consulta automática (Doutrina ARIES v3): endpoint leve para o agente
+// pessoal consultar ao iniciar conversa, antes de qualquer resposta, com
+// alvo de 5s enquanto ativo/em conversa e na tarefa recorrente mínima
+// possível em horário comercial. Só a própria linha da chave: achou
+// aberta, o agente lê o detalhe, avisa e confirma.
 router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   const agora = new Date()
@@ -742,9 +743,10 @@ router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-
     confirmarEm: `/pro-labore/muse-pessoal/diretivas/${l.diretiva.id}/confirmar`,
   })).sort((a, b) => compararDiretivas({ ...a, statusEfetivo: a.status }, { ...b, statusEfetivo: b.status }))
   res.json(mascararProfundo({
-    versao: 2, aba: 'central-ultron', geradoEm: agora,
+    versao: 3, aba: 'central-ultron', geradoEm: agora,
     consultaAutomatica: CONSULTA_AUTOMATICA_DIRETIVAS,
-    proximaConsultaEm: new Date(agora.getTime() + CONSULTA_AUTOMATICA_DIRETIVAS.cadenciaMinutos * 60_000),
+    proximaConsultaSegundos: CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos,
+    proximaConsultaEm: proximaConsultaDiretivas(agora),
     doutrina: { versao: doutrina.versao, minhaVersaoConfirmada: doutrina.minhaVersaoConfirmada, desatualizado: doutrina.desatualizado, confirmarEm: doutrina.confirmarEm },
     resumo: {
       abertas: itens.length,
@@ -755,7 +757,7 @@ router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-
     },
     acao: itens.length
       ? 'Há diretiva aberta: leia o detalhe em GET /pro-labore/muse-pessoal/diretivas, avise a pessoa agora, confirme RECEBIDA e, ao cumprir, CONCLUIDA.'
-      : 'Nenhuma diretiva aberta. Consulte de novo na cadência (15 min em horário comercial), ao iniciar conversa e antes de responder sobre o sistema.',
+      : 'Nenhuma diretiva aberta. Consulte de novo com alvo de 5 segundos enquanto estiver ativo/em conversa, ao iniciar conversa, antes de qualquer resposta e na tarefa recorrente mínima possível em horário comercial (sem loop de 5s ocioso).',
     diretivas: itens,
   }))
 })
@@ -795,7 +797,7 @@ router.get('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), 
     confirmarEm: `/pro-labore/muse-pessoal/diretivas/${l.diretiva.id}/confirmar`,
   })).sort((a, b) => compararDiretivas({ ...a, statusEfetivo: a.status }, { ...b, statusEfetivo: b.status })).slice(0, limite)
   res.json(mascararProfundo({
-    versao: 2, aba: 'central-ultron', geradoEm: agora,
+    versao: 3, aba: 'central-ultron', geradoEm: agora,
     escopoAplicado: { papel: ctx.papel, escopoDados: ctx.escopoDados, pessoa: pessoaFiltro ?? 'EQUIPE' },
     hierarquia: HIERARQUIA_ULTRON,
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
@@ -851,7 +853,7 @@ router.post('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'),
 router.get('/muse-pessoal/doutrina', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   res.json(mascararProfundo({
-    versao: 2, aba: 'central-ultron', geradoEm: new Date(),
+    versao: 3, aba: 'central-ultron', geradoEm: new Date(),
     hierarquia: HIERARQUIA_ULTRON, livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
   }))
@@ -885,7 +887,7 @@ router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), 
     orderBy: { criadoEm: 'desc' }, take: limite, select: selectMensagem,
   })
   res.json(mascararProfundo({
-    versao: 2, aba: 'central-ultron', geradoEm: new Date(),
+    versao: 3, aba: 'central-ultron', geradoEm: new Date(),
     escopoAplicado: { papel: ctx.papel, auditoriaCompleta: auditoria },
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),

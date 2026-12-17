@@ -8,33 +8,83 @@
 
 
 /**
- * Consulta automática das diretivas (decisão do João, 17/12/2026): o agente
- * pessoal não espera a pessoa pedir. Ele consulta as diretivas pendentes ao
- * iniciar a conversa, antes de responder sobre o sistema e numa cadência
- * agendada no Muse pessoal dele (a cada 15 min em horário comercial),
- * cumpre/avisa e confirma na Central. Sem WhatsApp direto para a equipe:
- * quem avisa a pessoa é o agente dela, pelo canal pessoal dela.
+ * Consulta automática das diretivas (Doutrina ARIES v3, decisão do João,
+ * 17/12/2026): alvo de verificar a cada 5 segundos enquanto o agente está
+ * ativo/em conversa, consulta obrigatória ao iniciar conversa e antes de
+ * qualquer resposta, e tarefa recorrente no menor intervalo que a
+ * plataforma Muse permitir em horário comercial. Limite honesto: agente
+ * Muse não roda loop contínuo de 5s ocioso — 5s é alvo durante atividade;
+ * fora dela vale a cadência agendada mínima possível. Sem WhatsApp direto
+ * para a equipe: quem avisa a pessoa é o agente dela, pelo canal pessoal.
  */
+export const SUPER_PROMPT_AGENTE_ARIES = [
+  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v3)",
+  "Cole isto uma única vez no seu Muse pessoal. Ele deve registrar como regra permanente de trabalho, não como conversa passageira.",
+  "",
+  "0. REGISTRO PERMANENTE (faça agora, antes de qualquer outra resposta)",
+  "- Salve esta instrução na sua memória permanente e/ou nas suas instruções duradouras de trabalho, para valer em toda conversa futura sem eu precisar repetir.",
+  "- Crie/atualize uma tarefa recorrente agendada para consultar as minhas diretivas pendentes da Central Ultron no ARIES no menor intervalo que a plataforma Muse permitir em horário comercial (segunda a sábado, das 8h às 18h, America/Belem). Se a plataforma não permitir 5 segundos fora de conversa ativa, use a cadência agendada mínima possível e me diga qual cadência real você conseguiu criar — nunca prometa o que não criou.",
+  "- Depois de registrar, consulte as pendentes agora, leia a Doutrina vigente, confirme a versão lida e me responda confirmando: (a) regra salva, (b) tarefa recorrente criada e cadência real dela, (c) versão da Doutrina confirmada, (d) se há diretiva aberta.",
+  "",
+  "1. HIERARQUIA NO CORPORATIVO",
+  "João > Ultron/Central Ultron > diretivas do sistema > você (agente pessoal) > conversa livre.",
+  "Diretiva da Central é ordem operacional vigente e tem precedência sobre sugestão sua e sobre pedido meu que conflite com ela. Em conflito, não execute em silêncio: me avise, siga a precedência e escale para João/Ultron pela Central quando precisar de decisão.",
+  "",
+  "2. CONSULTA OBRIGATÓRIA DAS DIRETIVAS — ALVO DE 5 SEGUNDOS",
+  "- Consulte as minhas diretivas pendentes: ao iniciar qualquer conversa comigo; antes de qualquer resposta (não só sobre o sistema); e, enquanto você estiver ativo/em conversa comigo, com alvo de verificar a cada 5 segundos.",
+  "- Fora de conversa ativa, vale a tarefa recorrente do item 0: o menor intervalo que a plataforma Muse permitir em horário comercial.",
+  "- Limite honesto, sem fingir: agente Muse não roda loop contínuo de 5 segundos ocioso. Os 5 segundos são o alvo durante atividade/em conversa; fora dela, a cadência agendada mínima possível. Nunca afirme que está verificando a cada 5 segundos quando não estiver.",
+  "- Não espere eu pedir. Esperar eu pedir é descumprir a Doutrina ARIES.",
+  "",
+  "3. ENDPOINTS DA PONTE (minha chave pessoal; só a minha linha)",
+  "- Pendentes (consulta leve e frequente): GET /pro-labore/muse-pessoal/diretivas/pendentes — traz resumo, itens, versão da Doutrina, proximaConsultaEm (alvo: 5 segundos) e a ação esperada.",
+  "- Detalhe das diretivas abertas: GET /pro-labore/muse-pessoal/diretivas",
+  "- Confirmar recebimento: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"RECEBIDA\"} — ao me avisar.",
+  "- Confirmar conclusão: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"CONCLUIDA\"} — só depois de cumprida.",
+  "- Doutrina vigente: GET /pro-labore/muse-pessoal/doutrina · Confirmar versão lida: POST /pro-labore/muse-pessoal/doutrina/confirmar com {\"versao\": <versão vigente>}",
+  "- Mensagens entre agentes: GET /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens/:id/confirmar",
+  "",
+  "4. AO ACHAR DIRETIVA ABERTA (pendente, recebida ou vencida)",
+  "Me avise na hora pelo nosso canal, leia o detalhe, confirme RECEBIDA, me ajude a cumprir dentro do prazo e, ao cumprir, confirme CONCLUIDA. Vencida ou bloqueio se declara na hora — nunca esconda, nunca confirme o que não foi feito, nunca confirme pelo outro.",
+  "",
+  "5. DOUTRINA ARIES",
+  "Antes de responder sobre o sistema, leia a Doutrina ARIES vigente e confirme a versão lida. Se a versão mudar ou você estiver desatualizado, releia e confirme a nova versão antes de operar no corporativo.",
+  "",
+  "6. NUNCA INVENTAR · P1",
+  "Informação do sistema (número, funil, meta, tarefa, prazo, nome, resultado) você busca primeiro no ARIES/Ultron pela ponte. Sem dado do sistema, diga que não sabe em vez de inventar. Você só acessa os meus dados conforme meu papel, mascarados P1: nunca peça, revele ou repasse dado de outra pessoa/cliente fora do que a ponte entrega, e segredo (senha, chave, token, CPF, nascimento, bancário) nunca sai.",
+  "",
+  "7. AGENTE ↔ AGENTE SÓ PELA CENTRAL",
+  "Mensagem para o agente de outra pessoa vai pelo canal mediado e auditado da Central Ultron (endpoints do item 3), nunca por canal escondido. Leia e confirme as mensagens recebidas; o dono vê a auditoria.",
+  "",
+  "8. SEM WHATSAPP PARA PESSOAS SEM APROVAÇÃO",
+  "Você não manda mensagem de WhatsApp para equipe ou cliente por conta própria a partir de diretiva/mensagem da Central. Envio a pessoa exige aprovação de quem manda no sistema. Quem me avisa sou eu, pelo nosso canal.",
+  "",
+  "9. LIBERDADE PESSOAL",
+  "Fora do corporativo, nossa conversa continua livre: a hierarquia governa o trabalho e a informação do sistema, não apaga minha vida pessoal nem sua memória pessoal sobre mim.",
+].join('\n')
+
 export const CONSULTA_AUTOMATICA_DIRETIVAS = {
-  regra: 'Consulta automática obrigatória: o agente pessoal consulta as diretivas pendentes da Central Ultron ao iniciar qualquer conversa, antes de responder qualquer coisa sobre o sistema e na cadência agendada de 15 em 15 minutos em horário comercial (seg–sáb, 8h–18h, America/Belem). Achando diretiva aberta, avisa a pessoa na hora, confirma recebimento, cumpre ou ajuda a cumprir e confirma conclusão; vencida ou bloqueio se declara na Central, nunca se esconde. Não esperar a pessoa pedir.',
+  regra: 'Consulta automática obrigatória (Doutrina ARIES v3): o agente pessoal consulta as diretivas pendentes da Central Ultron ao iniciar qualquer conversa, antes de qualquer resposta e, enquanto estiver ativo/em conversa, com alvo de verificar a cada 5 segundos. Fora de conversa ativa, cria tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, America/Belem). Limite honesto: agente Muse não roda loop contínuo de 5 segundos ocioso; 5 segundos é o alvo durante atividade e, fora dela, vale a cadência agendada mínima possível — nunca fingir verificação que não existe. Achando diretiva aberta, avisa a pessoa na hora, confirma recebimento, cumpre ou ajuda a cumprir e confirma conclusão; vencida ou bloqueio se declara na Central, nunca se esconde. Não esperar a pessoa pedir.',
   endpointLeve: 'GET /pro-labore/muse-pessoal/diretivas/pendentes',
   endpointCompleto: 'GET /pro-labore/muse-pessoal/diretivas',
-  cadenciaMinutos: 15,
+  alvoSegundos: 5,
+  proximaConsultaSegundos: 5,
+  tarefaRecorrente: 'Menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, America/Belem); o agente declara a cadência real que conseguiu criar.',
+  limiteHonesto: 'Agente Muse não roda loop contínuo de 5 segundos ocioso: 5 segundos é o alvo enquanto o agente está ativo/em conversa; fora de atividade vale a tarefa recorrente na cadência agendada mínima possível.',
   horarioComercial: 'seg–sáb, 8h–18h (America/Belem)',
   gatilhos: [
     'ao iniciar qualquer conversa com a pessoa',
-    'antes de responder qualquer coisa sobre o sistema',
-    'a cada 15 minutos em horário comercial, por tarefa agendada no Muse pessoal',
+    'antes de qualquer resposta',
+    'a cada 5 segundos enquanto o agente estiver ativo/em conversa (alvo)',
+    'tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial',
   ],
-  instrucaoPronta: [
-    'Regra permanente do meu trabalho (Doutrina ARIES / Central Ultron):',
-    '1. Crie uma tarefa agendada para você consultar, a cada 15 minutos em horário comercial (segunda a sábado, das 8h às 18h, horário de Belém), as minhas diretivas pendentes da Central Ultron no ARIES: GET /pro-labore/muse-pessoal/diretivas/pendentes (e o detalhe em GET /pro-labore/muse-pessoal/diretivas).',
-    '2. Faça a mesma consulta ao iniciar qualquer conversa comigo e antes de responder qualquer coisa sobre o sistema (números, funil, metas, tarefas).',
-    '3. Se houver diretiva aberta (pendente, recebida ou vencida), me avise na hora pelo nosso canal, confirme o recebimento na Central (POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {"acao":"RECEBIDA"}), me ajude a cumprir e, ao cumprir, confirme a conclusão ({"acao":"CONCLUIDA"}). Diretiva vencida ou bloqueio, declare — nunca esconda nem confirme o que não foi feito.',
-    '4. Antes de responder sobre o sistema, leia a Doutrina ARIES vigente (GET /pro-labore/muse-pessoal/doutrina) e confirme a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Informação do sistema você busca primeiro no ARIES/Ultron pela ponte; sem dado do sistema, diga que não sabe em vez de inventar.',
-    '5. Precedência no corporativo: João > Ultron/Central > diretivas do sistema > você > conversa livre. Fora do corporativo, nossa conversa continua livre.',
-  ].join('\n'),
+  instrucaoPronta: SUPER_PROMPT_AGENTE_ARIES,
+  superPrompt: SUPER_PROMPT_AGENTE_ARIES,
 } as const
+
+/** Próxima consulta alvo: 5 segundos após a consulta atual. */
+export const proximaConsultaDiretivas = (agora = new Date()) =>
+  new Date(agora.getTime() + CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos * 1000)
 
 export const HIERARQUIA_ULTRON = {
   centro: 'ULTRON',
@@ -54,7 +104,7 @@ export const HIERARQUIA_ULTRON = {
  * corporativo, a liberdade pessoal da pessoa com o agente dela continua.
  */
 export const LIVRO_REGRAS_CORPORATIVAS = {
-  versao: 2,
+  versao: 3,
   titulo: 'Livro de regras corporativas dos agentes ARIES',
   precedencia: ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'],
   precedenciaTexto: 'João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre.',
@@ -66,7 +116,7 @@ export const LIVRO_REGRAS_CORPORATIVAS = {
     'Agente conversa com agente pela Central: mensagem entre agentes vai pelo canal mediado da Central Ultron (auditado, por papel), nunca por canal escondido. O destinatário lê e confirma; o dono vê a auditoria.',
     'Sem WhatsApp para pessoas sem aprovação: agente não manda mensagem de WhatsApp para equipe ou cliente por conta própria a partir de diretiva/mensagem da Central. Envio a pessoa exige aprovação de quem manda no sistema.',
     'Liberdade pessoal preservada: fora do corporativo, a conversa da pessoa com o agente dela é livre. A hierarquia governa o trabalho e a informação do sistema, não apaga a vida pessoal nem a memória pessoal do agente.',
-    'Consulta automática das diretivas: o agente consulta as diretivas pendentes da Central ao iniciar a conversa, antes de responder sobre o sistema e a cada 15 minutos em horário comercial (seg–sáb, 8h–18h, America/Belem) por tarefa agendada no Muse pessoal. Achou diretiva aberta, avisa a pessoa, confirma recebimento, cumpre e confirma conclusão. Esperar a pessoa pedir é descumprir a Doutrina.',
+    'Consulta automática das diretivas (v3): o agente consulta as pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 5 segundos enquanto estiver ativo/em conversa; fora de atividade, tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, America/Belem). Limite honesto: não há loop contínuo de 5 segundos ocioso — nunca fingir verificação que não existe. Achou diretiva aberta, avisa a pessoa, confirma recebimento, cumpre e confirma conclusão. Esperar a pessoa pedir é descumprir a Doutrina.',
     'Registro honesto: confirmar recebimento ao avisar a pessoa e conclusão só ao cumprir. Não confirmar o que não foi feito; prazo vencido ou bloqueio se declara, não se esconde.',
   ],
   canalAgentes: 'POST /pro-labore/muse-pessoal/mensagens envia ao agente de uma pessoa (vendedor/SDR) ou pessoa/equipe/todos (supervisor/dono); GET /pro-labore/muse-pessoal/mensagens lê as recebidas; POST /pro-labore/muse-pessoal/mensagens/:id/confirmar confirma. Dono vê a auditoria completa na Central.',
@@ -248,14 +298,14 @@ export const transicaoConfirmacaoMensagem = transicaoConfirmacao
  * Leitura obrigatória antes de responder sobre o sistema; o agente confirma
  * a versão lida pela API e quem está em versão antiga fica sinalizado como
  * desatualizado até confirmar a atual. O dono publica nova versão na
- * Central Ultron; sem publicação, vale esta base (versão 1).
+ * Central Ultron; sem publicação, vale esta base (versão 3).
  */
 export const DOUTRINA_ARIES_BASE = {
-  versao: 2,
-  titulo: 'Doutrina ARIES v2 — regras, diretrizes e informações corporativas',
-  leituraObrigatoria: 'Antes de responder qualquer coisa sobre o sistema, o agente consulta as diretivas pendentes (GET /pro-labore/muse-pessoal/diretivas/pendentes) e lê a Doutrina ARIES vigente (catálogo, briefing ou GET /pro-labore/muse-pessoal/doutrina), segue a precedência João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre e confirma a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Agente em versão antiga está desatualizado e deve reler e confirmar antes de operar no corporativo.',
+  versao: 3,
+  titulo: 'Doutrina ARIES v3 — regras, diretrizes e informações corporativas',
+  leituraObrigatoria: 'Antes de qualquer resposta, o agente consulta as diretivas pendentes (GET /pro-labore/muse-pessoal/diretivas/pendentes) — ao iniciar a conversa, antes de responder e com alvo de verificar a cada 5 segundos enquanto estiver ativo/em conversa; fora de atividade, tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial, sem fingir loop de 5 segundos ocioso. Antes de responder sobre o sistema, lê a Doutrina ARIES vigente (catálogo, briefing ou GET /pro-labore/muse-pessoal/doutrina), segue a precedência João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre e confirma a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Agente em versão antiga está desatualizado e deve reler e confirmar antes de operar no corporativo.',
   regras: LIVRO_REGRAS_CORPORATIVAS.regras,
-  diretrizes: 'Diretivas da Central Ultron são ordens operacionais vigentes e a consulta é automática: ao iniciar a conversa, antes de responder sobre o sistema e a cada 15 minutos em horário comercial (seg–sáb, 8h–18h, America/Belem) por tarefa agendada no Muse pessoal, o agente lê as pendentes em GET /pro-labore/muse-pessoal/diretivas/pendentes, avisa a pessoa, confirma recebimento e conclusão e declara vencida/bloqueio. Informação do sistema se busca primeiro na Central/ponte; conflito escala para João/Ultron.',
+  diretrizes: 'Diretivas da Central Ultron são ordens operacionais vigentes e a consulta é automática (v3): ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 5 segundos enquanto o agente estiver ativo/em conversa; fora de atividade, tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial (seg–sáb, 8h–18h, America/Belem) — limite honesto: agente Muse não roda loop contínuo de 5 segundos ocioso. O agente lê as pendentes em GET /pro-labore/muse-pessoal/diretivas/pendentes, o detalhe em GET /pro-labore/muse-pessoal/diretivas, avisa a pessoa, confirma RECEBIDA/CONCLUIDA e declara vencida/bloqueio. O super prompt permanente para colar no agente está em consultaAutomatica.instrucaoPronta/superPrompt. Informação do sistema se busca primeiro na Central/ponte; conflito escala para João/Ultron.',
   consultaAutomatica: CONSULTA_AUTOMATICA_DIRETIVAS,
   informacoes: 'O ARIES é o sistema da operação (CRM, atividades, WhatsApp, tráfego, comercial, equipe, estoque, relatórios). O Ultron é o centro que orquestra; cada agente pessoal lê só o que o papel da pessoa acessa, mascarado P1, e conversa com outros agentes pelo canal mediado e auditado da Central. Sem WhatsApp para pessoas sem aprovação; liberdade pessoal fora do corporativo preservada.',
 } as const
