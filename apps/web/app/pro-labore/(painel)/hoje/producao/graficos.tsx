@@ -39,7 +39,7 @@ export function Radar({ eixos, meta = 75, onEixo }: { eixos: Record<EixoHome, nu
   const fraco = validos.length ? validos.reduce((a, b) => ((eixos[b] as number) < (eixos[a] as number) ? b : a)) : null
   const poli = (vals: number[]) => vals.map((v, i) => ponto(i, v).join(',')).join(' ')
   return (
-    <svg viewBox="0 0 260 226" width="100%" style={{ maxHeight: 176 }} role="img" aria-label="Equilíbrio dos 6 eixos contra a meta 75">
+    <svg viewBox="0 0 260 226" width="100%" style={{ maxHeight: 232 }} role="img" aria-label="Equilíbrio dos 6 eixos contra a meta 75">
       {[25, 50, 75, 100].map(g => <polygon key={g} points={poli(ORDEM_RADAR.map(() => g))} fill="none" stroke="rgba(255,255,255,.08)" />)}
       <polygon points={poli(ORDEM_RADAR.map(() => meta))} fill="none" stroke="var(--atencao)" strokeDasharray="4 4" strokeWidth="1.2" />
       <polygon points={poli(ORDEM_RADAR.map(e => eixos[e] ?? 0))} fill="rgba(236,236,239,.12)" stroke="var(--glow)" strokeWidth="1.6" />
@@ -64,7 +64,7 @@ export function AtividadeBarras({ dias, meta, hoje }: { dias: Array<{ dia: strin
   const nomeDia = (d: string) => (d === hoje ? 'hoje' : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(`${d}T12:00:00-03:00`).getUTCDay()])
   return (
     <div role="img" aria-label={`Ações por dia, meta ${meta}: ${dias.map(d => `${nomeDia(d.dia)} ${d.follow_up + d.ligacao + d.mensagem}`).join(', ')}`}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 104, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 12, padding: '0 4px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 118, borderBottom: '1px solid rgba(255,255,255,.14)', position: 'relative', marginTop: 12, padding: '0 4px' }}>
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(meta / max) * 100}%`, borderTop: '1.6px dashed var(--atencao)' }}><span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9.5, color: 'var(--atencao)', fontWeight: 700 }}>meta {meta}</span></div>
         {dias.map(d => {
           const t = d.follow_up + d.ligacao + d.mensagem

@@ -355,7 +355,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
 
       {/* ---------- Produção ---------- */}
       <Secao titulo="Produção">
-        <section className="hp-card c5" id="hp-eixo-atividade" data-card="atividade">
+        <section className="hp-card c4" id="hp-eixo-atividade" data-card="atividade">
           <Titulo
             texto="Atividade"
             ajuda={`Mostra as ações válidas de cada dia (follow, ligação, mensagem humana), empilhadas por tipo, contra a linha da meta. ${FORMULA.atividade} Leia a barra de hoje contra a meta: faltar hoje derruba a média da semana. Serve para fechar o dia produtivo. Clicar nas barras ou no botão abre a fila para registrar ação válida — automação não conta.`}
@@ -371,7 +371,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c3" id="hp-eixo-resposta" data-card="resposta">
+        <section className="hp-card c4" id="hp-eixo-resposta" data-card="resposta">
           <Titulo
             texto="Resposta"
             ajuda={`Mostra a mediana do tempo até a primeira resposta humana sobre as faixas do SLA. ${FORMULA.resposta} Leia o traço branco: quanto mais à esquerda, melhor; passar de 5 minutos já sai do SLA. Serve para atender quem aguarda antes que esfrie. Clicar na barra ou no botão filtra na fila quem está aguardando. Sem dados, o card vira tarefa: responder quem espera gera a primeira base.`}
@@ -417,7 +417,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           />
           {ct.semanas.length === 0
             ? <p className="hp-vazio">Sem dados de constância ainda. Requisito: dias úteis com atividade registrada.</p>
-            : <G.Colunas rotulo="Constância por semana" itens={ct.semanas.map((v, i) => ({ rotulo: i === ct.semanas.length - 1 ? 'esta' : `−${ct.semanas.length - 1 - i}s`, valor: v, cor: G.corPorMeta(v, ct.meta), onClick: () => filtrar('hoje') }))} meta={ct.meta} sufixo="%" altura={92} />}
+            : <G.Colunas rotulo="Constância por semana" itens={ct.semanas.map((v, i) => ({ rotulo: i === ct.semanas.length - 1 ? 'esta' : `−${ct.semanas.length - 1 - i}s`, valor: v, cor: G.corPorMeta(v, ct.meta), onClick: () => filtrar('hoje') }))} meta={ct.meta} sufixo="%" altura={112} />}
           <p className="hp-leitura">{ct.sequencia_dias > 0 ? <>Sequência atual: <b>{pluralDias(ct.sequencia_dias)}</b> úteis produtivos.</> : 'Dia produtivo = 60% da meta. Bata hoje para começar a sequência.'}</p>
           <RodapeAcao nota="Constância vence intensidade de segunda-feira." onClick={() => filtrar('hoje')}>Fechar o dia na fila</RodapeAcao>
         </section>
@@ -507,13 +507,13 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           />
           {ind.atraso.faixas.every(f => f === 0)
             ? <p className="hp-vazio">Nada atrasado.</p>
-            : <G.Colunas rotulo="Ações atrasadas por faixa" itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: ind.atraso.faixas[i], cor: i === 0 ? 'var(--ok)' : i === 1 ? 'var(--atencao)' : 'var(--critico)', onClick: () => filtrar('atrasados') }))} altura={92} />}
+            : <G.Colunas rotulo="Ações atrasadas por faixa" itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: ind.atraso.faixas[i], cor: i === 0 ? 'var(--ok)' : i === 1 ? 'var(--atencao)' : 'var(--critico)', onClick: () => filtrar('atrasados') }))} altura={112} />}
           <RodapeAcao nota="Gestão por exceção: atacar a faixa onde o atraso concentra." onClick={() => filtrar(ind.atraso.faixas.some(f => f > 0) ? 'atrasados' : 'hoje')}>
             {ind.atraso.faixas.some(f => f > 0) ? 'Ver os atrasados na fila' : 'Ver os itens de hoje'}
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c8" data-card="tendencia">
+        <section className="hp-card c7" data-card="tendencia">
           <Titulo
             texto="Tendência e projeção"
             ajuda="Mostra o score dos últimos 30 dias (área) e duas projeções a +30 dias: no ritmo atual e corrigindo o pior eixo, contra a linha do esperado. Leia a distância entre as duas linhas: é o que a correção compra. Serve para decidir hoje pelo que acontece em 30 dias. Clicar na curva ou no botão abre o eixo a corrigir. Sem histórico, mostra o requisito em vez de curva inventada."
@@ -531,7 +531,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c4" data-card="correlacao">
+        <section className="hp-card c5" data-card="correlacao">
           <Titulo
             texto="Atraso × conversão"
             ajuda="Mostra, por faixa do maior atraso, o % de leads das últimas 12 semanas que chegou à negociação. Só aparece com 8 semanas ou 30 leads e correlação |r| ≥ 0,3 (Spearman lead a lead); abaixo disso, mostra o critério em vez de conclusão fraca. Serve para decidir por dado quanto o atraso custa. Clicar numa coluna ou no botão filtra os atrasados na fila."
@@ -540,7 +540,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           {cor.sem_padrao || !cor.conversao_por_faixa_atraso
             ? <p className="hp-vazio">{cor.motivo ?? 'Sem padrão claro ainda.'} Critério: 8 semanas ou 30 leads e |r| ≥ 0,3.</p>
             : <>
-              <G.Colunas rotulo="Conversão por faixa de atraso" itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: cor.conversao_por_faixa_atraso![i], cor: 'var(--glow)', onClick: () => filtrar('atrasados') }))} sufixo="%" altura={92} />
+              <G.Colunas rotulo="Conversão por faixa de atraso" itens={['0–1d', '2–7d', '8–30d', '30d+'].map((r, i) => ({ rotulo: r, valor: cor.conversao_por_faixa_atraso![i], cor: 'var(--glow)', onClick: () => filtrar('atrasados') }))} sufixo="%" altura={112} />
               <p className="hp-leitura">{(() => {
                 const t = cor.conversao_por_faixa_atraso!
                 if (t[0] == null || t[3] == null) return null
