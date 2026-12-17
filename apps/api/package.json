@@ -25,7 +25,8 @@
     "test:home": "node --require ts-node/register --test --test-concurrency=1 tests/homeProducao.test.ts tests/homeProducaoRotas.test.ts tests/homeCenario.test.ts",
     "seed:home-exemplo": "node --require ts-node/register scripts/semear-home-exemplo.ts",
     "test:venda-cliente": "node --require ts-node/register --test tests/vendaCliente.test.ts",
-    "test:muse-pessoal": "node --require ts-node/register --test tests/musePessoal.test.ts"
+    "test:muse-pessoal": "node --require ts-node/register --test tests/musePessoal.test.ts",
+    "test:central-ultron": "node --require ts-node/register --test tests/centralUltron.test.ts"
   },
   "prisma": {
     "seed": "ts-node --project tsconfig.seed.json prisma/seed.ts"

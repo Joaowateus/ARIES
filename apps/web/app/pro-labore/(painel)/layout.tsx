@@ -51,6 +51,8 @@ const NAV_GROUPS: NavGroup[] = [
     { href: '/pro-labore/whatsapp', label: 'WhatsApp', icon: 'chat', modulo: 'assistente' },
     // Cada pessoa tem o próprio copiloto (o escopo é feito no backend); o dono vê o da equipe.
     { href: '/pro-labore/copiloto', label: 'ARIES', icon: 'spark', modulo: 'copiloto' },
+    // Central Ultron: diretivas do centro para a equipe; cada um vê as suas (gestão vê todas).
+    { href: '/pro-labore/central-ultron', label: 'Central Ultron', icon: 'spark', paraEquipe: true },
   ] },
   { label: 'Gestão', items: [
     { href: '/pro-labore/vendas', label: 'Vendas', icon: 'cart', modulo: 'vendas', donoOnly: true },
@@ -98,7 +100,7 @@ const APELIDOS: Record<string, string[]> = {
 }
 // PDF 04 · ícone de cada aba do menu novo (7 grupos).
 const ICONE_ABA: Record<string, NavIconName> = {
-  hoje: 'home', disparo: 'chat', pergunte: 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
+  hoje: 'home', disparo: 'chat', pergunte: 'spark', 'central-ultron': 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
   'estoque-demanda': 'cart', 'pos-venda': 'file', trafego: 'funnel', 'social-media': 'at', 'origem-vendas': 'chart', equipe: 'users', desenvolvimento: 'compass',
   'rotina-auditoria': 'shield', ocorrencias: 'flag', reunioes: 'mic', 'vendas-pagamentos': 'cart', financeiro: 'wallet', 'metas-premissas': 'chart',
   'plano-crescimento': 'chart', relatorios: 'file', playbook: 'notebook', 'central-conhecimento': 'notebook', anotacoes: 'notebook', configuracoes: 'gear',

@@ -1089,6 +1089,22 @@ export const proLaboreApi = {
     perfil: () => request<CpPerfil & { whatsappDisponivel: boolean }>('/pro-labore/copiloto/perfil'),
     salvarPerfil: (data: Partial<Pick<CpPerfil, 'nivel' | 'minutosEstudoDia' | 'objetivo' | 'whatsappDiario'>>) => request<CpPerfil>('/pro-labore/copiloto/perfil', { method: 'PUT', body: JSON.stringify(data) }),
   },
+  centralUltron: {
+    painel: () => request<CentralUltronPainel>('/pro-labore/central-ultron'),
+    criar: (data: { titulo: string; instrucao: string; prioridade: string; prazoEm: string | null; alvoTipo: string; pessoaId: string | null }) =>
+      request<CentralUltronDiretiva>('/pro-labore/central-ultron/diretivas', { method: 'POST', body: JSON.stringify(data) }),
+    cancelar: (id: string) => request<{ ok: boolean; status: string }>(`/pro-labore/central-ultron/diretivas/${encodeURIComponent(id)}/cancelar`, { method: 'POST', body: '{}' }),
+    confirmar: (id: string, acao: 'RECEBIDA' | 'CONCLUIDA') =>
+      request<{ diretivaId: string; status: string }>(`/pro-labore/central-ultron/diretivas/${encodeURIComponent(id)}/confirmar`, { method: 'POST', body: JSON.stringify({ acao }) }),
+    enviarMensagem: (data: { assunto: string; mensagem: string; prioridade: string; alvoTipo: string; pessoaId: string | null }) =>
+      request<{ grupoId: string; mensagens: CentralUltronMensagem[] }>('/pro-labore/central-ultron/mensagens', { method: 'POST', body: JSON.stringify(data) }),
+    confirmarMensagem: (id: string, acao: 'RECEBIDA' | 'CONCLUIDA') =>
+      request<{ id: string; status: string }>(`/pro-labore/central-ultron/mensagens/${encodeURIComponent(id)}/confirmar`, { method: 'POST', body: JSON.stringify({ acao }) }),
+    publicarDoutrina: (data: { titulo: string; regras: string; diretrizes: string; informacoes: string }) =>
+      request<CentralUltronDoutrina>('/pro-labore/central-ultron/doutrina', { method: 'POST', body: JSON.stringify(data) }),
+    confirmarDoutrina: (versao: number) =>
+      request<{ versaoConfirmada: number; desatualizado: boolean }>('/pro-labore/central-ultron/doutrina/confirmar', { method: 'POST', body: JSON.stringify({ versao }) }),
+  },
   planoCrescimento: {
     obter: () => request<PlanoCrescimento>('/pro-labore/plano-crescimento'),
     criarAcao: (data: { pilar: ChavePilarCrescimento; texto: string }) =>
@@ -3398,6 +3414,37 @@ export interface CpPlaybookSemanal { id: string; semana: string; foco: string; g
 export interface CpAnotacaoPergunte { id: string; titulo: string | null; trecho: string; atualizadoEm: string; ensinando: boolean; memoriaId: string | null }
 export interface CpMuseToken { id: string; nome: string | null; prefixo: string; papel: string; acesso: string; expiraEm: string; revogadoEm: string | null; ultimoUsoEm: string | null; criadoEm: string; ativo: boolean }
 export interface CpMuseTokenGerado extends CpMuseToken { token: string; aviso: string }
+export type CentralUltronStatus = 'PENDENTE' | 'RECEBIDA' | 'CONCLUIDA' | 'CANCELADA' | 'VENCIDA'
+export interface CentralUltronDiretiva {
+  id: string; titulo: string; instrucao: string; prioridade: string; prazoEm: string | null
+  alvoTipo: string; origem: string; criadoPorPapel: string; criadoEm: string; canceladaEm: string | null
+  meuStatus: CentralUltronStatus | null; podeCancelar: boolean
+  destinatarios: Array<{ pessoa: string; nome: string; status: CentralUltronStatus; recebidaEm: string | null; concluidaEm: string | null }>
+  resumo: { total: number; pendentes: number; recebidas: number; concluidas: number; vencidas: number; canceladas: number }
+}
+export interface CentralUltronMensagem {
+  id: string; grupoId: string; remetentePessoa: string; remetentePapel: string; remetenteNome: string
+  destinatarioPessoa: string; destinatarioNome: string; alvoTipo: string; assunto: string; mensagem: string
+  prioridade: string; emRespostaAId: string | null; status: string; criadoEm: string
+}
+export interface CentralUltronDoutrina {
+  versao: number; titulo: string; regras: string; diretrizes: string; informacoes: string
+  origem: 'BASE' | 'PUBLICADA'; publicadaEm: string | null; leituraObrigatoria: string; precedencia: string
+  minhaVersaoConfirmada: number | null; desatualizado: boolean | null
+}
+export interface CentralUltronPainel {
+  papel: string; pessoa: string; podeCriar: boolean; veCentralInteira: boolean
+  hierarquia: { centro: string; regra: string; ordem: string[]; confirmar: string }
+  livroRegras: { versao: number; titulo: string; precedenciaTexto: string; regras: string[]; canalAgentes: string }
+  veAuditoriaMensagens: boolean; podeEnviarMensagemEquipe: boolean
+  pessoas: Array<{ id: string; nome: string; papel: string }>
+  diretivas: CentralUltronDiretiva[]
+  mensagens: CentralUltronMensagem[]
+  doutrina: CentralUltronDoutrina
+  podePublicarDoutrina: boolean
+  agentesDoutrina: Array<{ pessoa: string; nome: string; versaoConfirmada: number | null; desatualizado: boolean }>
+  resumo: { minhasAbertas: number; minhasVencidas: number; mensagensPendentes: number; total: number }
+}
 export interface CpMemoria { id: string; tipo: CpTipoMemoria; texto: string; natureza: 'FATO' | 'HIPOTESE' | 'PEDIDO'; origem: 'USUARIO' | 'COPILOTO' | 'RESULTADO'; ativa: boolean; criadoEm: string; atualizadoEm: string }
 
 

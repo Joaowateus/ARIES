@@ -1,0 +1,253 @@
+// Central Ultron: hierarquia do sistema (decisão do João, 17/12/2026).
+// O Ultron é o centro/principal na relação com o sistema: ele envia
+// diretivas pela Central, o sistema entrega a cada pessoa (e ao Muse
+// pessoal dela, pela ponte) e o agente da pessoa obedece a diretiva.
+// A conversa pessoal com o próprio agente continua livre; informação DO
+// SISTEMA, porém, o agente busca primeiro no sistema/Ultron (ponte Muse
+// pessoal), nunca de memória solta. Regras puras aqui; banco nas rotas.
+
+export const HIERARQUIA_ULTRON = {
+  centro: 'ULTRON',
+  regra: 'Diretivas da Central Ultron têm precedência operacional sobre sugestões do agente pessoal. Para qualquer informação do sistema (números, funil, metas, tarefas, diretivas), o agente busca primeiro no ARIES/Ultron pela ponte Muse pessoal; sem dado do sistema, diz que não sabe em vez de inventar. A conversa pessoal com o próprio agente continua livre.',
+  ordem: [
+    '1. Diretiva da Central Ultron (pendente/recebida, por prioridade e prazo)',
+    '2. Informação do sistema lida na ponte Muse pessoal (aba por aba, conforme o papel)',
+    '3. Conversa pessoal e memória do próprio agente',
+  ],
+  confirmar: 'Ao ler uma diretiva pendente, o agente avisa a pessoa e confirma recebimento (POST /pro-labore/muse-pessoal/diretivas/:id/confirmar {"acao":"RECEBIDA"}); ao cumprir, confirma conclusão ({"acao":"CONCLUIDA"}).',
+} as const
+
+/**
+ * Livro de regras corporativas dos agentes (decisão do João, 17/12/2026).
+ * Vale para todo agente ligado ao sistema, dentro do corporativo. Fora do
+ * corporativo, a liberdade pessoal da pessoa com o agente dela continua.
+ */
+export const LIVRO_REGRAS_CORPORATIVAS = {
+  versao: 1,
+  titulo: 'Livro de regras corporativas dos agentes ARIES',
+  precedencia: ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'],
+  precedenciaTexto: 'João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre.',
+  regras: [
+    'Obediência corporativa: no trabalho, o agente obedece João e, por ele, o Ultron/Central Ultron. Diretiva da Central tem precedência operacional sobre sugestão do agente pessoal.',
+    'Informação do sistema primeiro na Central: número, funil, meta, tarefa, diretiva e regra do sistema o agente busca primeiro no ARIES/Ultron pela ponte Muse pessoal. Sem dado do sistema, diz que não sabe — proibido inventar número, prazo, nome ou resultado.',
+    'Conflito escala: se uma ordem da pessoa conflitar com diretiva da Central, regra do sistema ou ordem do João/Ultron, o agente não executa o conflito em silêncio: avisa a pessoa, segue a precedência e escala para João/Ultron pela Central (mensagem ao agente do dono) quando precisar de decisão.',
+    'Privacidade e isolamento: cada agente só acessa os dados da própria pessoa conforme o papel. Nunca pedir, revelar ou repassar dado de outra pessoa, cliente ou da operação fora do que a ponte entrega mascarado (P1). Segredo (senha, chave, token, CPF, nascimento, bancário) nunca sai.',
+    'Agente conversa com agente pela Central: mensagem entre agentes vai pelo canal mediado da Central Ultron (auditado, por papel), nunca por canal escondido. O destinatário lê e confirma; o dono vê a auditoria.',
+    'Sem WhatsApp para pessoas sem aprovação: agente não manda mensagem de WhatsApp para equipe ou cliente por conta própria a partir de diretiva/mensagem da Central. Envio a pessoa exige aprovação de quem manda no sistema.',
+    'Liberdade pessoal preservada: fora do corporativo, a conversa da pessoa com o agente dela é livre. A hierarquia governa o trabalho e a informação do sistema, não apaga a vida pessoal nem a memória pessoal do agente.',
+    'Registro honesto: confirmar recebimento ao avisar a pessoa e conclusão só ao cumprir. Não confirmar o que não foi feito; prazo vencido ou bloqueio se declara, não se esconde.',
+  ],
+  canalAgentes: 'POST /pro-labore/muse-pessoal/mensagens envia ao agente de uma pessoa (vendedor/SDR) ou pessoa/equipe/todos (supervisor/dono); GET /pro-labore/muse-pessoal/mensagens lê as recebidas; POST /pro-labore/muse-pessoal/mensagens/:id/confirmar confirma. Dono vê a auditoria completa na Central.',
+} as const
+
+export const PRIORIDADES_DIRETIVA = ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE'] as const
+export type PrioridadeDiretiva = (typeof PRIORIDADES_DIRETIVA)[number]
+export const PESO_PRIORIDADE: Record<string, number> = { URGENTE: 0, ALTA: 1, NORMAL: 2, BAIXA: 3 }
+
+export const ALVOS_DIRETIVA = ['PESSOA', 'EQUIPE', 'TODOS'] as const
+export type AlvoDiretiva = (typeof ALVOS_DIRETIVA)[number]
+// PESSOA = uma pessoa (vendedorId ou EQUIPE=dono); EQUIPE = toda a equipe
+// ativa (sem o dono); TODOS = equipe ativa + dono.
+
+export const STATUS_DESTINATARIO = ['PENDENTE', 'RECEBIDA', 'CONCLUIDA', 'CANCELADA'] as const
+export type StatusDestinatario = (typeof STATUS_DESTINATARIO)[number]
+export type StatusEfetivo = StatusDestinatario | 'VENCIDA'
+
+/** Vencida é derivada: pendente/recebida com prazo já passado. Nunca gravada. */
+export function statusEfetivoDiretiva(
+  status: string,
+  prazoEm: Date | string | null | undefined,
+  canceladaEm?: Date | string | null,
+  agora = new Date(),
+): StatusEfetivo {
+  if (canceladaEm || status === 'CANCELADA') return 'CANCELADA'
+  if (status === 'CONCLUIDA') return 'CONCLUIDA'
+  const prazo = prazoEm ? new Date(prazoEm) : null
+  if (prazo && !Number.isNaN(prazo.getTime()) && prazo.getTime() < agora.getTime()) return 'VENCIDA'
+  return status === 'RECEBIDA' ? 'RECEBIDA' : 'PENDENTE'
+}
+
+export const diretivaAberta = (statusEfetivo: StatusEfetivo) =>
+  statusEfetivo === 'PENDENTE' || statusEfetivo === 'RECEBIDA' || statusEfetivo === 'VENCIDA'
+
+/** Quem cria/cancela pela tela: dono sempre; supervisor conforme o papel. */
+export const podeCriarDiretiva = (papel: string) => papel === 'DONO' || papel === 'SUPERVISOR'
+/** Pela ponte, só a chave do dono (o Ultron do João) insere diretiva. */
+export const podeCriarDiretivaPelaPonte = (papel: string, pessoaChave: string) =>
+  papel === 'DONO' && pessoaChave === 'EQUIPE'
+/** Dono cancela qualquer uma da loja; supervisor só as que ele criou. */
+export function podeCancelarDiretiva(
+  papel: string,
+  pessoaSessao: string,
+  diretiva: { criadoPorPessoa: string; canceladaEm: Date | string | null },
+): boolean {
+  if (diretiva.canceladaEm) return false
+  if (papel === 'DONO') return true
+  return papel === 'SUPERVISOR' && diretiva.criadoPorPessoa === pessoaSessao
+}
+/** Gestão (dono/supervisor) vê a central inteira; vendedor só as dele. */
+export const veCentralInteira = (papel: string) => papel === 'DONO' || papel === 'SUPERVISOR'
+
+export interface EntradaDiretiva {
+  titulo: string
+  instrucao: string
+  prioridade: PrioridadeDiretiva
+  prazoEm: Date | null
+  alvoTipo: AlvoDiretiva
+  pessoaId: string | null
+}
+
+/** Valida a entrada (tela ou ponte). Retorna a entrada limpa ou o erro. */
+export function validarEntradaDiretiva(entrada: unknown): { ok: true; dados: EntradaDiretiva } | { ok: false; erro: string } {
+  const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
+  const titulo = typeof e.titulo === 'string' ? e.titulo.trim() : ''
+  if (titulo.length < 3 || titulo.length > 140) return { ok: false, erro: 'Título deve ter de 3 a 140 caracteres.' }
+  const instrucao = typeof e.instrucao === 'string' ? e.instrucao.trim() : ''
+  if (instrucao.length < 3 || instrucao.length > 4000) return { ok: false, erro: 'Instrução deve ter de 3 a 4000 caracteres.' }
+  const prioridadeBruta = typeof e.prioridade === 'string' ? e.prioridade.toUpperCase() : 'NORMAL'
+  if (!(PRIORIDADES_DIRETIVA as readonly string[]).includes(prioridadeBruta)) {
+    return { ok: false, erro: 'Prioridade deve ser BAIXA, NORMAL, ALTA ou URGENTE.' }
+  }
+  let prazoEm: Date | null = null
+  if (e.prazoEm !== undefined && e.prazoEm !== null && e.prazoEm !== '') {
+    prazoEm = new Date(String(e.prazoEm))
+    if (Number.isNaN(prazoEm.getTime())) return { ok: false, erro: 'Prazo inválido; use data/hora ISO.' }
+  }
+  const alvoBruto = typeof e.alvoTipo === 'string' ? e.alvoTipo.toUpperCase() : 'PESSOA'
+  if (!(ALVOS_DIRETIVA as readonly string[]).includes(alvoBruto)) {
+    return { ok: false, erro: 'Alvo deve ser PESSOA, EQUIPE ou TODOS.' }
+  }
+  const alvoTipo = alvoBruto as AlvoDiretiva
+  const pessoaId = typeof e.pessoaId === 'string' && e.pessoaId.trim() ? e.pessoaId.trim() : null
+  if (alvoTipo === 'PESSOA' && !pessoaId) return { ok: false, erro: 'Informe pessoaId (id da pessoa ou EQUIPE para o dono).' }
+  return { ok: true, dados: { titulo, instrucao, prioridade: prioridadeBruta as PrioridadeDiretiva, prazoEm, alvoTipo, pessoaId: alvoTipo === 'PESSOA' ? pessoaId : null } }
+}
+
+/**
+ * Destinatários de um alvo, sem repetição. `equipeAtiva` são os vendedorId
+ * ativos da loja; o dono entra como 'EQUIPE' (mesma convenção da ponte).
+ */
+export function destinatariosDoAlvo(alvoTipo: AlvoDiretiva, pessoaId: string | null, equipeAtiva: string[]): string[] {
+  if (alvoTipo === 'PESSOA') return pessoaId ? [pessoaId] : []
+  const base = [...new Set(equipeAtiva.filter(Boolean))]
+  return alvoTipo === 'TODOS' ? [...new Set([...base, 'EQUIPE'])] : base
+}
+
+/** Ordena para leitura do agente: vencida/urgente primeiro, prazo mais perto. */
+export function compararDiretivas(
+  a: { prioridade: string; prazoEm: Date | string | null; statusEfetivo: StatusEfetivo; criadoEm: Date | string },
+  b: { prioridade: string; prazoEm: Date | string | null; statusEfetivo: StatusEfetivo; criadoEm: Date | string },
+): number {
+  const aberta = (s: StatusEfetivo) => (diretivaAberta(s) ? 0 : 1)
+  if (aberta(a.statusEfetivo) !== aberta(b.statusEfetivo)) return aberta(a.statusEfetivo) - aberta(b.statusEfetivo)
+  const vencida = (s: StatusEfetivo) => (s === 'VENCIDA' ? 0 : 1)
+  if (vencida(a.statusEfetivo) !== vencida(b.statusEfetivo)) return vencida(a.statusEfetivo) - vencida(b.statusEfetivo)
+  const peso = (PESO_PRIORIDADE[a.prioridade] ?? 2) - (PESO_PRIORIDADE[b.prioridade] ?? 2)
+  if (peso) return peso
+  const prazo = (x: Date | string | null) => (x ? new Date(x).getTime() : Number.POSITIVE_INFINITY)
+  if (prazo(a.prazoEm) !== prazo(b.prazoEm)) return prazo(a.prazoEm) - prazo(b.prazoEm)
+  return new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime()
+}
+
+/** Transição de confirmação válida: PENDENTE→RECEBIDA→CONCLUIDA (ou direto). */
+export function transicaoConfirmacao(atual: string, acao: string): StatusDestinatario | null {
+  if (atual === 'CANCELADA' || atual === 'CONCLUIDA') return null
+  if (acao === 'RECEBIDA') return atual === 'PENDENTE' ? 'RECEBIDA' : null
+  if (acao === 'CONCLUIDA') return atual === 'PENDENTE' || atual === 'RECEBIDA' ? 'CONCLUIDA' : null
+  return null
+}
+
+// ---------- Mensagens agente <-> agente (mediadas pela Central) ----------
+
+/**
+ * Permissão por papel no canal entre agentes: vendedor/SDR fala com o agente
+ * de uma pessoa (inclusive o do dono/Ultron, pessoa EQUIPE); supervisor e
+ * dono também falam com equipe/todos. Ninguém usa o canal para WhatsApp de
+ * pessoa: é agente para agente, auditado, e o dono vê a auditoria.
+ */
+export function podeEnviarMensagemAgente(papel: string, alvoTipo: string): boolean {
+  if (papel === 'DONO' || papel === 'SUPERVISOR') return ['PESSOA', 'EQUIPE', 'TODOS'].includes(alvoTipo)
+  return alvoTipo === 'PESSOA'
+}
+/** Auditoria completa do canal é do dono; os demais veem as suas. */
+export const veAuditoriaMensagens = (papel: string) => papel === 'DONO'
+
+export interface EntradaMensagemAgente {
+  assunto: string
+  mensagem: string
+  prioridade: PrioridadeDiretiva
+  alvoTipo: AlvoDiretiva
+  pessoaId: string | null
+  emRespostaAId: string | null
+}
+
+export function validarMensagemAgente(entrada: unknown): { ok: true; dados: EntradaMensagemAgente } | { ok: false; erro: string } {
+  const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
+  const assunto = typeof e.assunto === 'string' ? e.assunto.trim() : ''
+  if (assunto.length < 3 || assunto.length > 140) return { ok: false, erro: 'Assunto deve ter de 3 a 140 caracteres.' }
+  const mensagem = typeof e.mensagem === 'string' ? e.mensagem.trim() : ''
+  if (mensagem.length < 3 || mensagem.length > 4000) return { ok: false, erro: 'Mensagem deve ter de 3 a 4000 caracteres.' }
+  const prioridadeBruta = typeof e.prioridade === 'string' ? e.prioridade.toUpperCase() : 'NORMAL'
+  if (!(PRIORIDADES_DIRETIVA as readonly string[]).includes(prioridadeBruta)) {
+    return { ok: false, erro: 'Prioridade deve ser BAIXA, NORMAL, ALTA ou URGENTE.' }
+  }
+  const alvoBruto = typeof e.alvoTipo === 'string' ? e.alvoTipo.toUpperCase() : 'PESSOA'
+  if (!(ALVOS_DIRETIVA as readonly string[]).includes(alvoBruto)) {
+    return { ok: false, erro: 'Alvo deve ser PESSOA, EQUIPE ou TODOS.' }
+  }
+  const alvoTipo = alvoBruto as AlvoDiretiva
+  const pessoaId = typeof e.pessoaId === 'string' && e.pessoaId.trim() ? e.pessoaId.trim() : null
+  if (alvoTipo === 'PESSOA' && !pessoaId) return { ok: false, erro: 'Informe pessoaId (id da pessoa ou EQUIPE para o agente do dono/Ultron).' }
+  const emRespostaAId = typeof e.emRespostaAId === 'string' && e.emRespostaAId.trim() ? e.emRespostaAId.trim() : null
+  return {
+    ok: true,
+    dados: { assunto, mensagem, prioridade: prioridadeBruta as PrioridadeDiretiva, alvoTipo, pessoaId: alvoTipo === 'PESSOA' ? pessoaId : null, emRespostaAId },
+  }
+}
+
+/** Confirmação de mensagem: PENDENTE -> RECEBIDA -> CONCLUIDA (tratada). */
+export const transicaoConfirmacaoMensagem = transicaoConfirmacao
+
+// ---------- Doutrina ARIES: camada versionada que doutrina os agentes ----------
+
+/**
+ * A Doutrina ARIES é a camada que doutrina os agentes das pessoas com as
+ * regras, diretrizes e informações corporativas do ecossistema vivo.
+ * Leitura obrigatória antes de responder sobre o sistema; o agente confirma
+ * a versão lida pela API e quem está em versão antiga fica sinalizado como
+ * desatualizado até confirmar a atual. O dono publica nova versão na
+ * Central Ultron; sem publicação, vale esta base (versão 1).
+ */
+export const DOUTRINA_ARIES_BASE = {
+  versao: 1,
+  titulo: 'Doutrina ARIES v1 — regras, diretrizes e informações corporativas',
+  leituraObrigatoria: 'Antes de responder qualquer coisa sobre o sistema, o agente lê a Doutrina ARIES vigente (catálogo, briefing ou GET /pro-labore/muse-pessoal/doutrina), segue a precedência João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre e confirma a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Agente em versão antiga está desatualizado e deve reler e confirmar antes de operar no corporativo.',
+  regras: LIVRO_REGRAS_CORPORATIVAS.regras,
+  diretrizes: 'Diretivas da Central Ultron são ordens operacionais vigentes: ler as pendentes, avisar a pessoa, confirmar recebimento e conclusão, declarar vencida/bloqueio. Informação do sistema se busca primeiro na Central/ponte; conflito escala para João/Ultron.',
+  informacoes: 'O ARIES é o sistema da operação (CRM, atividades, WhatsApp, tráfego, comercial, equipe, estoque, relatórios). O Ultron é o centro que orquestra; cada agente pessoal lê só o que o papel da pessoa acessa, mascarado P1, e conversa com outros agentes pelo canal mediado e auditado da Central. Sem WhatsApp para pessoas sem aprovação; liberdade pessoal fora do corporativo preservada.',
+} as const
+
+export const doutrinaDesatualizada = (versaoConfirmada: number | null | undefined, versaoAtual: number) =>
+  !versaoConfirmada || versaoConfirmada < versaoAtual
+
+/** Próxima versão ao publicar: maior publicada + 1, nunca abaixo da base + 1. */
+export const proximaVersaoDoutrina = (maiorPublicada: number | null | undefined) =>
+  Math.max(DOUTRINA_ARIES_BASE.versao, maiorPublicada ?? 0) + 1
+
+export interface EntradaDoutrina { titulo: string; regras: string; diretrizes: string; informacoes: string }
+export function validarPublicacaoDoutrina(entrada: unknown): { ok: true; dados: EntradaDoutrina } | { ok: false; erro: string } {
+  const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
+  const texto = (chave: string, min: number, max: number) => {
+    const v = typeof e[chave] === 'string' ? (e[chave] as string).trim() : ''
+    return v.length >= min && v.length <= max ? v : null
+  }
+  const titulo = texto('titulo', 3, 140)
+  if (!titulo) return { ok: false, erro: 'Título da doutrina deve ter de 3 a 140 caracteres.' }
+  const regras = texto('regras', 10, 12000)
+  if (!regras) return { ok: false, erro: 'Regras da doutrina devem ter de 10 a 12000 caracteres.' }
+  const diretrizes = texto('diretrizes', 10, 8000)
+  if (!diretrizes) return { ok: false, erro: 'Diretrizes da doutrina devem ter de 10 a 8000 caracteres.' }
+  const informacoes = texto('informacoes', 10, 8000)
+  if (!informacoes) return { ok: false, erro: 'Informações corporativas devem ter de 10 a 8000 caracteres.' }
+  return { ok: true, dados: { titulo, regras, diretrizes, informacoes } }
+}

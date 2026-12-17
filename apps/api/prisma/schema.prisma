@@ -4153,6 +4153,116 @@ model MusePessoalAuditoria {
   @@map("pro_labore_muse_pessoal_auditoria")
 }
 
+// Central Ultron (17/12/2026): o Ultron é o centro na relação com o sistema.
+// Diretiva criada pelo dono (tela ou chave pessoal dele = Ultron) ou pelo
+// supervisor; o sistema entrega a cada destinatário e o Muse pessoal da
+// pessoa lê/confirma pela ponte. Sem WhatsApp da equipe nesta etapa: a
+// entrega é sistema + agente lendo a ponte. Vencida é derivada do prazo.
+model UltronDiretiva {
+  id              String    @id @default(cuid())
+  usuarioId       String
+  titulo          String
+  instrucao       String
+  prioridade      String    @default("NORMAL") // BAIXA | NORMAL | ALTA | URGENTE
+  prazoEm         DateTime?
+  alvoTipo        String // PESSOA | EQUIPE | TODOS
+  criadoPorPessoa String // EQUIPE (dono) ou vendedorId (supervisor)
+  criadoPorPapel  String // DONO | SUPERVISOR
+  origem          String    @default("CENTRAL") // CENTRAL (tela) | ULTRON (chave do dono)
+  canceladaEm     DateTime?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  destinatarios UltronDiretivaDestinatario[]
+
+  @@index([usuarioId, criadoEm])
+  @@index([usuarioId, canceladaEm])
+  @@map("pro_labore_ultron_diretivas")
+}
+
+model UltronDiretivaDestinatario {
+  id           String    @id @default(cuid())
+  diretivaId   String
+  usuarioId    String
+  pessoa       String // vendedorId ou EQUIPE (dono)
+  status       String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA | CANCELADA
+  recebidaEm   DateTime?
+  concluidaEm  DateTime?
+  canceladaEm  DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  diretiva UltronDiretiva @relation(fields: [diretivaId], references: [id], onDelete: Cascade)
+
+  @@unique([diretivaId, pessoa])
+  @@index([usuarioId, pessoa, status])
+  @@map("pro_labore_ultron_diretiva_destinatarios")
+}
+
+// Mensagem agente <-> agente mediada pela Central Ultron: auditada, por
+// papel (vendedor/SDR só para uma pessoa; supervisor/dono também equipe/
+// todos), destinatário lê/confirma e o dono vê a auditoria completa. Não é
+// WhatsApp para pessoa: envio a pessoa exige aprovação no sistema.
+model UltronMensagemAgente {
+  id                 String    @id @default(cuid())
+  grupoId            String // mesmo envio para equipe/todos compartilha o grupo
+  usuarioId          String
+  remetentePessoa    String // EQUIPE (dono/Ultron) ou vendedorId
+  remetentePapel     String // DONO | SUPERVISOR | VENDEDOR
+  destinatarioPessoa String // EQUIPE (agente do dono/Ultron) ou vendedorId
+  alvoTipo           String // PESSOA | EQUIPE | TODOS
+  assunto            String
+  mensagem           String
+  prioridade         String    @default("NORMAL")
+  emRespostaAId      String?
+  status             String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA
+  recebidaEm         DateTime?
+  concluidaEm        DateTime?
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
+
+  @@index([usuarioId, destinatarioPessoa, status])
+  @@index([usuarioId, remetentePessoa, criadoEm])
+  @@index([grupoId])
+  @@map("pro_labore_ultron_mensagens_agentes")
+}
+
+// Doutrina ARIES: camada versionada que doutrina os agentes com regras,
+// diretrizes e informações corporativas. Dono publica nova versão na Central
+// Ultron; sem publicação vale a base v1 do código. Leitura obrigatória antes
+// de responder sobre o sistema; agente confirma a versão e quem está em
+// versão antiga fica sinalizado como desatualizado.
+model UltronDoutrinaVersao {
+  id                 String   @id @default(cuid())
+  usuarioId          String
+  versao             Int
+  titulo             String
+  regras             String
+  diretrizes         String
+  informacoes        String
+  ativa              Boolean  @default(true)
+  publicadaPorPessoa String // EQUIPE (dono)
+  publicadaPorPapel  String // DONO
+  criadoEm           DateTime @default(now())
+
+  @@unique([usuarioId, versao])
+  @@index([usuarioId, ativa])
+  @@map("pro_labore_ultron_doutrina_versoes")
+}
+
+model UltronDoutrinaConfirmacao {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  pessoa       String // EQUIPE (dono) ou vendedorId
+  versao       Int
+  confirmadaEm DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([usuarioId, pessoa])
+  @@index([usuarioId, versao])
+  @@map("pro_labore_ultron_doutrina_confirmacoes")
+}
+
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
 // pessoa fez com elas (usou qual, mudou, o lead avançou depois).
 model CopilotoSugestao {
