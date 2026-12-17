@@ -186,3 +186,16 @@ código; agentes em v2 ficam desatualizados até reler/confirmar):
   sem aprovação e liberdade pessoal fora do corporativo.
 - Sem migration e sem WhatsApp para a equipe. Rollback: reverter o merge
   (Doutrina volta à v2 e agentes reconfirmam).
+
+## Doutrina v4 — ecossistema vivo em evolução (17/12/2026)
+
+João pediu deixar explícito no super prompt que o ecossistema está sempre
+sendo atualizado. A **Doutrina ARIES v4** (base) e o livro de regras v4
+adicionam a seção "Ecossistema vivo em evolução — atualização contínua"
+ao super prompt copiável (Central Ultron e Pergunte): João e o Ultron
+atualizam continuamente Doutrina, regras, diretrizes, playbooks,
+indicadores e informações do sistema; o agente busca sempre a versão e
+o dado atuais antes de responder sobre o sistema, nunca opera com
+memória velha, confirma a nova versão, adapta o comportamento e avisa
+a pessoa das mudanças relevantes. Quem confirmou a v3 fica desatualizado
+até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).

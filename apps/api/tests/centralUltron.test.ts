@@ -144,10 +144,10 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 3)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 4)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /5 segundos/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v3/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v4/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
   assert.equal(doutrinaDesatualizada(null, 1), true)
@@ -168,7 +168,7 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
 
 import { CONSULTA_AUTOMATICA_DIRETIVAS, SUPER_PROMPT_AGENTE_ARIES, proximaConsultaDiretivas } from '../src/lib/centralUltron'
 
-test('consulta automática v3: alvo 5s em atividade, limite honesto e super prompt', () => {
+test('consulta automática v4: alvo 5s em atividade, limite honesto e super prompt', () => {
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.alvoSegundos, 5)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos, 5)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
@@ -183,6 +183,12 @@ test('consulta automática v3: alvo 5s em atividade, limite honesto e super prom
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /Não esperar a pessoa pedir/)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, SUPER_PROMPT_AGENTE_ARIES)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.superPrompt, SUPER_PROMPT_AGENTE_ARIES)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /ECOSSISTEMA VIVO EM EVOLUÇÃO/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Nunca opere com memória velha/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /confirme a nova versão na Central/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /consciência operacional coletiva/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /buscando melhorias ativamente/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /perguntando ao Ultron o que de novo temos/)
   for (const trecho of [
     /REGISTRO PERMANENTE/, /memória permanente/, /tarefa recorrente/,
     /João > Ultron\/Central Ultron > diretivas do sistema > você \(agente pessoal\) > conversa livre/,
@@ -194,7 +200,7 @@ test('consulta automática v3: alvo 5s em atividade, limite honesto e super prom
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 3)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 4)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 5 segundos')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
   assert.ok(aba?.endpoints.some(e => e.endsWith('/diretivas/pendentes')))
