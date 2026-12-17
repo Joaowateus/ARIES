@@ -19,6 +19,7 @@ import { semDinheiro } from '../lib/smIA'
 import { respostasAtivas, respostasDaLojaParaIA, respostasParaIA, sugestoesDaBase, textoParaIA, ultimasDoCliente } from '../lib/assistenteRespostas'
 import { Prisma } from '@prisma/client'
 import { chaveAnotacao, textoDaAnotacaoParaMemoria } from '../lib/perguntePessoal'
+import { gerarPlaybookSemanal, playbookAtual } from '../lib/copilotoPlaybook'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -408,6 +409,18 @@ router.delete('/copiloto/pergunte/anotacoes/:id/aprendizado', ...base, soDaPesso
   const c = req.copiloto!
   const r = await prisma.copilotoMemoria.deleteMany({ where: { usuarioId: c.usuarioId, pessoa: c.pessoa, chave: chaveAnotacao(String(req.params.id)) } })
   res.json({ ok: true, apagado: r.count > 0 })
+})
+
+// ---------- Pergunte pessoal: playbook semanal de sábado ----------
+router.get('/copiloto/pergunte/playbook', ...base, soDaPessoa, async (req: Request, res: Response) => {
+  const c = req.copiloto!
+  res.json(await playbookAtual(c.usuarioId, c.pessoa))
+})
+router.post('/copiloto/pergunte/playbook/gerar', ...base, soDaPessoa, escrita, async (req: Request, res: Response) => {
+  const c = req.copiloto!
+  const pb = await gerarPlaybookSemanal(c.usuarioId, c.pessoa)
+  if (!pb) { res.status(404).json({ error: 'Ainda sem dados para montar seu playbook' }); return }
+  res.json(pb)
 })
 
 // ---------- Perfil ----------

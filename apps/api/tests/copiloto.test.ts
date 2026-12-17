@@ -142,3 +142,16 @@ test('anotação opt-in: memória nasce mascarada e citada como anotação autor
   assert.equal(chaveAnotacao('n1'), 'anotacao:n1')
   assert.equal(mascararTextoP1('sem segredo'), 'sem segredo')
 })
+
+test('playbook de sábado: semana certa e modelo ensina sem inventar número', async () => {
+  const { sabadoDaSemana, ehSabado, playbookModelo } = await import('../src/lib/copilotoPlaybook')
+  // 19/12/2026 é sábado; 17/12/2026 quinta aponta para o sábado 19/12.
+  assert.equal(sabadoDaSemana(new Date('2026-12-19T15:00:00Z')), '2026-12-19')
+  assert.equal(sabadoDaSemana(new Date('2026-12-17T15:00:00Z')), '2026-12-19')
+  assert.equal(ehSabado(new Date('2026-12-19T15:00:00Z')), true)
+  assert.equal(ehSabado(new Date('2026-12-17T15:00:00Z')), false)
+  const pb = playbookModelo('FOLLOW_UP', 'Follow-ups vencidos acumulados')
+  assert.match(pb.situacao, /Follow-ups/)
+  assert.ok(pb.passos.length >= 3 && pb.abordagemPronta && pb.exercicio && pb.criterio)
+  assert.ok(!JSON.stringify(pb).includes('R$'))
+})

@@ -78,3 +78,28 @@ export function AnotacoesQueEnsinam() {
     <p style={{ margin: '14px 0 0' }}><Link className="pl-btn" href="/pro-labore/anotacoes">Abrir minhas anotações</Link></p>
   </section>
 }
+
+export function PlaybookSemana() {
+  const [pb, setPb] = useState<import('@/lib/proLaboreApi').CpPlaybookSemanal | null>(null)
+  const [carregou, setCarregou] = useState(false)
+  const [erro, setErro] = useState('')
+  useEffect(() => { proLaboreApi.copiloto.playbookPergunte().then(setPb).catch(() => undefined).finally(() => setCarregou(true)) }, [])
+  async function gerar() {
+    try { setPb(await proLaboreApi.copiloto.gerarPlaybookPergunte()) } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível gerar agora') }
+  }
+  const c = pb?.conteudo
+  return <section className="pl-card" aria-label="Playbook da semana" data-playbook-semana style={{ marginBottom: 14 }}>
+    {cabecalho('Seu playbook da semana', 'Gerado todo sábado a partir dos seus gargalos, para a semana seguinte', 'Todo sábado o ARIES monta seu playbook da semana seguinte a partir dos gargalos medidos na sua operação: situação, passos, abordagem pronta, exercício curto e critério. Ele fica aqui no Pergunte, sem mensagem enviada. O antes/depois compara seu índice médio entre semanas, como associação, sem prometer que o playbook causou a mudança.')}
+    {erro && <p className="pl-hint" role="alert">{erro}</p>}
+    {carregou && !pb && <div style={{ marginTop: 12 }}><p style={{ margin: 0, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>Ainda não há playbook seu. O próximo nasce no sábado; se quiser o primeiro agora, gere a partir dos seus gargalos de hoje.</p><p style={{ margin: '10px 0 0' }}><button type="button" className="pl-btn pl-btn-primary" onClick={() => void gerar()}>Gerar meu playbook agora</button></p></div>}
+    {pb && c && <div style={{ marginTop: 12, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>
+      <b style={{ color: 'var(--pl-ink-1)' }}>{c.titulo}</b> <span className="pl-hint">· sábado {pb.semana} · {pb.origem === 'IA' ? 'escrito pela IA com seus dados' : 'pelas regras do sistema'}{pb.indiceAntes != null ? ` · índice antes ${pb.indiceAntes}` : ''}{pb.indiceDepois != null ? ` · depois ${pb.indiceDepois}` : ''}</span>
+      <p>{c.situacao}</p>
+      <ol style={{ paddingLeft: 18, display: 'grid', gap: 6 }}>{c.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+      <p><b style={{ color: 'var(--pl-ink-1)' }}>Abordagem pronta:</b> {c.abordagemPronta}</p>
+      <p><b style={{ color: 'var(--pl-ink-1)' }}>Exercício:</b> {c.exercicio}</p>
+      <p><b style={{ color: 'var(--pl-ink-1)' }}>Critério:</b> {c.criterio}</p>
+      <p className="pl-hint">Fontes: {c.fontes.join(' · ')}</p>
+    </div>}
+  </section>
+}

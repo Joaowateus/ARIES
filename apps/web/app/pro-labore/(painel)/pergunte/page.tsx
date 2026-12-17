@@ -7,7 +7,7 @@ import { abaPorChave } from '@/lib/abasAries'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
 import { PergunteChat } from '../_padrao/PergunteChat'
 import { BriefingHoje } from './BriefingHoje'
-import { AgentePessoal, AnotacoesQueEnsinam } from './AgentePessoal'
+import { AgentePessoal, AnotacoesQueEnsinam, PlaybookSemana } from './AgentePessoal'
 
 function Conteudo() {
   const q = useSearchParams().get('q') ?? undefined
@@ -17,6 +17,7 @@ function Conteudo() {
       <Cabecalho aba={aba} />
       <div style={{ maxWidth: 860 }}>
         <BriefingHoje />
+        <PlaybookSemana />
         <AgentePessoal />
         <AnotacoesQueEnsinam />
         <PergunteChat inicial={q} />

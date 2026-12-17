@@ -248,3 +248,24 @@ export async function buscarEstudosNaWeb(usuarioId: string, ctx: { competencia: 
 }
 
 export const competenciaValida = (c: unknown): c is Competencia => typeof c === 'string' && (COMPETENCIAS_LISTA as string[]).includes(c)
+
+// ---------- Playbook semanal de sábado ----------
+const esquemaPlaybook = z.object({
+  titulo: z.string(), situacao: z.string(), passos: z.array(z.string()).min(3).max(5),
+  abordagemPronta: z.string(), exercicio: z.string(), criterio: z.string(),
+})
+export type PlaybookIA = z.infer<typeof esquemaPlaybook>
+export async function gerarPlaybookIA(usuarioId: string, ctx: { foco: string; gargalo: string; achados: unknown; plano: unknown; memoria: unknown; indicesSemana: unknown }): Promise<PlaybookIA | null> {
+  const sistema = [
+    'Tarefa: montar o playbook da próxima semana da pessoa, ensinando a trabalhar no gargalo medido (abordagem, etapa do funil ou gargalo comercial).',
+    'situacao: o gargalo em linguagem simples, apoiado nos achados. passos: 3 a 5 passos práticos para a semana. abordagemPronta: frase adaptável para usar com o cliente, sem preço nem condição, com marcadores entre colchetes quando faltar dado.',
+    'exercicio: treino curto de até 5 minutos. criterio: como saber no fim da semana se aplicou, sem prometer resultado nem causalidade.',
+    'Use a memória (inclui anotações que a pessoa autorizou ensinar) só como contexto dela, citada como anotação quando usar.',
+  ].join('\n')
+  const usuario = [bloco('foco', ctx.foco), bloco('gargalo', ctx.gargalo), bloco('achados', ctx.achados), bloco('plano', ctx.plano), bloco('memoria', ctx.memoria), bloco('indices_semana', ctx.indicesSemana)].join('\n')
+  const r = await estruturado(usuarioId, sistema, usuario, esquemaPlaybook, 3000)
+  if (!r) return null
+  const ok = numerosPermitidos(semDinheiro(ctx.achados), ctx.plano, ctx.memoria, ctx.indicesSemana, NUMEROS_COMUNS)
+  if (!conferem(r, ok)) { console.warn('[copiloto-ia] playbook com número fora dos fatos: descartado'); return null }
+  return { titulo: limpar(r.titulo), situacao: limpar(r.situacao), passos: r.passos.map(limpar), abordagemPronta: r.abordagemPronta.trim(), exercicio: limpar(r.exercicio), criterio: limpar(r.criterio) }
+}

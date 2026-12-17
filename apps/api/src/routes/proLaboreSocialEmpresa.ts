@@ -48,6 +48,7 @@ import { processarEventosPendentes } from '../lib/smAtendimento'
 import { rodarJobSocialMedia, sincronizarContaSocialMedia } from '../lib/socialMediaSync'
 import { rodarCentral } from '../lib/smCentral'
 import { rodarCopiloto } from '../lib/copiloto'
+import { rodarPlaybooksSabado } from '../lib/copilotoPlaybook'
 import { listarTestes } from '../lib/smTestes'
 import { rodarRetrospectivas } from '../lib/smRetrospectiva'
 import { rodarPulso } from '../lib/smPulso'
@@ -349,6 +350,11 @@ router.post('/sm/cron/hora', async (req: Request, res: Response) => {
   // PDF 07: a Central também processa a fila e continua a carga inicial no job da hora (com o tempo que sobrar).
   const centralHora = await o.rodar('central: fila e carga', async lim => ({ ...(await processarEventosCentral(Math.min(6000, lim))), ...(await cargaInicialCentral(Math.max(2000, Math.min(10_000, lim - 6500)))) }), { centralProcessados: 0, centralFalhas: 0, centralCarga: 0 }, 4000)
   res.json({ ...centralHora, ...sincronizacao, ...retros, ...meta, ...central, ...copiloto, ...aprendizado, ...avancos, ...etiquetas, ...abertas, ...higiene, ...manha, ...faltas, metaEmRisco: metaRisco.recsCriadas, metaEmRiscoEncerradas: metaRevista.encerradas, adiadas: o.adiadas, tempos: o.tempos })
+})
+router.post('/sm/cron/semana', async (req: Request, res: Response) => {
+  if (!cronAutorizado(req, res)) return
+  // Sábado: playbook semanal por pessoa no Pergunte, sem enviar mensagens.
+  res.json(await rodarPlaybooksSabado(agoraDoCron(req)))
 })
 router.post('/sm/cron/dia', async (req: Request, res: Response) => {
   if (!cronAutorizado(req, res)) return
