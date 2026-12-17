@@ -107,7 +107,7 @@ export function openApiPonteMuse() {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '5.0.0',
+      version: '6.0.0',
       description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron também exige POST para confirmar diretiva, Doutrina e mensagem, e para enviar mensagem entre agentes. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],

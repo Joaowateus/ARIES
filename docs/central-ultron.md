@@ -207,3 +207,10 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
 - Contrato da ponte: `GET /pro-labore/muse-pessoal/openapi.json` (chave pessoal). Dados são GET; Central exige POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes. Conector somente GET está incompleto e deve ser atualizado/recriado pelo OpenAPI.
 - Catálogo/eu/resumo declaram `somenteLeitura:false`, `dadosSomenteLeitura:true`, `escritasPermitidas` e `operacoes`.
 - Briefing declara `dataReferencia`, `hoje`, `atual`, `estado` e aviso quando desatualizado; briefing antigo nunca é apresentado como de hoje.
+
+## Doutrina v6 — cadência alvo de 1 minuto (17/12/2026)
+
+- João pediu reduzir a cadência dos agentes: a tarefa recorrente de consulta das diretivas passa a ter **alvo de 1 minuto em horário comercial** (seg–sáb, 8h–18h, America/Belem), mantendo consulta ao iniciar conversa e antes de qualquer resposta.
+- Se a plataforma Muse não permitir 1 minuto, o agente usa o **menor intervalo possível e declara a cadência real** criada; nunca promete cadência que não criou.
+- Doutrina base, livro de regras, super prompt (Central Ultron e Pergunte), catálogo e OpenAPI sobem para a v6; quem confirmou a v5 fica desatualizado até reler e confirmar a v6. `proximaConsultaSegundos` passa a 60.
+- Rollback: reverter o merge (volta à v5).

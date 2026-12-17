@@ -760,7 +760,7 @@ router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-
     },
     acao: itens.length
       ? 'Há diretiva aberta: leia o detalhe em GET /pro-labore/muse-pessoal/diretivas, avise a pessoa agora, confirme RECEBIDA e, ao cumprir, CONCLUIDA.'
-      : 'Nenhuma diretiva aberta. Consulte de novo com alvo de 5 segundos enquanto estiver ativo/em conversa, ao iniciar conversa, antes de qualquer resposta e na tarefa recorrente mínima possível em horário comercial (sem loop de 5s ocioso).',
+      : 'Nenhuma diretiva aberta. Consulte de novo com alvo de 1 minuto, ao iniciar conversa, antes de qualquer resposta e na tarefa recorrente alvo de 1 minuto em horário comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real.',
     diretivas: itens,
   }))
 })
