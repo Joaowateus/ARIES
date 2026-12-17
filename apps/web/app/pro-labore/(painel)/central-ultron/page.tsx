@@ -41,6 +41,7 @@ export default function CentralUltronPage() {
   const [regrasDoutrina, setRegrasDoutrina] = useState('')
   const [diretrizesDoutrina, setDiretrizesDoutrina] = useState('')
   const [infoDoutrina, setInfoDoutrina] = useState('')
+  const [instrucaoCopiada, setInstrucaoCopiada] = useState(false)
 
   async function carregar() {
     try { setPainel(await proLaboreApi.centralUltron.painel()) }
@@ -133,9 +134,35 @@ export default function CentralUltronPage() {
           </p>}
         </section>
 
+        {painel && painel.alertaVencidas.length > 0 && (
+          <section className="pl-card" aria-label="Alerta de diretivas vencidas" data-central-ultron-alerta-vencidas role="alert">
+            <div className="pl-card-title">⚠ {painel.alertaVencidas.length} diretiva(s) vencida(s) sem confirmação</div>
+            <div className="pl-card-sub">O agente da pessoa ainda não confirmou. Cobre a consulta automática ou reforce a diretiva.</div>
+            <ul style={{ margin: '10px 0 0', paddingLeft: 18, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.6 }}>
+              {painel.alertaVencidas.map((a, i) => <li key={`${a.diretivaId}-${a.pessoa}-${i}`}><b>{a.nome}</b> — {a.titulo} ({ROTULO_PRIORIDADE[a.prioridade] ?? a.prioridade}, prazo {quando(a.prazoEm)})</li>)}
+            </ul>
+          </section>
+        )}
+
         {erro && <p className="pl-hint" role="alert">{erro}</p>}
         {aviso && <p className="pl-hint" role="status">{aviso}</p>}
         {!painel && !erro && <p className="pl-hint">Carregando a Central Ultron…</p>}
+
+
+        {painel && (
+          <section className="pl-card" aria-label="Consulta automática das diretivas" data-central-ultron-consulta-automatica>
+            <div className="pl-card-title">Consulta automática das diretivas (Doutrina ARIES v{painel.doutrina.versao})</div>
+            <div className="pl-card-sub">
+              O agente de cada pessoa consulta as pendentes ao iniciar a conversa, antes de responder sobre o sistema e a cada {painel.consultaAutomatica.cadenciaMinutos} minutos em horário comercial ({painel.consultaAutomatica.horarioComercial}), por tarefa agendada no Muse pessoal dela. Copie a instrução pronta e mande a pessoa colar no agente dela uma única vez.
+            </div>
+            <textarea className="pl-input" readOnly rows={9} value={painel.consultaAutomatica.instrucaoPronta} aria-label="Instrução pronta para o agente pessoal" style={{ marginTop: 12, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
+            <div style={{ marginTop: 8 }}>
+              <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(painel.consultaAutomatica.instrucaoPronta).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
+                {instrucaoCopiada ? 'Instrução copiada' : 'Copiar instrução para o agente'}
+              </button>
+            </div>
+          </section>
+        )}
 
         {painel?.podeCriar && (
           <section className="pl-card" aria-label="Enviar diretiva" data-central-ultron-enviar>

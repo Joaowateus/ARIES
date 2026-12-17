@@ -103,6 +103,7 @@ export async function lerDoutrinaAtual(usuarioId: string, pessoa?: string | null
     confirmadaEm: confirmacao?.confirmadaEm ?? null,
     desatualizado: pessoa ? doutrinaDesatualizada(confirmacao?.versao, atual.versao) : null,
     confirmarEm: '/pro-labore/muse-pessoal/doutrina/confirmar',
+    consultaAutomatica: DOUTRINA_ARIES_BASE.consultaAutomatica,
   }
 }
 
@@ -119,6 +120,7 @@ export async function lerEu(ctx: CtxPonte) {
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
     diretivas: '/pro-labore/muse-pessoal/diretivas',
+    diretivasPendentes: '/pro-labore/muse-pessoal/diretivas/pendentes',
     mensagensAgentes: '/pro-labore/muse-pessoal/mensagens',
   }
 }

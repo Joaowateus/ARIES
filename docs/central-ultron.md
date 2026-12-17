@@ -129,3 +129,30 @@ sistema conversam entre si sem canal escondido e sem WhatsApp para pessoas:
   uma linha por destinatário, mesmo `grupoId`). Auditoria sem PII em
   `pro_labore_muse_pessoal_auditoria` (`mensagens/enviar|confirmar`,
   `doutrina/confirmar`).
+
+## Consulta automática das diretivas (Doutrina ARIES v2, 17/12/2026)
+
+O agente pessoal **não espera a pessoa pedir**. Regra da Doutrina v2
+(`CONSULTA_AUTOMATICA_DIRETIVAS` em `lib/centralUltron.ts`, exposta em
+`hierarquia`, `livroRegras` v2, `doutrina.consultaAutomatica`, catálogo e
+painel da Central):
+
+- **Gatilhos:** ao iniciar qualquer conversa, antes de responder qualquer
+  coisa sobre o sistema e a cada **15 minutos em horário comercial**
+  (seg–sáb, 8h–18h, America/Belem) por **tarefa agendada no Muse pessoal**
+  da pessoa.
+- **Endpoint leve:** `GET /pro-labore/muse-pessoal/diretivas/pendentes` —
+  só a própria linha da chave, sem instrução longa: resumo
+  (abertas/pendentes/recebidas/vencidas/urgentes), itens mínimos com
+  `confirmarEm`, versão da Doutrina + desatualizado, `proximaConsultaEm` e
+  a ação esperada. Detalhe continua em `GET …/diretivas`.
+- **Instrução pronta para copiar:** card na Central Ultron e no Pergunte
+  (Conectar meu Muse pessoal) com o texto que a pessoa cola uma única vez
+  no agente dela para ele criar a cadência e cumprir/confirmar.
+- **Alerta de vencidas ao dono/gestão:** `GET /pro-labore/central-ultron`
+  traz `alertaVencidas` (pessoa, título, prioridade, prazo) e
+  `resumo.vencidasEquipe`; a tela mostra o alerta no topo. Vendedor não vê
+  alerta dos outros.
+- Sem WhatsApp direto para a equipe: quem avisa a pessoa é o agente dela,
+  pelo canal pessoal dela. Rollback: reverter o merge (sem migration;
+  Doutrina volta à v1 e agentes reconfirmam).
