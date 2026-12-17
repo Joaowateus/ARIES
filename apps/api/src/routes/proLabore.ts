@@ -63,6 +63,7 @@ import { MOTIVOS_PERDA, TEMPERATURAS, leadWhereBase, leadsPassadosDoSdr } from '
 import { SITUACOES_VISIVEIS } from '../lib/vendaConfirmada'
 import { ehMascarado } from '../lib/dadoSensivel'
 import { criarPosVenda } from '../lib/jornadaAtividades'
+import { clienteNovoSchema, dadosLeadClienteNovo, validarClienteDaVenda } from '../lib/vendaCliente'
 
 const router = Router()
 
@@ -641,6 +642,10 @@ const criarVendaSchema = z.object({
   placa: z.string().optional(),
   motoId: z.string().optional(),
   confirmarRepetida: z.boolean().optional(),
+  // Origem→venda: cliente obrigatório (lead do CRM ou cliente novo).
+  leadId: z.string().optional(),
+  clienteNovo: clienteNovoSchema.optional(),
+  importacaoHistorica: z.boolean().optional(),
 })
 
 // Motos do estoque que ainda podem ser vendidas (para escolher no lançamento da venda).
@@ -676,8 +681,27 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
 
   const usuarioId = req.proLaboreUser!.sub
   const { valorVenda, valorProLabore } = parse.data
+  const clienteVenda = validarClienteDaVenda(parse.data, req.proLaboreUser!.papel)
+  if (!clienteVenda.ok) {
+    res.status(clienteVenda.status).json({ error: clienteVenda.erro })
+    return
+  }
+  // Lead do CRM: a venda herda vendedor e origem dele.
+  const leadExistente = parse.data.leadId
+    ? await prisma.lead.findFirst({ where: { id: parse.data.leadId, usuarioId } })
+    : null
+  if (parse.data.leadId && !leadExistente) {
+    res.status(404).json({ error: 'Lead não encontrado' })
+    return
+  }
+  if (leadExistente?.vendaId) {
+    res.status(409).json({ error: 'Lead já convertido em venda' })
+    return
+  }
   // Acesso "só os próprios dados": a venda é sempre de quem registra.
-  const vendedorId = req.proLaboreUser!.papel === 'VENDEDOR' ? req.proLaboreUser!.vendedorId : parse.data.vendedorId
+  const vendedorId = req.proLaboreUser!.papel === 'VENDEDOR'
+    ? req.proLaboreUser!.vendedorId
+    : parse.data.vendedorId ?? leadExistente?.vendedorId ?? undefined
   const valorComissao = vendedorId ? parse.data.valorComissao ?? 0 : undefined
 
   if (vendedorId) {
@@ -688,7 +712,7 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
     }
   }
 
-  const tetoProLabore = await resolverTetoProLabore(usuarioId)
+  const tetoProLabore = await resolverTetoProLabore(usuarioId, leadExistente?.tipoNegociacao)
   if (valorProLabore > tetoProLabore) {
     res.status(400).json({ error: `O pró-labore não pode ultrapassar o teto configurado (${tetoProLabore})` })
     return
@@ -699,7 +723,7 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
   }
 
   if (valorComissao !== undefined) {
-    const tetoComissao = await resolverTetoComissao(usuarioId, vendedorId)
+    const tetoComissao = await resolverTetoComissao(usuarioId, vendedorId, leadExistente?.tipoNegociacao)
     if (valorComissao > tetoComissao) {
       res.status(400).json({ error: `A comissão não pode ultrapassar o teto configurado (${tetoComissao})` })
       return
@@ -721,23 +745,55 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
   } catch (e) { if (responderRegraVenda(res, e)) return; throw e }
 
   // Código do post colado na observação (#P-..., #BIO): a venda fica creditada ao post.
-  const origemPost = await origemPorCodigo(usuarioId, parse.data.observacao)
-  const venda = await prisma.venda.create({
-    data: {
-      usuarioId,
-      vendedorId,
-      ...origemPost,
-      placa,
-      motoId,
-      data: dataVenda,
-      valorVenda,
-      valorProLabore,
-      valorComissao,
-      observacao: parse.data.observacao,
-    },
-    include: VENDA_INCLUDE,
+  // Com lead do CRM, a origem herdada é a do lead (campanha/post/canal).
+  const origemPost = leadExistente
+    ? { origem: leadExistente.origem, postCode: leadExistente.postCode, midiaId: leadExistente.midiaId, canalEntrada: leadExistente.canalEntrada }
+    : await origemPorCodigo(usuarioId, parse.data.observacao)
+  const agora = new Date()
+  // Venda + vínculo com o cliente na mesma transação: nunca nasce venda
+  // nova sem lead, nem lead fechado sem venda.
+  const venda = await prisma.$transaction(async tx => {
+    const criada = await tx.venda.create({
+      data: {
+        usuarioId,
+        vendedorId,
+        ...origemPost,
+        placa,
+        motoId,
+        data: dataVenda,
+        valorVenda,
+        valorProLabore,
+        valorComissao,
+        observacao: parse.data.observacao,
+      },
+    })
+    if (leadExistente) {
+      await tx.lead.update({
+        where: { id: leadExistente.id },
+        data: {
+          estagio: 'FECHADO', fechadoEm: agora, vendaId: criada.id,
+          ...(leadExistente.etapa ? { etapa: 'VENDA', fase: 'FECHAMENTO', entrouNaEtapaEm: agora, vendaSemVisita: leadExistente.etapa !== 'VISITA', revisarEtapa: false } : {}),
+        },
+      })
+      await tx.leadEstagioHistorico.create({
+        data: { leadId: leadExistente.id, estagioAnterior: leadExistente.etapa ?? leadExistente.estagio, estagioNovo: leadExistente.etapa ? 'VENDA' : 'FECHADO' },
+      })
+    } else if (parse.data.clienteNovo) {
+      const leadNovo = await tx.lead.create({
+        data: dadosLeadClienteNovo({ usuarioId, vendedorId, clienteNovo: parse.data.clienteNovo, valorVenda, vendaId: criada.id, agora }),
+      })
+      await tx.leadEstagioHistorico.create({
+        data: { leadId: leadNovo.id, estagioAnterior: null, estagioNovo: 'FECHADO' },
+      })
+    }
+    return tx.venda.findUniqueOrThrow({ where: { id: criada.id }, include: VENDA_INCLUDE })
   })
   await darBaixaNaMoto(motoId, dataVenda)
+  if (leadExistente) {
+    await cancelarLigacoesDoLead(prisma, leadExistente.id, 'Venda fechada')
+    await prisma.leadFollow.updateMany({ where: { leadId: leadExistente.id, tipo: 'CREDITO', status: 'PENDENTE' }, data: { status: 'CANCELADO', resultado: 'Venda fechada' } })
+    if (leadExistente.etapa && venda.situacao === 'CONFIRMADA') await criarPosVenda({ id: leadExistente.id, usuarioId, vendedorId: leadExistente.vendedorId }, agora)
+  }
   res.status(201).json(venda)
 })
 

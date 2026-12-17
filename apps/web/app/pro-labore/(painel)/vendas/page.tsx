@@ -2,7 +2,7 @@
 
 import { VendasAguardando } from './VendasAguardando'
 import { Fragment, useEffect, useState, useCallback } from 'react'
-import { temAcesso, proLaboreApi, Venda, ParametroLiquidez, Vendedor, type TipoPagamentoVenda, type VendaParecida } from '@/lib/proLaboreApi'
+import { temAcesso, proLaboreApi, Venda, ParametroLiquidez, Vendedor, Lead, type TipoPagamentoVenda, type VendaParecida } from '@/lib/proLaboreApi'
 import { formatMoeda } from '@/lib/format'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { PageHeader } from '../../PageHeader'
@@ -73,7 +73,9 @@ export default function ProLaboreVendasPage() {
   const [formAberto, setFormAberto] = useState(false)
   const confirmar = useConfirmar()
 
-  const [form, setForm] = useState({ data: '', valorVenda: '', valorProLabore: '', vendedorId: '', valorComissao: '', observacao: '', placa: '', motoId: '' })
+  const FORM_VAZIO = { data: '', valorVenda: '', valorProLabore: '', vendedorId: '', valorComissao: '', observacao: '', placa: '', motoId: '', clienteTipo: 'lead' as 'lead' | 'novo', leadId: '', nomeCliente: '', telefoneCliente: '', origemLista: 'LOJA_FISICA' as 'LOJA_FISICA' | 'INDICACAO' | 'RETORNO_ESPONTANEO' }
+  const [form, setForm] = useState(FORM_VAZIO)
+  const [leadsAbertos, setLeadsAbertos] = useState<Lead[]>([])
 
   const [repetida, setRepetida] = useState<{ mensagem: string; parecidas: VendaParecida[] } | null>(null)
   const [mesesFechados, setMesesFechados] = useState<Set<string>>(new Set())
@@ -98,8 +100,8 @@ export default function ProLaboreVendasPage() {
 
   const carregar = useCallback(() => {
     if (!isDono) { setLoading(false); return }
-    Promise.all([proLaboreApi.vendas.listar(), proLaboreApi.parametros.get(), proLaboreApi.vendedores.listar()])
-      .then(([v, p, ven]) => { setVendas(v); setParametro(p); setVendedores(ven.filter(x => x.vende !== false)) })
+    Promise.all([proLaboreApi.vendas.listar(), proLaboreApi.parametros.get(), proLaboreApi.vendedores.listar(), proLaboreApi.leads.listar().catch(() => [] as Lead[])])
+      .then(([v, p, ven, leads]) => { setVendas(v); setParametro(p); setVendedores(ven.filter(x => x.vende !== false)); setLeadsAbertos(leads.filter(l => !l.vendaId && l.estagio !== 'FECHADO' && l.estagio !== 'PERDIDO')) })
       .finally(() => setLoading(false))
   }, [isDono])
 
@@ -148,9 +150,15 @@ export default function ProLaboreVendasPage() {
           placa: form.placa || null, confirmarRepetida,
         })
       } else {
-        await proLaboreApi.vendas.criar({ data: form.data, valorVenda, valorProLabore, vendedorId, valorComissao, observacao: form.observacao || undefined, placa: form.placa || undefined, motoId: form.motoId || undefined, confirmarRepetida })
+        await proLaboreApi.vendas.criar({
+          data: form.data, valorVenda, valorProLabore, vendedorId, valorComissao,
+          observacao: form.observacao || undefined, placa: form.placa || undefined, motoId: form.motoId || undefined, confirmarRepetida,
+          ...(form.clienteTipo === 'lead'
+            ? { leadId: form.leadId || undefined }
+            : { clienteNovo: { nomeCliente: form.nomeCliente.trim(), telefone: form.telefoneCliente.trim() || undefined, origemLista: form.origemLista } }),
+        })
       }
-      setForm({ data: '', valorVenda: '', valorProLabore: '', vendedorId: '', valorComissao: '', observacao: '', placa: '', motoId: '' })
+      setForm(FORM_VAZIO)
       setEditandoId(null)
       setFormAberto(false)
       carregar()
@@ -176,6 +184,7 @@ export default function ProLaboreVendasPage() {
       observacao: v.observacao ?? '',
       placa: v.placa ?? '',
       motoId: v.motoId ?? '',
+      clienteTipo: 'lead', leadId: v.lead?.id ?? '', nomeCliente: v.lead?.nomeCliente ?? '', telefoneCliente: '', origemLista: 'LOJA_FISICA',
     })
   }
 
@@ -183,7 +192,7 @@ export default function ProLaboreVendasPage() {
     setFormAberto(false)
     setErro(''); setRepetida(null)
     setEditandoId(null)
-    setForm({ data: '', valorVenda: '', valorProLabore: '', vendedorId: '', valorComissao: '', observacao: '', placa: '', motoId: '' })
+    setForm(FORM_VAZIO)
   }
 
   async function remover(id: string) {
@@ -314,6 +323,7 @@ export default function ProLaboreVendasPage() {
           vendedorId,
           valorComissao,
           observacao: reg.pendente ? 'Importado do histórico — pagamento pendente' : 'Importado do histórico',
+          importacaoHistorica: true,
         })
         resultados.push({ linha: rotulo, ok: true })
       } catch (err) {
@@ -436,6 +446,44 @@ export default function ProLaboreVendasPage() {
               <label>Comissão do vendedor (R$)</label>
               <input type="number" step="0.01" min="0" max={tetoComissaoAtual ?? undefined} className="pl-input" value={form.valorComissao} onChange={e => setForm(f => ({ ...f, valorComissao: e.target.value }))} placeholder="0,00" disabled={comissaoTravada} />
               <span className="pl-hint">{comissaoTravada ? `Já paga (comprovante nº ${vendaEditada!.pagamentoComissao!.numero}). Desmarque na tabela pra mudar.` : `Máximo ${formatMoeda(tetoComissaoAtual ?? 0)}`}</span>
+            </div>
+          )}
+          {!editandoId && (
+            <div className="pl-field" style={{ gridColumn: '1 / -1' }}>
+              <label>Cliente da venda</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <button type="button" className={`pl-btn ${form.clienteTipo === 'lead' ? 'pl-btn-primary' : 'pl-btn-ghost'}`} onClick={() => setForm(f => ({ ...f, clienteTipo: 'lead' }))}>Lead do CRM</button>
+                <button type="button" className={`pl-btn ${form.clienteTipo === 'novo' ? 'pl-btn-primary' : 'pl-btn-ghost'}`} onClick={() => setForm(f => ({ ...f, clienteTipo: 'novo' }))}>Cliente novo</button>
+              </div>
+              {form.clienteTipo === 'lead' ? (
+                <>
+                  <select className="pl-select" value={form.leadId} required onChange={e => {
+                    const lead = leadsAbertos.find(l => l.id === e.target.value)
+                    setForm(f => ({ ...f, leadId: e.target.value, vendedorId: lead?.vendedorId ?? f.vendedorId }))
+                    if (lead?.vendedorId) selecionarVendedor(lead.vendedorId)
+                  }}>
+                    <option value="">— Selecione o lead —</option>
+                    {leadsAbertos.map(l => <option key={l.id} value={l.id}>{l.nomeCliente}{l.vendedor ? ` · ${l.vendedor.nome}` : ''}{l.modeloInteresse ? ` · ${l.modeloInteresse}` : ''}</option>)}
+                  </select>
+                  <span className="pl-hint">A venda herda a origem do lead e fecha o funil dele.</span>
+                </>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+                  <input type="text" className="pl-input" value={form.nomeCliente} onChange={e => setForm(f => ({ ...f, nomeCliente: e.target.value }))} placeholder="Nome do cliente" required />
+                  <input type="tel" className="pl-input" value={form.telefoneCliente} onChange={e => setForm(f => ({ ...f, telefoneCliente: e.target.value }))} placeholder="Telefone (opcional)" />
+                  <select className="pl-select" value={form.origemLista} onChange={e => setForm(f => ({ ...f, origemLista: e.target.value as typeof f.origemLista }))}>
+                    <option value="LOJA_FISICA">Balcão / loja física</option>
+                    <option value="INDICACAO">Indicação</option>
+                    <option value="RETORNO_ESPONTANEO">Retorno espontâneo</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+          {editandoId && vendaEditada?.lead && (
+            <div className="pl-field">
+              <label>Cliente</label>
+              <input type="text" className="pl-input" value={vendaEditada.lead.nomeCliente} disabled />
             </div>
           )}
           {!editandoId && <SeletorMoto key={vendas.length} valor={form.motoId} onEscolher={m => {
