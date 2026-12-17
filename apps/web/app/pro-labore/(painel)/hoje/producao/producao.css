@@ -308,7 +308,8 @@ button.hp-row-btn:hover { color: #fff; }
    linha mais alta com gráficos pequenos centrados. Correção só na home:
    shell fluido, altura pelo conteúdo, gráfico ocupando a área útil. */
 @media (min-width: 1024px) {
-  .pl-shell:has(> * .hp), .pl-shell:has(.hp) { max-width: none; padding: 16px 24px 40px; }
+  /* Especificidade acima de .pl-app[data-theme] .pl-shell (vercel.css, trava em 1280px): sem isso o shell fluido nunca valia e a home ficava numa coluna estreita no notebook. */
+  .pl-app[data-theme] .pl-shell:has(.hp), .pl-shell:has(.hp) { max-width: none; padding: 16px 24px 40px; }
   .hp { width: 100%; padding: 14px; gap: 10px; --gap: 10px; }
   .hp-card { padding: 12px 14px; display: flex; flex-direction: column; }
   .hp-bento { align-items: start; grid-auto-flow: dense; }
@@ -352,14 +353,14 @@ button.hp-row-btn:hover { color: #fff; }
   [data-card='equipe-numeros'] .hp-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (min-width: 1600px) {
-  .pl-shell:has(.hp) { padding: 20px 28px 48px; }
+  .pl-app[data-theme] .pl-shell:has(.hp), .pl-shell:has(.hp) { padding: 20px 28px 48px; }
   .hp { padding: 16px; }
   .hp-card { padding: 14px 16px; }
   [data-card='radar'] svg { max-height: 264px; }
   .hp-waffle { width: 184px; }
 }
 @media (min-width: 1024px) and (max-height: 820px) {
-  .pl-shell:has(.hp) { padding: 12px 16px 32px; }
+  .pl-app[data-theme] .pl-shell:has(.hp), .pl-shell:has(.hp) { padding: 12px 16px 32px; }
   .hp { padding: 12px; }
   [data-card='radar'] svg { max-height: 196px !important; }
 }
