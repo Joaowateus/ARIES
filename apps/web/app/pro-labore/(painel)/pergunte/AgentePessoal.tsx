@@ -134,12 +134,22 @@ async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSema
 
 const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
 
+const INSTRUCAO_CONSULTA_AUTOMATICA = [
+  'Regra permanente do meu trabalho (Doutrina ARIES / Central Ultron):',
+  '1. Crie uma tarefa agendada para você consultar, a cada 15 minutos em horário comercial (segunda a sábado, das 8h às 18h, horário de Belém), as minhas diretivas pendentes da Central Ultron no ARIES: GET /pro-labore/muse-pessoal/diretivas/pendentes (e o detalhe em GET /pro-labore/muse-pessoal/diretivas).',
+  '2. Faça a mesma consulta ao iniciar qualquer conversa comigo e antes de responder qualquer coisa sobre o sistema (números, funil, metas, tarefas).',
+  '3. Se houver diretiva aberta (pendente, recebida ou vencida), me avise na hora pelo nosso canal, confirme o recebimento na Central (POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {"acao":"RECEBIDA"}), me ajude a cumprir e, ao cumprir, confirme a conclusão ({"acao":"CONCLUIDA"}). Diretiva vencida ou bloqueio, declare — nunca esconda nem confirme o que não foi feito.',
+  '4. Antes de responder sobre o sistema, leia a Doutrina ARIES vigente (GET /pro-labore/muse-pessoal/doutrina) e confirme a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Informação do sistema você busca primeiro no ARIES/Ultron pela ponte; sem dado do sistema, diga que não sabe em vez de inventar.',
+  '5. Precedência no corporativo: João > Ultron/Central > diretivas do sistema > você > conversa livre. Fora do corporativo, nossa conversa continua livre.',
+].join('\n')
+
 export function PonteMusePessoal() {
   const [tokens, setTokens] = useState<CpMuseToken[] | null>(null)
   const [dias, setDias] = useState(90)
   const [nome, setNome] = useState('Meu Muse')
   const [novaChave, setNovaChave] = useState('')
   const [copiado, setCopiado] = useState(false)
+  const [instrucaoCopiada, setInstrucaoCopiada] = useState(false)
   const [erro, setErro] = useState('')
   const [gerando, setGerando] = useState(false)
   const carregar = () => proLaboreApi.copiloto.museTokens().then(d => setTokens(d.tokens)).catch(e => setErro(e instanceof Error ? e.message : 'Não foi possível carregar suas chaves'))
@@ -183,6 +193,17 @@ export function PonteMusePessoal() {
           <li>Teste com <code>GET /pro-labore/muse-pessoal/eu</code>: a resposta mostra seu papel, seus módulos, as abas disponíveis e confirma somente leitura.</li>
         </ol>
       </div>}
+
+      <div style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 12 }} data-consulta-automatica-diretivas>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas</b>
+        <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie a instrução abaixo e cole uma única vez no seu Muse. Ele passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de responder sobre o sistema e a cada 15 minutos em horário comercial (seg–sáb, 8h–18h, Belém), avisando você e confirmando na Central.</p>
+        <textarea className="pl-input" readOnly rows={9} value={INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Instrução pronta de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
+        <div style={{ marginTop: 8 }}>
+          <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(INSTRUCAO_CONSULTA_AUTOMATICA).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
+            {instrucaoCopiada ? 'Instrução copiada' : 'Copiar instrução para meu agente'}
+          </button>
+        </div>
+      </div>
       {tokens === null && !erro && <p className="pl-hint" style={{ margin: 0 }}>Carregando suas chaves…</p>}
       {tokens?.length === 0 && <p style={{ margin: 0 }}>Você ainda não tem chave. Gere a primeira acima e conecte seu Muse.</p>}
       {tokens?.map(t => <div key={t.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', justifyContent: 'space-between', borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 10 }}>

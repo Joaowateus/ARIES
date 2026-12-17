@@ -38,7 +38,7 @@ import {
   type CtxPonte, type ParamsPonte,
 } from '../lib/musePessoalLeituras'
 import {
-  HIERARQUIA_ULTRON, LIVRO_REGRAS_CORPORATIVAS, compararDiretivas, destinatariosDoAlvo, diretivaAberta,
+  CONSULTA_AUTOMATICA_DIRETIVAS, HIERARQUIA_ULTRON, LIVRO_REGRAS_CORPORATIVAS, compararDiretivas, destinatariosDoAlvo, diretivaAberta,
   doutrinaDesatualizada, podeCancelarDiretiva, podeCriarDiretiva, podeCriarDiretivaPelaPonte,
   podeEnviarMensagemAgente, proximaVersaoDoutrina, statusEfetivoDiretiva, transicaoConfirmacao,
   validarEntradaDiretiva, validarMensagemAgente, validarPublicacaoDoutrina,
@@ -295,9 +295,15 @@ router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response)
         desatualizado: doutrinaDesatualizada(confirmacoesDoutrina.find(x => x.pessoa === pessoa.id)?.versao, doutrina.versao),
       })),
     ] : [],
+    consultaAutomatica: CONSULTA_AUTOMATICA_DIRETIVAS,
+    // Alerta ao dono/gestão: diretiva vencida sem confirmação do agente.
+    alertaVencidas: inteira ? itens.flatMap(d => d.destinatarios
+      .filter(x => x.status === 'VENCIDA')
+      .map(x => ({ diretivaId: d.id, titulo: d.titulo, prioridade: d.prioridade, prazoEm: d.prazoEm, pessoa: x.pessoa, nome: x.nome }))) : [],
     resumo: {
       minhasAbertas: itens.filter(d => d.meuStatus && diretivaAberta(d.meuStatus)).length,
       minhasVencidas: itens.filter(d => d.meuStatus === 'VENCIDA').length,
+      vencidasEquipe: inteira ? itens.reduce((n, d) => n + d.resumo.vencidas, 0) : 0,
       mensagensPendentes: mensagens.filter(m => m.destinatarioPessoa === c.pessoa && (m.status === 'PENDENTE' || m.status === 'RECEBIDA')).length,
       total: itens.length,
     },
@@ -707,6 +713,53 @@ router.get('/muse-pessoal/estudos', ...basePonte, exigeAba('inteligencia'), asyn
 // confirma. Isolamento por pessoa: chave de vendedor/SDR só a linha dele;
 // supervisor/dono podem pedir pessoaId ou ver a equipe; confirmar, porém, só
 // a própria linha (ninguém confirma pelo outro). Criar, só a chave do dono.
+
+// Consulta automática (Doutrina ARIES v2): endpoint leve para o agente
+// pessoal consultar a cada 15 min em horário comercial, ao iniciar conversa
+// e antes de responder sobre o sistema. Só a própria linha da chave, sem
+// instrução longa: achou aberta, o agente lê o detalhe, avisa e confirma.
+router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const agora = new Date()
+  const [linhas, doutrina] = await Promise.all([
+    prisma.ultronDiretivaDestinatario.findMany({
+      where: {
+        usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+        status: { in: ['PENDENTE', 'RECEBIDA'] }, diretiva: { canceladaEm: null },
+      },
+      orderBy: { criadoEm: 'desc' }, take: 100,
+      select: {
+        status: true, canceladaEm: true,
+        diretiva: { select: { id: true, titulo: true, prioridade: true, prazoEm: true, criadoEm: true } },
+      },
+    }),
+    lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
+  ])
+  const itens = linhas.map(l => ({
+    id: l.diretiva.id, titulo: l.diretiva.titulo, prioridade: l.diretiva.prioridade,
+    prazoEm: l.diretiva.prazoEm, criadoEm: l.diretiva.criadoEm,
+    status: statusEfetivoDiretiva(l.status, l.diretiva.prazoEm, l.canceladaEm, agora),
+    confirmarEm: `/pro-labore/muse-pessoal/diretivas/${l.diretiva.id}/confirmar`,
+  })).sort((a, b) => compararDiretivas({ ...a, statusEfetivo: a.status }, { ...b, statusEfetivo: b.status }))
+  res.json(mascararProfundo({
+    versao: 2, aba: 'central-ultron', geradoEm: agora,
+    consultaAutomatica: CONSULTA_AUTOMATICA_DIRETIVAS,
+    proximaConsultaEm: new Date(agora.getTime() + CONSULTA_AUTOMATICA_DIRETIVAS.cadenciaMinutos * 60_000),
+    doutrina: { versao: doutrina.versao, minhaVersaoConfirmada: doutrina.minhaVersaoConfirmada, desatualizado: doutrina.desatualizado, confirmarEm: doutrina.confirmarEm },
+    resumo: {
+      abertas: itens.length,
+      pendentes: itens.filter(i => i.status === 'PENDENTE').length,
+      recebidas: itens.filter(i => i.status === 'RECEBIDA').length,
+      vencidas: itens.filter(i => i.status === 'VENCIDA').length,
+      urgentes: itens.filter(i => i.prioridade === 'URGENTE' || i.prioridade === 'ALTA').length,
+    },
+    acao: itens.length
+      ? 'Há diretiva aberta: leia o detalhe em GET /pro-labore/muse-pessoal/diretivas, avise a pessoa agora, confirme RECEBIDA e, ao cumprir, CONCLUIDA.'
+      : 'Nenhuma diretiva aberta. Consulte de novo na cadência (15 min em horário comercial), ao iniciar conversa e antes de responder sobre o sistema.',
+    diretivas: itens,
+  }))
+})
+
 router.get('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   const limite = limiteMuse(req.query.limite)

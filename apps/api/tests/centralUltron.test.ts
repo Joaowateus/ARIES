@@ -144,20 +144,42 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 1)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 2)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de responder qualquer coisa sobre o sistema/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
   assert.equal(doutrinaDesatualizada(null, 1), true)
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 2), false)
-  assert.equal(proximaVersaoDoutrina(null), 2)
-  assert.equal(proximaVersaoDoutrina(1), 2)
+  assert.equal(proximaVersaoDoutrina(null), 3)
+  assert.equal(proximaVersaoDoutrina(1), 3)
+  assert.equal(proximaVersaoDoutrina(2), 3)
   assert.equal(proximaVersaoDoutrina(5), 6)
   const ok = validarPublicacaoDoutrina({
-    titulo: 'Doutrina ARIES v2', regras: '- regra um\n- regra dois',
+    titulo: 'Doutrina ARIES v3', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
   })
   assert.equal(ok.ok, true)
   assert.equal(validarPublicacaoDoutrina({ titulo: 'x', regras: 'curta', diretrizes: 'curta', informacoes: 'curta' }).ok, false)
+})
+
+import { CONSULTA_AUTOMATICA_DIRETIVAS } from '../src/lib/centralUltron'
+
+test('consulta automática das diretivas: gatilhos, cadência e instrução pronta', () => {
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.cadenciaMinutos, 15)
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /ao iniciar qualquer conversa/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /antes de responder qualquer coisa sobre o sistema/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /15 em 15 minutos em horário comercial/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /Não esperar a pessoa pedir/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /tarefa agendada/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /diretivas\/pendentes/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /RECEBIDA/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /CONCLUIDA/)
+  assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
+  assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 2)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Consulta automática das diretivas')))
+  const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
+  assert.ok(aba?.endpoints.some(e => e.endsWith('/diretivas/pendentes')))
 })
