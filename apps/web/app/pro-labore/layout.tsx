@@ -5,6 +5,7 @@ import './pro-labore.css'
 import './ds/tokens.css'
 // Camada Vercel (redesign de 01/12): preto puro, superfícies planas, borda fina. Só aparência.
 import './ds/vercel.css'
+import './ds/inteligencia.css'
 import { AvisoAmbiente } from './AvisoAmbiente'
 
 export default function ProLaboreRootLayout({ children }: { children: React.ReactNode }) {

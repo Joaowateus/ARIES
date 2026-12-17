@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { telasApi, type RespostaAries } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { StatusChip, useTelas } from './Padrao'
+import { EsferaAries } from './EsferaAries'
 
 // Redesign 01/12: as sugestões vêm em dois grupos, como na proposta.
 const SUGESTOES = [
@@ -37,11 +38,12 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
     try { const r = await telasApi.perguntar(p, conversa.slice(-6).map(x => ({ pergunta: x.pergunta, resposta: x.resposta }))); setConversa(c => [...c, r]); setTexto(''); registrarAcao('pergunte:perguntar') } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível perguntar agora') } finally { setCarregando(false) }
   }
   useEffect(() => { if (inicial && !enviado.current) { enviado.current = true; void perguntar(inicial) } })
-  useEffect(() => { fim.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [conversa.length])
+  useEffect(() => { if (conversa.length) fim.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [conversa.length])
   return (
     <div data-pergunte>
       {conversa.length === 0 && !carregando && (
         <div className="ar-pg-vazio" style={{ marginBottom: 12 }} data-pergunte-vazio>
+          {!compacto && <div className="ar-pg-orbe"><EsferaAries tamanho={300} /></div>}
           <h3>{compacto ? 'Pergunte qualquer coisa' : `${ola}${primeiroNome ? `, ${primeiroNome}` : ''}. O que você quer saber?`}</h3>
           <p>Sobre a sua operação (leads, vendas, metas, estoque, atividades), o ARIES consulta o sistema com o seu acesso. Sobre qualquer outro assunto, responde como um chat e busca na internet quando precisa, citando as fontes.</p>
           {SUGESTOES.map(g => (
@@ -53,7 +55,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
         </div>
       )}
       {conversa.map(r => <Resposta key={r.id} r={r} compacto={compacto} />)}
-      {carregando && <p className="pl-hint" data-pensando>O ARIES está pensando e consultando o que precisa…</p>}
+      {carregando && <div className="ar-pg-pensando" data-pensando><EsferaAries tamanho={56} pensando /><p className="pl-hint" style={{ margin: 0 }}>O ARIES está pensando e consultando o que precisa…</p></div>}
       {erro && <p className="pl-hint" role="alert">{erro}</p>}
       <div ref={fim} />
       <form onSubmit={e => { e.preventDefault(); void perguntar(texto) }} style={{ display: 'flex', gap: 6, marginTop: 8, position: compacto ? 'sticky' : undefined, bottom: 0, background: 'var(--pl-bg)', paddingTop: 6 }}>

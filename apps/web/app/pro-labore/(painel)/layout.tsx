@@ -566,7 +566,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="pl-shell">
+        <div className="pl-shell" data-grupo={grupoAtual ?? undefined}>
           {nivelAtual === 'NENHUM' ? (
             <div className="pl-card pl-sem-acesso" role="alert">
               <div className="pl-card-title">Seu acesso não inclui {itemAtual?.label}</div>
