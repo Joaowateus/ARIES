@@ -3,8 +3,12 @@
 // Metas da home de produção por pessoa (pacote 03 · Usuário/operação): meta de atividade por dia,
 // SLA de resposta, score esperado e ausências justificadas. Só gestor e dono (o servidor confere).
 // Campo vazio = padrão do papel; ausência tira o dia das janelas de atividade e constância.
+// Mora em Configurações (seção Metas e limites), fora da home; importa o próprio CSS para
+// funcionar fora do contêiner .hp da home (a classe hp no card traz os tokens).
+import './producao.css'
 import { useCallback, useEffect, useState } from 'react'
 import { homeProducaoApi, type ConfigHome, type ConfigPessoaHome } from '@/lib/proLaboreApi'
+import { Ajuda } from './Ajuda'
 
 const diaBR = (d: string) => d.split('-').reverse().slice(0, 2).join('/')
 const paraNumero = (v: string) => (v.trim() === '' ? null : Number(v))
@@ -16,8 +20,11 @@ export function MetasEquipe({ aoSalvar }: { aoSalvar: () => void }) {
   useEffect(() => { carregar() }, [carregar])
 
   return (
-    <section className="hp-card" data-card="metas-equipe" aria-label="Metas e ausências da equipe">
-      <h3><span title="Vazio = padrão do papel. Só gestor e dono veem e ajustam. Ausência justificada sai das janelas de atividade e constância.">Metas e ausências ⓘ</span></h3>
+    <section className="hp hp-card" id="metas-equipe" data-card="metas-equipe" aria-label="Metas e ausências da equipe">
+      <h3>
+        <span className="hp-titulo-texto">Metas e ausências</span>
+        <Ajuda titulo="Metas e ausências" texto="Mostra, por pessoa, a meta de ações por dia, o SLA de resposta, o score esperado e as ausências justificadas que alimentam a home de produção. Campo vazio usa o padrão do papel (mostrado no texto abaixo). Ausência justificada tira o dia das janelas de atividade e constância, para ninguém ser cobrado por dia fora. Só gestor e dono veem e ajustam. Em cada linha: Adicionar inclui a ausência escolhida, o chip com ✕ tira uma ausência, e Salvar grava a linha. O botão do rodapé recarrega os valores do servidor." />
+      </h3>
       {cfg && <p className="hp-leitura" style={{ marginTop: 4 }}>Campo vazio usa o padrão: <b>{cfg.padrao.meta_vendedor}</b> ações/dia (gestor <b>{cfg.padrao.meta_gestor}</b>) · SLA <b>{cfg.padrao.sla_resposta_min} min</b> · esperado <b>{cfg.padrao.score_esperado}</b> ({cfg.padrao.score_esperado_rampa} nos primeiros 30 dias). Ausência justificada tira o dia da conta de atividade e constância.</p>}
       {erro && <p className="hp-leitura hp-cr">{erro}</p>}
       {!cfg && !erro && <p className="hp-vazio">Carregando as metas…</p>}
@@ -28,6 +35,10 @@ export function MetasEquipe({ aoSalvar }: { aoSalvar: () => void }) {
           {cfg.pessoas.length === 0 && <p className="hp-vazio">Sem pessoas ativas na equipe.</p>}
         </div>
       )}
+      <div className="hp-rodape-acao">
+        <span className="hp-rodape-nota">Meta justa por pessoa: padrão do papel, ajuste só com motivo.</span>
+        <button type="button" className="hp-btn" onClick={carregar}>Recarregar metas</button>
+      </div>
     </section>
   )
 }

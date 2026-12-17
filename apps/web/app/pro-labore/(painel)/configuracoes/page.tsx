@@ -25,11 +25,15 @@ import { AceiteAjuste1Card } from './_jornada/Ajuste1'
 import { BibliotecaFrases, ConfigExpediente } from './_jornada/HojeConfig'
 import { MatrizAcoes } from './_jornada/MatrizAcoes'
 import { AceitePdf02 } from './_jornada/AceitePdf02'
+import { MetasEquipe } from '../hoje/producao/MetasEquipe'
 
 export default function ProLaboreConfiguracoesPage() {
   const { usuario } = useProLaboreAuth()
   // Dono ou acesso com o módulo liberado (Acessos e permissões).
   const isDono = temAcesso(usuario, 'configuracoes')
+  // Metas e ausências da equipe são da gestão: dono e supervisor abrem esse bloco
+  // mesmo sem o módulo configuracoes (o servidor confere o papel em /home/config).
+  const podeMetas = usuario?.papel === 'DONO' || usuario?.papel === 'SUPERVISOR'
   const [teto, setTeto] = useState('')
   const [tetoComissao, setTetoComissao] = useState('')
   const [tetoProLaboreR, setTetoProLaboreR] = useState('')
@@ -195,7 +199,7 @@ export default function ProLaboreConfiguracoesPage() {
 
   if (loading) return <div style={{ color: 'var(--pl-ink-muted)', fontSize: 13 }}>Carregando...</div>
 
-  if (!isDono) {
+  if (!isDono && !podeMetas) {
     return (
       <>
       <SeuJeito />
@@ -393,9 +397,15 @@ export default function ProLaboreConfiguracoesPage() {
 
   // Redesign 26/11: as ~25 seções em grupos, com um índice; uma página de cada vez (antes, uma rolagem
   // de 18 mil px). Os mesmos formulários, componentes e regras de antes.
-  const grupos: GrupoConfig[] = [
+  // Supervisor sem o módulo configuracoes vê só o próprio jeito e o bloco de metas da equipe;
+  // todo o resto continua atrás do módulo.
+  const blocoMetas = <div style={{ marginBottom: 20 }}><MetasEquipe aoSalvar={() => undefined} /></div>
+  const grupos: GrupoConfig[] = !isDono ? [
     { id: 'voce', rotulo: 'Seu jeito', descricao: 'Preferências que valem só para você.', corpo: <SeuJeito /> },
-    { id: 'metas', rotulo: 'Metas e limites', descricao: 'Tetos de pró-labore e comissão, metas de faturamento e as premissas da jornada.', corpo: <>{formTetos}<PremissasJornada podeEditar={dono} />{formPlano}</> },
+    { id: 'metas', rotulo: 'Metas e ausências', descricao: 'Metas de produção e ausências justificadas da equipe.', corpo: blocoMetas },
+  ] : [
+    { id: 'voce', rotulo: 'Seu jeito', descricao: 'Preferências que valem só para você.', corpo: <SeuJeito /> },
+    { id: 'metas', rotulo: 'Metas e limites', descricao: 'Tetos de pró-labore e comissão, metas de faturamento, metas de produção e ausências da equipe e as premissas da jornada.', corpo: <>{formTetos}{blocoMetas}<PremissasJornada podeEditar={dono} />{formPlano}</> },
     { id: 'rotina', rotulo: 'Rotina da equipe', descricao: 'Expediente, rodízio de leads, régua de cobrança e a auditoria da Agenda.', corpo: <>{dono && <ConfigExpediente />}<RodizioLeads /><ReguaCobranca podeEditar={dono} />{formAgenda}{dono && <BibliotecaFrases />}</> },
     { id: 'aries', rotulo: 'Métricas e ARIES', descricao: 'Como o ARIES mede, detecta e recomenda.', corpo: <><DicionarioMetricas podeEditar={dono} /><Detectores podeEditar={dono} />{dono && <AreasOnda4 />}<MatrizAcoes /></> },
     { id: 'whatsapp', rotulo: 'WhatsApp', descricao: 'O ARIES no WhatsApp da loja.', corpo: <AgenteWhatsapp /> },
@@ -406,7 +416,7 @@ export default function ProLaboreConfiguracoesPage() {
 }
 
 type GrupoConfig = { id: string; rotulo: string; descricao: string; corpo: ReactNode }
-const GRUPO_DA_ANCORA: Record<string, string> = { auditoria: 'dados', copia: 'dados', espaco: 'dados', armazenamento: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
+const GRUPO_DA_ANCORA: Record<string, string> = { 'metas-equipe': 'metas', auditoria: 'dados', copia: 'dados', espaco: 'dados', armazenamento: 'dados', detectores: 'aries', 'areas-onda4': 'aries', dicionario: 'aries', expediente: 'rotina', 'aceite-pdf02': 'telas', 'aceite-pdf03': 'telas', 'aceite-ajuste1': 'telas' }
 
 /** Índice à esquerda (no celular, no topo) e o grupo escolhido; o grupo fica no endereço (?secao=). */
 function IndiceConfig({ grupos }: { grupos: GrupoConfig[] }) {
