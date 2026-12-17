@@ -41,8 +41,8 @@ export function Ico({ n, className }: { n: string; className?: string }) {
 
 /** Os 9 módulos (especificação de 17/11); "grupo" liga cada módulo às abas do menu. */
 export const MODULOS: Array<{ chave: string; nome: string; href: string; rota: string; grupo: string }> = [
-  { chave: 'inicio', grupo: 'Início', nome: 'Início', href: '/pro-labore/hoje', rota: 'Tela inicial' },
-  { chave: 'inteligencia', grupo: 'Inteligência', nome: 'Inteligência', href: '/pro-labore/recomendacoes', rota: 'Recomendações e Pergunte' },
+  { chave: 'inteligencia', grupo: 'Inteligência', nome: 'Inteligência', href: '/pro-labore/pergunte', rota: 'Pergunte e Recomendações' },
+  { chave: 'inicio', grupo: 'Início', nome: 'Início', href: '/pro-labore/hoje', rota: 'Produção do dia' },
   { chave: 'crm', grupo: 'CRM', nome: 'CRM', href: '/pro-labore/leads', rota: 'Leads e negociações' },
   { chave: 'trafego', grupo: 'Tráfego', nome: 'Tráfego', href: '/pro-labore/trafego', rota: 'Campanhas e anúncios' },
   { chave: 'comercial', grupo: 'Comercial', nome: 'Comercial', href: '/pro-labore/vendas', rota: 'Vendas e pagamentos' },

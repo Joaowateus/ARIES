@@ -219,7 +219,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
     return () => { vivo = false }
   }, [pathname, telas, usuario])
   // Versão nova: a tela inicial é o Hoje do papel.
-  useEffect(() => { if (nova && pathname === '/pro-labore') router.replace('/pro-labore/hoje') }, [nova, pathname, router])
+  useEffect(() => { if (nova && pathname === '/pro-labore') router.replace('/pro-labore/pergunte') }, [nova, pathname, router])
   // Página aberta direto com ?parâmetros (atualizar, link colado): o roteador guarda o endereço sem o "?…" e
   // um clique para o mesmo caminho sem parâmetros (ex.: Início › Painel → Início) era ignorado. Sincroniza uma vez.
   const enderecoSincronizado = useRef(false)
@@ -551,7 +551,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
             </button>
             {telas?.podeAlternar && (
               <button type="button" className="pl-btn" style={{ padding: '4px 10px', fontSize: '.78rem' }} data-alternar-versao
-                onClick={() => { void telasApi.alternarVersao(nova ? 'ATUAL' : 'NOVA').then(v => { setTelas(t => (t ? { ...t, ...v } : t)); router.push(v.versao === 'NOVA' ? '/pro-labore/hoje' : '/pro-labore') }) }}
+                onClick={() => { void telasApi.alternarVersao(nova ? 'ATUAL' : 'NOVA').then(v => { setTelas(t => (t ? { ...t, ...v } : t)); router.push(v.versao === 'NOVA' ? '/pro-labore/pergunte' : '/pro-labore') }) }}
                 title={telas.piloto ? 'Você está no piloto das telas novas' : 'Alternar entre a versão nova e a atual (piloto)'}>
                 {nova ? 'Voltar às telas atuais' : 'Ver as telas novas'}
               </button>
