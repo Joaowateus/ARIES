@@ -363,3 +363,21 @@ button.hp-row-btn:hover { color: #fff; }
   .hp { padding: 12px; }
   [data-card='radar'] svg { max-height: 196px !important; }
 }
+
+/* ===== Home-3 · layout equilibrado (17/12/2026, fotos do João na visão Equipe) =====
+   1) Fila não estica a página: o card some da conta de altura (contain:size) e
+      ocupa a altura da lateral (radar + insights), com rolagem interna.
+   2) Linhas do bento com altura igual (stretch) e rodapés alinhados embaixo.
+   3) Diagnóstico em grade 3×: tendência, atraso×conversão e risco lado a lado
+      (antes eram faixas largas vazias); Próximos 7 dias em colunas. */
+@media (min-width: 1024px) {
+  .hp-bento { align-items: stretch; }
+  .hp-primeira > .fila { contain: size; min-height: 460px; }
+  .hp-primeira .hp-fila { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .hp-lateral > [data-card='insights'] { flex: none; }
+  [data-card='risco'] .hp-row .lab { width: 120px; }
+  [data-card='proximos'] .hp-lista { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+  .hp-secao + .hp-secao, .hp-primeira + .hp-secao { margin-top: 8px; }
+  /* Números da equipe: 3×2 compacto (6 colunas esticadas ficavam altas e estreitas). */
+  [data-card='equipe-numeros'] .hp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -191,23 +191,23 @@ export function Waffle({ atrasadas, hoje, proximos }: { atrasadas: number; hoje:
 
 /** 11 · Tendência: área de 30 dias + cenários (ritmo atual × corrigindo o pior eixo). */
 export function Tendencia({ serie, ritmo, corrigindo, esperado }: { serie: number[]; ritmo: number | null; corrigindo: number | null; esperado: number }) {
-  // Proporção larga: o card tem 8 colunas; o texto fica no tamanho do resto da home.
-  const W = 620, H = 150, x0 = 10, xHoje = 400, x1 = 610
+  // Proporção do card de 4 colunas (~400px): o texto fica no tamanho do resto da home.
+  const W = 400, H = 150, x0 = 10, xHoje = 250, x1 = 390
   const y = (v: number) => H - 14 - (v / 100) * (H - 30)
   const pts = serie.map((v, i) => [x0 + (serie.length === 1 ? 0 : (i / (serie.length - 1)) * (xHoje - x0)), y(v)])
   const ult = pts[pts.length - 1]
   return (
-    <svg viewBox={`0 0 ${W} ${H + 14}`} width="100%" style={{ maxHeight: 210, display: 'block' }} role="img" aria-label={`Tendência do score: hoje ${serie[serie.length - 1]}, esperado ${esperado}${ritmo != null ? `; em 30 dias no ritmo atual ${ritmo}` : ''}${corrigindo != null ? `; corrigindo o pior eixo ${corrigindo}` : ''}`}>
+    <svg viewBox={`0 0 ${W} ${H + 14}`} width="100%" style={{ maxHeight: 220, display: 'block' }} role="img" aria-label={`Tendência do score: hoje ${serie[serie.length - 1]}, esperado ${esperado}${ritmo != null ? `; em 30 dias no ritmo atual ${ritmo}` : ''}${corrigindo != null ? `; corrigindo o pior eixo ${corrigindo}` : ''}`}>
       <line x1={x0} x2={x1} y1={y(esperado)} y2={y(esperado)} stroke="var(--atencao)" strokeDasharray="5 4" />
-      <text x={x0} y={y(esperado) - 5} fontSize="9.5" fill="var(--atencao)" fontWeight="700">esperado {esperado}</text>
+      <text x={x0} y={y(esperado) - 5} fontSize="11" fill="var(--atencao)" fontWeight="700">esperado {esperado}</text>
       <polygon points={`${x0},${H - 14} ${pts.map(p => p.join(',')).join(' ')} ${ult[0]},${H - 14}`} fill="rgba(236,236,239,.10)" />
       <polyline points={pts.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--glow)" strokeWidth="1.8" />
-      {corrigindo != null && <><line x1={ult[0]} y1={ult[1]} x2={x1} y2={y(corrigindo)} stroke="var(--ok)" strokeDasharray="4 4" strokeWidth="1.6" /><text x={x1 - 2} y={y(corrigindo) - 6} textAnchor="end" fontSize="9.5" fill="var(--ok)" fontWeight="700">{corrigindo} corrigindo o pior eixo</text></>}
-      {ritmo != null && <><line x1={ult[0]} y1={ult[1]} x2={x1} y2={y(ritmo)} stroke="var(--critico)" strokeDasharray="4 4" strokeWidth="1.6" /><text x={x1 - 2} y={y(ritmo) + 13} textAnchor="end" fontSize="9.5" fill="var(--critico)" fontWeight="700">{ritmo} no ritmo atual</text></>}
+      {corrigindo != null && <><line x1={ult[0]} y1={ult[1]} x2={x1} y2={y(corrigindo)} stroke="var(--ok)" strokeDasharray="4 4" strokeWidth="1.6" /><text x={x1 - 2} y={y(corrigindo) - 6} textAnchor="end" fontSize="11" fill="var(--ok)" fontWeight="700">{corrigindo} corrigindo o pior eixo</text></>}
+      {ritmo != null && <><line x1={ult[0]} y1={ult[1]} x2={x1} y2={y(ritmo)} stroke="var(--critico)" strokeDasharray="4 4" strokeWidth="1.6" /><text x={x1 - 2} y={y(ritmo) + 13} textAnchor="end" fontSize="11" fill="var(--critico)" fontWeight="700">{ritmo} no ritmo atual</text></>}
       <circle cx={ult[0]} cy={ult[1]} r="3.5" fill="#fff" />
-      <text x={x0} y={H + 10} fontSize="9.5" fill="var(--texto-3)">−{serie.length - 1} {serie.length === 2 ? 'dia' : 'dias'}</text>
-      <text x={xHoje} y={H + 10} textAnchor="middle" fontSize="9.5" fill="var(--texto-3)">hoje</text>
-      <text x={x1} y={H + 10} textAnchor="end" fontSize="9.5" fill="var(--texto-3)">+30 dias</text>
+      <text x={x0} y={H + 10} fontSize="11" fill="var(--texto-3)">−{serie.length - 1} {serie.length === 2 ? 'dia' : 'dias'}</text>
+      <text x={xHoje} y={H + 10} textAnchor="middle" fontSize="11" fill="var(--texto-3)">hoje</text>
+      <text x={x1} y={H + 10} textAnchor="end" fontSize="11" fill="var(--texto-3)">+30 dias</text>
     </svg>
   )
 }

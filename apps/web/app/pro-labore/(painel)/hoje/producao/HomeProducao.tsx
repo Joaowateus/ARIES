@@ -513,7 +513,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c7" data-card="tendencia">
+        <section className="hp-card c4" data-card="tendencia">
           <Titulo
             texto="Tendência e projeção"
             ajuda="Mostra o score dos últimos 30 dias (área) e duas projeções a +30 dias: no ritmo atual e corrigindo o pior eixo, contra a linha do esperado. Leia a distância entre as duas linhas: é o que a correção compra. Serve para decidir hoje pelo que acontece em 30 dias. Clicar na curva ou no botão abre o eixo a corrigir. Sem histórico, mostra o requisito em vez de curva inventada."
@@ -531,7 +531,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c5" data-card="correlacao">
+        <section className="hp-card c4" data-card="correlacao">
           <Titulo
             texto="Atraso × conversão"
             ajuda="Mostra, por faixa do maior atraso, o % de leads das últimas 12 semanas que chegou à negociação. Só aparece com 8 semanas ou 30 leads e correlação |r| ≥ 0,3 (Spearman lead a lead); abaixo disso, mostra o critério em vez de conclusão fraca. Serve para decidir por dado quanto o atraso custa. Clicar numa coluna ou no botão filtra os atrasados na fila."
@@ -550,11 +550,11 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           <RodapeAcao nota="Atraso cobra na conversão: reduzir a fila atrasada." onClick={() => filtrar('atrasados')}>Ver os atrasados na fila</RodapeAcao>
         </section>
 
-        <section className={`hp-card ${ehEquipe ? 'c12' : 'c5'}`} data-card="risco">
+        <section className="hp-card c4" data-card="risco">
           <Titulo
             texto="Leads em risco"
             ajuda="Mostra os 5 leads de maior risco: atraso normalizado (÷30 dias) × peso da etapa (Lead 1, Abordado 2, Negociação 3) × valor potencial normalizado (sem valor: neutro), de 0 a 100. Leia o topo primeiro: é quem está perto de comprar e perto de morrer. Clicar num nome abre o lead no CRM; o botão do rodapé abre o mais arriscado."
-            extra={<b>{ind.risco_resumo.alto} em risco alto de {ind.risco_resumo.ativos} ativos</b>}
+            extra={<b>{ind.risco_resumo.alto} alto · {ind.risco_resumo.ativos} ativos</b>}
           />
           {ind.risco_top5.length === 0 ? <p className="hp-vazio">Nenhum lead com pendência atrasada.</p>
             : ind.risco_top5.map(r => <G.Linha key={r.lead_id} rotulo={r.nome} valor={r.risco} max={100} cor={r.risco >= 60 ? 'var(--critico)' : r.risco >= 30 ? 'var(--atencao)' : 'var(--ok)'} onClick={() => { window.location.href = `/pro-labore/leads?lead=${r.lead_id}` }} />)}
@@ -565,7 +565,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
         </section>
 
         {!ehEquipe && (
-          <section className="hp-card c7" data-card="proximos">
+          <section className="hp-card c12" data-card="proximos">
             <Titulo
               texto="Próximos 7 dias"
               ajuda="Mostra follow-ups e ligações agendados de amanhã até 7 dias, em ordem de data. Leia a semana antes dela chegar: buraco na agenda é lead sem próxima ação. Clicar num nome abre o lead no CRM; o botão do rodapé filtra os próximos 7 dias na fila. Sem nada agendado, a tarefa é definir a próxima ação dos leads no CRM."
