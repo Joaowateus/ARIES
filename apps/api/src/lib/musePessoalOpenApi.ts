@@ -31,7 +31,7 @@ const corpoMensagem = {
 }
 
 export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
-  { metodo: 'GET', caminho: `${B}/diretivas/pendentes`, resumo: 'Consultar diretivas pendentes da própria pessoa' },
+  { metodo: 'GET', caminho: `${B}/diretivas/pendentes`, resumo: 'Consultar diretivas pendentes da própria pessoa (Doutrina v7: alvo de 1 minuto, 24h todos os dias, sem janela comercial; proximaConsultaEm = consulta + 1 minuto)' },
   { metodo: 'GET', caminho: `${B}/diretivas`, resumo: 'Ler detalhe das diretivas abertas da própria pessoa' },
   { metodo: 'POST', caminho: `${B}/diretivas/{id}/confirmar`, resumo: 'Confirmar recebimento ou conclusão da própria diretiva', corpo: corpoAcao },
   { metodo: 'POST', caminho: `${B}/diretivas`, resumo: 'Criar diretiva (somente chave do dono/Ultron)', somenteDono: true, corpo: {
@@ -107,8 +107,8 @@ export function openApiPonteMuse() {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '6.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron também exige POST para confirmar diretiva, Doutrina e mensagem, e para enviar mensagem entre agentes. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI.',
+      version: '7.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron também exige POST para confirmar diretiva, Doutrina e mensagem, e para enviar mensagem entre agentes. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Doutrina ARIES v7: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],

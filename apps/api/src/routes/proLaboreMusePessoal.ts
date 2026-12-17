@@ -717,10 +717,10 @@ router.get('/muse-pessoal/estudos', ...basePonte, exigeAba('inteligencia'), asyn
 // supervisor/dono podem pedir pessoaId ou ver a equipe; confirmar, porém, só
 // a própria linha (ninguém confirma pelo outro). Criar, só a chave do dono.
 
-// Consulta automática (Doutrina ARIES v3): endpoint leve para o agente
-// pessoal consultar ao iniciar conversa, antes de qualquer resposta, com
-// alvo de 5s enquanto ativo/em conversa e na tarefa recorrente mínima
-// possível em horário comercial. Só a própria linha da chave: achou
+// Consulta automática (Doutrina ARIES v7): endpoint leve para o agente
+// pessoal consultar ao iniciar conversa, antes de qualquer resposta e na
+// tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela
+// comercial. Só a própria linha da chave: achou
 // aberta, o agente lê o detalhe, avisa e confirma.
 router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
@@ -760,7 +760,7 @@ router.get('/muse-pessoal/diretivas/pendentes', ...basePonte, exigeAba('central-
     },
     acao: itens.length
       ? 'Há diretiva aberta: leia o detalhe em GET /pro-labore/muse-pessoal/diretivas, avise a pessoa agora, confirme RECEBIDA e, ao cumprir, CONCLUIDA.'
-      : 'Nenhuma diretiva aberta. Consulte de novo com alvo de 1 minuto, ao iniciar conversa, antes de qualquer resposta e na tarefa recorrente alvo de 1 minuto em horário comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real.',
+      : 'Nenhuma diretiva aberta. Consulte de novo com alvo de 1 minuto, ao iniciar conversa, antes de qualquer resposta e na tarefa recorrente alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real.',
     diretivas: itens,
   }))
 })
