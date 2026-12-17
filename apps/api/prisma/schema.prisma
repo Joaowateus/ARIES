@@ -4153,6 +4153,52 @@ model MusePessoalAuditoria {
   @@map("pro_labore_muse_pessoal_auditoria")
 }
 
+// Central Ultron (17/12/2026): o Ultron é o centro na relação com o sistema.
+// Diretiva criada pelo dono (tela ou chave pessoal dele = Ultron) ou pelo
+// supervisor; o sistema entrega a cada destinatário e o Muse pessoal da
+// pessoa lê/confirma pela ponte. Sem WhatsApp da equipe nesta etapa: a
+// entrega é sistema + agente lendo a ponte. Vencida é derivada do prazo.
+model UltronDiretiva {
+  id              String    @id @default(cuid())
+  usuarioId       String
+  titulo          String
+  instrucao       String
+  prioridade      String    @default("NORMAL") // BAIXA | NORMAL | ALTA | URGENTE
+  prazoEm         DateTime?
+  alvoTipo        String // PESSOA | EQUIPE | TODOS
+  criadoPorPessoa String // EQUIPE (dono) ou vendedorId (supervisor)
+  criadoPorPapel  String // DONO | SUPERVISOR
+  origem          String    @default("CENTRAL") // CENTRAL (tela) | ULTRON (chave do dono)
+  canceladaEm     DateTime?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  destinatarios UltronDiretivaDestinatario[]
+
+  @@index([usuarioId, criadoEm])
+  @@index([usuarioId, canceladaEm])
+  @@map("pro_labore_ultron_diretivas")
+}
+
+model UltronDiretivaDestinatario {
+  id           String    @id @default(cuid())
+  diretivaId   String
+  usuarioId    String
+  pessoa       String // vendedorId ou EQUIPE (dono)
+  status       String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA | CANCELADA
+  recebidaEm   DateTime?
+  concluidaEm  DateTime?
+  canceladaEm  DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  diretiva UltronDiretiva @relation(fields: [diretivaId], references: [id], onDelete: Cascade)
+
+  @@unique([diretivaId, pessoa])
+  @@index([usuarioId, pessoa, status])
+  @@map("pro_labore_ultron_diretiva_destinatarios")
+}
+
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
 // pessoa fez com elas (usou qual, mudou, o lead avançou depois).
 model CopilotoSugestao {

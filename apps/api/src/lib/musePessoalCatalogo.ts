@@ -21,6 +21,7 @@ export interface AbaMuse {
 const B = '/pro-labore/muse-pessoal'
 export const ABAS_MUSE: AbaMuse[] = [
   { chave: 'eu', rotulo: 'Quem sou eu', modulos: [], endpoints: [`${B}/eu`], descricao: 'Papel, escopo de dados, módulos acessíveis e validade da chave.' },
+  { chave: 'central-ultron', rotulo: 'Central Ultron (diretivas)', modulos: [], endpoints: [`${B}/diretivas`, `POST ${B}/diretivas/:id/confirmar`, `POST ${B}/diretivas (só chave do dono = Ultron)`], descricao: 'Diretivas do Ultron para esta pessoa: precedência operacional. Ler as pendentes, avisar a pessoa, confirmar recebimento e conclusão. Só a chave do dono cria diretiva pela ponte.' },
   { chave: 'catalogo', rotulo: 'Catálogo e capacidades', modulos: [], endpoints: [`${B}/catalogo`, `${B}/capacidades`, `${B}/definicoes`], descricao: 'Tudo que esta chave alcança, aba por aba, com fórmulas e definições.' },
   { chave: 'busca', rotulo: 'Busca', modulos: [], endpoints: [`${B}/busca`], descricao: 'Busca mascarada em leads, estoque, campanhas, conteúdos e equipe, conforme o papel.' },
   { chave: 'home', rotulo: 'Home / Produção', modulos: ['painel', 'crm'], endpoints: [`${B}/home`], descricao: 'Score 0–100, os 6 eixos com pesos, série, percentil anônimo e fila do dia.' },
@@ -199,6 +200,7 @@ export function paginarMuse<T extends { id: string; criadoEm: Date }>(linhas: T[
 
 export interface DefinicaoMuse { chave: string; aba: string; rotulo: string; definicao: string; formula: string; fonte: string }
 export const DEFINICOES_MUSE: DefinicaoMuse[] = [
+  { chave: 'diretiva_ultron', aba: 'central-ultron', rotulo: 'Diretiva da Central Ultron', definicao: 'Ordem operacional do Ultron (centro do sistema) para a pessoa, equipe ou todos. Status por destinatário: pendente, recebida, concluída, cancelada; vencida = pendente/recebida com prazo passado (derivada).', formula: 'Precedência: diretiva > informação do sistema lida na ponte > conversa pessoal. Confirmar recebimento ao avisar a pessoa e conclusão ao cumprir.', fonte: 'UltronDiretiva / UltronDiretivaDestinatario' },
   { chave: 'score_home', aba: 'home', rotulo: 'Score de produção', definicao: 'Nota 0–100 do dia; faixas: 85+ excelente, 70+ bom, 50+ atenção, abaixo crítico. Esperado 75 (60 nos primeiros 30 dias).', formula: 'Média ponderada dos eixos com amostra; eixo sem dados sai e o peso é redistribuído.', fonte: 'HomeScoreDia' },
   { chave: 'eixos_home', aba: 'home', rotulo: 'Eixos do score', definicao: 'Conversão peso 25, Atividade 20, Follow-up 20, Resposta 15, Organização 10, Constância 10.', formula: 'Cada eixo 0–100 pelas regras da Home de produção aprovadas em 15/12/2026.', fonte: 'HomeScoreDia.eixos' },
   { chave: 'sla_resposta', aba: 'home', rotulo: 'SLA de primeira resposta', definicao: 'Primeira resposta humana em até 5 minutos, seg–sáb 8h–18h; relógio pausa fora do horário. Robô não conta.', formula: 'Conversas com primeira resposta humana ≤5 min comerciais ÷ conversas com primeira resposta humana.', fonte: 'AssistenteMensagem.primeiraRespostaHumana' },

@@ -9,8 +9,14 @@
 //    acessa, vendedor/SDR = só o dele), rate limit, auditoria sem PII e
 //    resposta mascarada (P1: nome/telefone/e-mail reduzidos, dinheiro em
 //    faixa/percentual, segredo nunca).
-// Esta ponte nunca chama IA paga, nunca escreve dado da operação e nunca
-// manda mensagem para a equipe ou para clientes.
+// 3) Central Ultron (17/12/2026): o Ultron é o centro na relação com o
+//    sistema. Diretivas (pessoa/equipe/todos) são criadas pelo dono na tela
+//    ou pela chave pessoal do dono (o Ultron inserindo quando o João pede no
+//    chat) e pelo supervisor na tela; cada destinatário lê/confirma as suas
+//    (tela ou Muse pessoal dele). Únicas escritas da ponte: confirmar
+//    recebimento/conclusão da própria diretiva e, só com a chave do dono,
+//    criar diretiva. Nunca chama IA paga e nunca manda WhatsApp para a
+//    equipe ou clientes nesta etapa: a entrega é sistema + agente lendo.
 import { Router, Request, Response, NextFunction } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
@@ -31,6 +37,11 @@ import {
   lerPainel, lerPlaybook, lerRelatorios, lerResumo, lerSocial, lerTrafego, lerWhatsapp,
   type CtxPonte, type ParamsPonte,
 } from '../lib/musePessoalLeituras'
+import {
+  HIERARQUIA_ULTRON, compararDiretivas, destinatariosDoAlvo, diretivaAberta, podeCancelarDiretiva,
+  podeCriarDiretiva, podeCriarDiretivaPelaPonte, statusEfetivoDiretiva, transicaoConfirmacao,
+  validarEntradaDiretiva, veCentralInteira,
+} from '../lib/centralUltron'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -128,7 +139,177 @@ router.delete('/copiloto/pergunte/muse-tokens/:id', ...baseSessao, async (req: R
   res.json({ ok: true, revogado: r.count > 0 })
 })
 
-// ---------- Chave pessoal: somente leitura, tudo do papel ----------
+// ---------- Central Ultron: diretivas (sessão) ----------
+
+const selectDiretiva = {
+  id: true, titulo: true, instrucao: true, prioridade: true, prazoEm: true, alvoTipo: true,
+  criadoPorPessoa: true, criadoPorPapel: true, origem: true, canceladaEm: true, criadoEm: true,
+  destinatarios: {
+    select: { id: true, pessoa: true, status: true, recebidaEm: true, concluidaEm: true, canceladaEm: true },
+    orderBy: { criadoEm: 'asc' as const },
+  },
+} as const
+
+type DiretivaLinha = {
+  id: string; titulo: string; instrucao: string; prioridade: string; prazoEm: Date | null; alvoTipo: string
+  criadoPorPessoa: string; criadoPorPapel: string; origem: string; canceladaEm: Date | null; criadoEm: Date
+  destinatarios: Array<{ id: string; pessoa: string; status: string; recebidaEm: Date | null; concluidaEm: Date | null; canceladaEm: Date | null }>
+}
+
+/** DTO da tela: gestão vê destinatários todos; vendedor só a linha dele. */
+function dtoDiretivaSessao(d: DiretivaLinha, nomes: Map<string, string>, pessoaSessao: string, papel: string, agora = new Date()) {
+  const inteira = veCentralInteira(papel)
+  const linhas = inteira ? d.destinatarios : d.destinatarios.filter(x => x.pessoa === pessoaSessao)
+  const destinatarios = linhas.map(x => ({
+    pessoa: x.pessoa,
+    nome: x.pessoa === 'EQUIPE' ? 'Dono (Ultron/João)' : nomes.get(x.pessoa) ?? 'Pessoa da equipe',
+    status: statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora),
+    recebidaEm: x.recebidaEm, concluidaEm: x.concluidaEm,
+  }))
+  const minha = d.destinatarios.find(x => x.pessoa === pessoaSessao)
+  return {
+    id: d.id, titulo: d.titulo, instrucao: d.instrucao, prioridade: d.prioridade, prazoEm: d.prazoEm,
+    alvoTipo: d.alvoTipo, origem: d.origem, criadoPorPapel: d.criadoPorPapel, criadoEm: d.criadoEm,
+    canceladaEm: d.canceladaEm,
+    meuStatus: minha ? statusEfetivoDiretiva(minha.status, d.prazoEm, d.canceladaEm ?? minha.canceladaEm, agora) : null,
+    podeCancelar: podeCancelarDiretiva(papel, pessoaSessao, d),
+    destinatarios,
+    resumo: {
+      total: d.destinatarios.length,
+      pendentes: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'PENDENTE').length,
+      recebidas: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'RECEBIDA').length,
+      concluidas: d.destinatarios.filter(x => x.status === 'CONCLUIDA').length,
+      vencidas: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'VENCIDA').length,
+      canceladas: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'CANCELADA').length,
+    },
+  }
+}
+
+async function criarDiretivaCentral(
+  usuarioId: string, criadoPorPessoa: string, criadoPorPapel: string, origem: 'CENTRAL' | 'ULTRON', corpo: unknown,
+): Promise<{ ok: true; diretiva: DiretivaLinha } | { ok: false; status: number; erro: string }> {
+  const v = validarEntradaDiretiva(corpo)
+  if (!v.ok) return { ok: false, status: 400, erro: v.erro }
+  const equipe = await prisma.vendedor.findMany({
+    where: { usuarioId, ativo: true }, select: { id: true }, orderBy: { nome: 'asc' },
+  })
+  const pessoas = destinatariosDoAlvo(v.dados.alvoTipo, v.dados.pessoaId, equipe.map(x => x.id))
+  if (v.dados.alvoTipo === 'PESSOA' && v.dados.pessoaId !== 'EQUIPE' && !equipe.some(x => x.id === v.dados.pessoaId)) {
+    return { ok: false, status: 404, erro: 'Pessoa não encontrada na equipe ativa desta loja.' }
+  }
+  if (!pessoas.length) return { ok: false, status: 400, erro: 'Nenhum destinatário ativo para este alvo.' }
+  const diretiva = await prisma.ultronDiretiva.create({
+    data: {
+      usuarioId, titulo: v.dados.titulo, instrucao: v.dados.instrucao, prioridade: v.dados.prioridade,
+      prazoEm: v.dados.prazoEm, alvoTipo: v.dados.alvoTipo, criadoPorPessoa, criadoPorPapel, origem,
+      destinatarios: { create: pessoas.map(pessoa => ({ usuarioId, pessoa })) },
+    },
+    select: selectDiretiva,
+  })
+  return { ok: true, diretiva }
+}
+
+async function confirmarDiretivaCentral(usuarioId: string, pessoa: string, diretivaId: string, acao: unknown) {
+  const linha = await prisma.ultronDiretivaDestinatario.findFirst({
+    where: { diretivaId, usuarioId, pessoa },
+    select: { id: true, status: true, diretiva: { select: { canceladaEm: true, prazoEm: true } } },
+  })
+  if (!linha) return { ok: false as const, status: 404, erro: 'Diretiva não encontrada para você.' }
+  if (linha.diretiva.canceladaEm) return { ok: false as const, status: 409, erro: 'Esta diretiva foi cancelada.' }
+  const novo = transicaoConfirmacao(linha.status, String(acao ?? ''))
+  if (!novo) return { ok: false as const, status: 409, erro: 'Confirmação inválida para o status atual (use RECEBIDA ou CONCLUIDA).' }
+  const agora = new Date()
+  const atualizada = await prisma.ultronDiretivaDestinatario.update({
+    where: { id: linha.id },
+    data: novo === 'RECEBIDA' ? { status: novo, recebidaEm: agora } : { status: novo, concluidaEm: agora, recebidaEm: linha.status === 'PENDENTE' ? agora : undefined },
+    select: { status: true, recebidaEm: true, concluidaEm: true },
+  })
+  return {
+    ok: true as const,
+    resultado: {
+      diretivaId, status: statusEfetivoDiretiva(atualizada.status, linha.diretiva.prazoEm, null, agora),
+      recebidaEm: atualizada.recebidaEm, concluidaEm: atualizada.concluidaEm,
+    },
+  }
+}
+
+router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const inteira = veCentralInteira(c.papel)
+  const [diretivas, pessoas] = await Promise.all([
+    prisma.ultronDiretiva.findMany({
+      where: { usuarioId: c.usuarioId, ...(inteira ? {} : { destinatarios: { some: { pessoa: c.pessoa } } }) },
+      orderBy: { criadoEm: 'desc' }, take: 100, select: selectDiretiva,
+    }),
+    inteira
+      ? prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, ativo: true }, select: { id: true, nome: true, papel: true }, orderBy: { nome: 'asc' } })
+      : Promise.resolve([] as Array<{ id: string; nome: string; papel: string }>),
+  ])
+  const nomes = new Map(pessoas.map(p => [p.id, p.nome]))
+  if (!inteira) {
+    const ids = [...new Set(diretivas.flatMap(d => d.destinatarios.map(x => x.pessoa)).filter(p => p !== 'EQUIPE'))]
+    const vs = ids.length ? await prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, id: { in: ids } }, select: { id: true, nome: true } }) : []
+    for (const v of vs) nomes.set(v.id, v.nome)
+  }
+  const agora = new Date()
+  const itens = diretivas.map(d => dtoDiretivaSessao(d, nomes, c.pessoa, c.papel, agora))
+  itens.sort((a, b) => compararDiretivas(
+    { prioridade: a.prioridade, prazoEm: a.prazoEm, statusEfetivo: a.meuStatus ?? (a.resumo.pendentes + a.resumo.vencidas + a.resumo.recebidas > 0 ? 'PENDENTE' : 'CONCLUIDA'), criadoEm: a.criadoEm },
+    { prioridade: b.prioridade, prazoEm: b.prazoEm, statusEfetivo: b.meuStatus ?? (b.resumo.pendentes + b.resumo.vencidas + b.resumo.recebidas > 0 ? 'PENDENTE' : 'CONCLUIDA'), criadoEm: b.criadoEm },
+  ))
+  res.json({
+    papel: c.papel, pessoa: c.pessoa, podeCriar: podeCriarDiretiva(c.papel), veCentralInteira: inteira,
+    hierarquia: HIERARQUIA_ULTRON,
+    pessoas: pessoas.map(p => ({ id: p.id, nome: p.nome, papel: p.papel })),
+    diretivas: itens,
+    resumo: {
+      minhasAbertas: itens.filter(d => d.meuStatus && diretivaAberta(d.meuStatus)).length,
+      minhasVencidas: itens.filter(d => d.meuStatus === 'VENCIDA').length,
+      total: itens.length,
+    },
+  })
+})
+
+router.post('/central-ultron/diretivas', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  if (!podeCriarDiretiva(c.papel)) { res.status(403).json({ error: 'Só o dono ou o supervisor cria diretiva na Central Ultron.' }); return }
+  const r = await criarDiretivaCentral(c.usuarioId, c.pessoa, c.papel, 'CENTRAL', req.body ?? {})
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  const pessoas = await prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId }, select: { id: true, nome: true } })
+  res.status(201).json(dtoDiretivaSessao(r.diretiva, new Map(pessoas.map(p => [p.id, p.nome])), c.pessoa, c.papel))
+})
+
+router.post('/central-ultron/diretivas/:id/cancelar', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const d = await prisma.ultronDiretiva.findFirst({
+    where: { id: String(req.params.id), usuarioId: c.usuarioId },
+    select: { id: true, criadoPorPessoa: true, canceladaEm: true },
+  })
+  if (!d) { res.status(404).json({ error: 'Diretiva não encontrada.' }); return }
+  if (!podeCancelarDiretiva(c.papel, c.pessoa, d)) { res.status(403).json({ error: 'Você não pode cancelar esta diretiva.' }); return }
+  const agora = new Date()
+  await prisma.$transaction([
+    prisma.ultronDiretiva.update({ where: { id: d.id }, data: { canceladaEm: agora } }),
+    prisma.ultronDiretivaDestinatario.updateMany({
+      where: { diretivaId: d.id, status: { in: ['PENDENTE', 'RECEBIDA'] } },
+      data: { status: 'CANCELADA', canceladaEm: agora },
+    }),
+  ])
+  res.json({ ok: true, id: d.id, status: 'CANCELADA' })
+})
+
+router.post('/central-ultron/diretivas/:id/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+  semCache(res)
+  const c = req.museSessao!
+  const r = await confirmarDiretivaCentral(c.usuarioId, c.pessoa, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.json(r.resultado)
+})
+
+// ---------- Chave pessoal: leitura do papel + diretivas da Central ----------
 
 const limitePonte = rateLimit({
   windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false,
@@ -346,8 +527,96 @@ router.get('/muse-pessoal/estudos', ...basePonte, exigeAba('inteligencia'), asyn
   res.json(mascararProfundo(dados))
 })
 
+// Central Ultron pela ponte: o agente lê as diretivas, avisa a pessoa e
+// confirma. Isolamento por pessoa: chave de vendedor/SDR só a linha dele;
+// supervisor/dono podem pedir pessoaId ou ver a equipe; confirmar, porém, só
+// a própria linha (ninguém confirma pelo outro). Criar, só a chave do dono.
+router.get('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const limite = limiteMuse(req.query.limite)
+  if (limite === null) { res.status(400).json({ error: 'limite deve ser de 1 a 100.' }); return }
+  const todas = req.query.status === 'todas' || req.query.incluirConcluidas === '1'
+  const pessoaPedida = pessoaIdDe(req)
+  const pessoaFiltro = ctx.escopoDados === 'PROPRIO' ? ctx.vendedorId : (pessoaPedida && pessoaPedida !== 'EQUIPE' ? pessoaPedida : pessoaPedida === 'EQUIPE' ? 'EQUIPE' : null)
+  const linhas = await prisma.ultronDiretivaDestinatario.findMany({
+    where: {
+      usuarioId: ctx.usuarioId,
+      ...(pessoaFiltro ? { pessoa: pessoaFiltro } : {}),
+      ...(todas ? {} : { status: { in: ['PENDENTE', 'RECEBIDA'] }, diretiva: { canceladaEm: null } }),
+    },
+    orderBy: { criadoEm: 'desc' }, take: 200,
+    select: {
+      pessoa: true, status: true, recebidaEm: true, concluidaEm: true, canceladaEm: true,
+      diretiva: {
+        select: {
+          id: true, titulo: true, instrucao: true, prioridade: true, prazoEm: true, alvoTipo: true,
+          criadoPorPapel: true, origem: true, canceladaEm: true, criadoEm: true,
+        },
+      },
+    },
+  })
+  const agora = new Date()
+  const itens = linhas.map(l => ({
+    id: l.diretiva.id, titulo: l.diretiva.titulo, instrucao: l.diretiva.instrucao,
+    prioridade: l.diretiva.prioridade, prazoEm: l.diretiva.prazoEm, alvoTipo: l.diretiva.alvoTipo,
+    origem: l.diretiva.origem, criadoPorPapel: l.diretiva.criadoPorPapel, criadoEm: l.diretiva.criadoEm,
+    pessoa: l.pessoa,
+    status: statusEfetivoDiretiva(l.status, l.diretiva.prazoEm, l.diretiva.canceladaEm ?? l.canceladaEm, agora),
+    recebidaEm: l.recebidaEm, concluidaEm: l.concluidaEm,
+    confirmarEm: `/pro-labore/muse-pessoal/diretivas/${l.diretiva.id}/confirmar`,
+  })).sort((a, b) => compararDiretivas({ ...a, statusEfetivo: a.status }, { ...b, statusEfetivo: b.status })).slice(0, limite)
+  res.json(mascararProfundo({
+    versao: 2, aba: 'central-ultron', geradoEm: agora,
+    escopoAplicado: { papel: ctx.papel, escopoDados: ctx.escopoDados, pessoa: pessoaFiltro ?? 'EQUIPE' },
+    hierarquia: HIERARQUIA_ULTRON,
+    resumo: {
+      abertas: itens.filter(i => diretivaAberta(i.status)).length,
+      vencidas: itens.filter(i => i.status === 'VENCIDA').length,
+      total: itens.length,
+    },
+    diretivas: itens,
+  }))
+})
+
+router.post('/muse-pessoal/diretivas/:id/confirmar', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const r = await confirmarDiretivaCentral(ctx.usuarioId, ctx.pessoaChave, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'diretivas/confirmar', resultado: r.ok ? 'CONFIRMADA' : 'NEGADO_CONFIRMACAO',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.json(r.resultado)
+})
+
+// Caminho do Ultron inserir diretiva quando o João pede no chat: a chave
+// pessoal do dono (pessoa EQUIPE) cria; nenhuma outra chave cria pela ponte.
+router.post('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  if (!podeCriarDiretivaPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    await auditar({ tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave, rota: 'diretivas/criar', resultado: 'NEGADO_CRIAR' }).catch(() => undefined)
+    res.status(403).json({ error: 'Só a chave do dono (Ultron) cria diretiva pela ponte. Supervisor cria na aba Central Ultron.' }); return
+  }
+  const r = await criarDiretivaCentral(ctx.usuarioId, 'EQUIPE', 'DONO', 'ULTRON', req.body ?? {})
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'diretivas/criar', resultado: r.ok ? 'CRIADA' : 'NEGADO_CRIAR',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  const agora = new Date()
+  res.status(201).json(mascararProfundo({
+    id: r.diretiva.id, titulo: r.diretiva.titulo, prioridade: r.diretiva.prioridade,
+    prazoEm: r.diretiva.prazoEm, alvoTipo: r.diretiva.alvoTipo, origem: r.diretiva.origem,
+    criadoEm: r.diretiva.criadoEm,
+    destinatarios: r.diretiva.destinatarios.map(x => ({
+      pessoa: x.pessoa,
+      status: statusEfetivoDiretiva(x.status, r.diretiva.prazoEm, r.diretiva.canceladaEm, agora),
+    })),
+  }))
+})
+
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal é somente leitura: use GET nas abas do catálogo (/pro-labore/muse-pessoal/catalogo).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo) e só escreve na Central Ultron: confirmar a própria diretiva e, com a chave do dono, criar diretiva.' })
 })
 
 export default router

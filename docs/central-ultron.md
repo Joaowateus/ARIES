@@ -1,0 +1,84 @@
+# Central Ultron — hierarquia e diretivas (17/12/2026)
+
+O **Ultron é o centro/principal na relação com o sistema**. Ele envia
+diretivas pela Central, o sistema entrega a cada pessoa (tela + Muse
+pessoal dela pela ponte) e o agente da pessoa obedece. A conversa pessoal
+com o próprio agente continua livre; **informação do sistema** o agente
+busca primeiro no ARIES/Ultron, nunca de memória solta.
+
+Ordem de precedência (também em `GET /pro-labore/muse-pessoal/catalogo`,
+`/eu`, `/briefing` e `/diretivas`, campo `hierarquia`):
+
+1. Diretiva da Central Ultron (pendente/recebida, por prioridade e prazo)
+2. Informação do sistema lida na ponte Muse pessoal (conforme o papel)
+3. Conversa pessoal e memória do próprio agente
+
+## Tela
+
+Aba **Central Ultron** (`/pro-labore/central-ultron`, grupo Inteligência):
+
+- Dono e supervisor criam diretiva (título, instrução, prioridade
+  BAIXA/NORMAL/ALTA/URGENTE, prazo opcional, alvo PESSOA/EQUIPE/TODOS).
+  EQUIPE = equipe ativa; TODOS = equipe ativa + dono; PESSOA = uma pessoa
+  (`EQUIPE` como pessoa = o dono).
+- Dono cancela qualquer diretiva da loja; supervisor cancela só as dele;
+  vendedor/SDR só vê as suas e confirma recebimento/conclusão das suas.
+- Status por destinatário: `PENDENTE → RECEBIDA → CONCLUIDA`, ou
+  `CANCELADA`. `VENCIDA` é derivada (pendente/recebida com prazo passado),
+  nunca gravada.
+- Nesta etapa **não sai WhatsApp para a equipe**: entrega = tela + agente
+  lendo a ponte.
+
+API de sessão (JWT do sistema): `GET /pro-labore/central-ultron`,
+`POST /pro-labore/central-ultron/diretivas`,
+`POST /pro-labore/central-ultron/diretivas/:id/cancelar`,
+`POST /pro-labore/central-ultron/diretivas/:id/confirmar` `{"acao":"RECEBIDA"|"CONCLUIDA"}`.
+
+## Ponte Muse pessoal (chave `ar_muse_...`)
+
+- `GET /pro-labore/muse-pessoal/diretivas` — abertas da pessoa da chave
+  (vencidas incluídas, ordenadas vencida/urgente primeiro).
+  `?status=todas` inclui concluídas/canceladas; `?limite=1..100`;
+  dono/supervisor podem pedir `?pessoaId=<id|EQUIPE>` ou ver a equipe.
+  Vendedor/SDR só a própria linha (pedir outra pessoa = 403).
+  Resposta mascarada P1 e com a `hierarquia`.
+- `POST /pro-labore/muse-pessoal/diretivas/:id/confirmar`
+  `{"acao":"RECEBIDA"|"CONCLUIDA"}` — só a própria linha; ninguém confirma
+  pelo outro. Auditoria sem PII (`diretivas/confirmar`).
+- `POST /pro-labore/muse-pessoal/diretivas` — **só a chave do dono**
+  (pessoa `EQUIPE`): é o caminho do Ultron inserir a diretiva quando o
+  João pede no chat, sem expor segredo novo. Corpo igual ao da tela
+  (`titulo`, `instrucao`, `prioridade`, `prazoEm` ISO ou null, `alvoTipo`,
+  `pessoaId`). Auditoria sem PII (`diretivas/criar`).
+- O `GET /briefing` traz `diretivas: {abertas, vencidas, endpoint}` para o
+  agente ver a diretiva antes do resto do dia.
+
+Exemplo: João pede “avisa a agente da vendedora que amanhã ela faz tal
+coisa” → Ultron cria com a chave do dono (`alvoTipo:"PESSOA"`,
+`pessoaId:<id dela>`, prazo amanhã) → sistema registra → o Muse dela lê
+`/diretivas`, avisa ela, confirma `RECEBIDA` e, ao cumprir, `CONCLUIDA` →
+João acompanha na Central.
+
+## Banco (Supabase/Postgres) — registro direto, se precisar
+
+Migration aditiva `20270103120000_central_ultron_diretivas`. Tabelas:
+
+- `pro_labore_ultron_diretivas`: `id` (cuid/texto), `usuarioId` (loja),
+  `titulo`, `instrucao`, `prioridade`, `prazoEm` (timestamp, pode ser
+  null), `alvoTipo`, `criadoPorPessoa` (`EQUIPE`=dono ou vendedorId),
+  `criadoPorPapel`, `origem` (`CENTRAL`|`ULTRON`), `canceladaEm`,
+  `criadoEm`, `atualizadoEm`.
+- `pro_labore_ultron_diretiva_destinatarios`: `id`, `diretivaId` (FK,
+  cascade), `usuarioId`, `pessoa` (vendedorId ou `EQUIPE`), `status`,
+  `recebidaEm`, `concluidaEm`, `canceladaEm`, `criadoEm`, `atualizadoEm`;
+  único por (`diretivaId`, `pessoa`).
+
+Registro direto no Supabase é caminho de emergência/documentação: prefira
+a tela ou a chave do dono, que validam alvo/pessoa ativa e deixam
+auditoria. Nunca grave chave/segredo nessas tabelas.
+
+## Rollback
+
+Reverter o merge do PR. A migration é aditiva: as duas tabelas podem ficar
+sem uso (nenhuma tabela existente foi alterada) e as chaves pessoais
+continuam válidas no código anterior.

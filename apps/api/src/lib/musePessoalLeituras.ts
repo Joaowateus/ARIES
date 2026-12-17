@@ -12,6 +12,7 @@ import { playbookAtual } from './copilotoPlaybook'
 import {
   briefingDaPonte, funilDaPonte, gargalosDaPonte, indicadoresDaPonte, mascararProfundo,
 } from './musePessoal'
+import { HIERARQUIA_ULTRON, statusEfetivoDiretiva } from './centralUltron'
 import {
   ABAS_MUSE, DEFINICOES_MUSE, FALTANTES_SEM_DADOS_MUSE, acessoAbaMuse, faixaMonetaria,
   filtroCursorMuse, mascararEmail, mascararNome, mascararTelefone, paginarMuse, percentual,
@@ -77,6 +78,8 @@ export function lerEu(ctx: CtxPonte) {
     modulos: MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: ctx.permissoes[m.chave] ?? 'NENHUM' })),
     abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).map(a => a.chave),
     catalogo: '/pro-labore/muse-pessoal/catalogo',
+    hierarquia: HIERARQUIA_ULTRON,
+    diretivas: '/pro-labore/muse-pessoal/diretivas',
   }
 }
 
@@ -85,6 +88,7 @@ export function lerCatalogo(ctx: CtxPonte) {
     versao: 2, somenteLeitura: true, escopos: 'sem_escopos_le_tudo_do_papel',
     papel: ctx.papel, escopoDados: ctx.escopoDados,
     regra: 'A chave lê tudo que o papel acessa, aba por aba. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
+    hierarquia: HIERARQUIA_ULTRON,
     parametrosComuns: {
       periodo: 'hoje|ontem|7d|30d|90d|mes|mes_anterior', pessoaId: 'id da pessoa ou EQUIPE (só quem tem escopo de equipe)',
       q: 'busca textual (nunca CPF/telefone/e-mail)', limite: '1–100, padrão 25', cursor: 'proximoCursor da página anterior',
@@ -600,14 +604,34 @@ async function ultimoDiaCopiloto(ctx: CtxPonte, pessoa: string) {
 }
 const semDia = { disponivel: false, motivo: 'Ainda não há briefing gerado para você. Abra o Pergunte ao ARIES uma vez; a ponte não gera análise nem chama IA.' }
 
+/** Diretivas abertas do alvo (Central Ultron): o agente vê antes do briefing. */
+async function diretivasAbertasResumo(ctx: CtxPonte, alvoPessoaId: string | null) {
+  const linhas = await prisma.ultronDiretivaDestinatario.findMany({
+    where: {
+      usuarioId: ctx.usuarioId, status: { in: ['PENDENTE', 'RECEBIDA'] },
+      ...(alvoPessoaId ? { pessoa: alvoPessoaId } : {}),
+      diretiva: { canceladaEm: null },
+    },
+    select: { status: true, diretiva: { select: { prazoEm: true, canceladaEm: true } } },
+  }).catch(() => [])
+  const agora = new Date()
+  const vencidas = linhas.filter(l => statusEfetivoDiretiva(l.status, l.diretiva.prazoEm, l.diretiva.canceladaEm, agora) === 'VENCIDA').length
+  return {
+    abertas: linhas.length, vencidas,
+    endpoint: '/pro-labore/muse-pessoal/diretivas',
+    regra: 'Diretiva da Central Ultron tem precedência operacional: ler, avisar a pessoa, confirmar recebimento e conclusão.',
+  }
+}
+
 export async function lerBriefing(ctx: CtxPonte, pessoaId: string | null) {
   const alvo = await resolverAlvo(ctx, pessoaId, 'PROPRIO')
   if ('erro' in alvo) return alvo
   const pessoa = pessoaCopiloto(ctx, alvo)
+  const diretivas = await diretivasAbertasResumo(ctx, alvo.pessoaId)
   const dia = await ultimoDiaCopiloto(ctx, pessoa)
-  if (!dia) return semDia
+  if (!dia) return { ...semDia, diretivas, hierarquia: HIERARQUIA_ULTRON }
   const acoes = await prisma.copilotoAcao.findMany({ where: { usuarioId: ctx.usuarioId, pessoa, dia: dia.dia }, orderBy: { ordem: 'asc' }, select: { tipo: true, texto: true, porque: true, status: true } })
-  return { disponivel: true, atual: dia.dia === hojeChave(), geradoEm: dia.geradoEm, ...briefingDaPonte(dia, acoes) }
+  return { disponivel: true, atual: dia.dia === hojeChave(), geradoEm: dia.geradoEm, diretivas, hierarquia: HIERARQUIA_ULTRON, ...briefingDaPonte(dia, acoes) }
 }
 export async function lerIndicadores(ctx: CtxPonte, pessoaId: string | null) {
   const alvo = await resolverAlvo(ctx, pessoaId, 'PROPRIO')
