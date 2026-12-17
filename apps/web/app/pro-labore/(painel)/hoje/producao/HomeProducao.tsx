@@ -434,7 +434,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
                 <G.Waffle atrasadas={carga.atrasadas} hoje={carga.hoje} proximos={carga.proximos_7d} />
               </GraficoClicavel>
               <div>
-                <div className="hp-legenda" style={{ flexDirection: 'column', gap: 8 }}><span><i className="hp-ponto" style={{ background: 'rgba(255,133,137,.78)' }} />atrasadas <b>{carga.atrasadas}</b></span><span><i className="hp-ponto" style={{ background: 'rgba(236,236,239,.92)' }} />hoje <b>{carga.hoje}</b></span><span><i className="hp-ponto" style={{ background: 'rgba(236,236,239,.3)' }} />próximos 7 dias <b>{carga.proximos_7d}</b></span></div>
+                <div className="hp-legenda"><span><i className="hp-ponto" style={{ background: 'rgba(255,133,137,.78)' }} />atrasadas <b>{carga.atrasadas}</b></span><span><i className="hp-ponto" style={{ background: 'rgba(236,236,239,.92)' }} />hoje <b>{carga.hoje}</b></span><span><i className="hp-ponto" style={{ background: 'rgba(236,236,239,.3)' }} />próximos 7 dias <b>{carga.proximos_7d}</b></span></div>
                 <p className="hp-leitura">
                   {carga.dias_de_fila != null ? <><b>{num(carga.dias_de_fila)} {carga.dias_de_fila === 1 ? 'dia' : 'dias'}</b> de fila</> : 'Sem ritmo medido'} · <b className={carga.alerta ? 'hp-cr' : 'hp-ok'}>{carga.pct_atrasadas}%</b> atrasada.
                   {carga.atrasadas > 0 && <> Zerar em 5 dias: <b>{carga.acoes_dia_para_zerar_em_5}</b> {carga.acoes_dia_para_zerar_em_5 === 1 ? 'ação' : 'ações'}/dia.</>}
@@ -503,7 +503,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           <Titulo
             texto="Distribuição do atraso"
             ajuda="Mostra as ações vencidas por idade do atraso (0–1d, 2–7d, 8–30d, 30d+). Meta: pelo menos 80% em até 7 dias; 30+ pede mutirão ou descarte com motivo. Leia onde o atraso concentra: faixa dominante pede ataque segmentado. Clicar numa coluna ou no botão filtra os atrasados na fila."
-            extra={<b className={ind.atraso.pct_ate_7d == null ? '' : ind.atraso.pct_ate_7d >= 80 ? 'hp-ok' : 'hp-cr'}>{ind.atraso.pct_ate_7d == null ? '—' : `${ind.atraso.pct_ate_7d}% ≤7d`}</b>}
+            extra={(() => { const totalAtraso = ind.atraso.faixas.reduce((s, f) => s + f, 0); const pctAte7 = totalAtraso > 0 ? Math.round(((ind.atraso.faixas[0] + ind.atraso.faixas[1]) / totalAtraso) * 100) : ind.atraso.pct_ate_7d; return <b className={pctAte7 == null ? '' : pctAte7 >= 80 ? 'hp-ok' : 'hp-cr'}>{pctAte7 == null ? '—' : `${pctAte7}% em até 7d`}</b> })()}
           />
           {ind.atraso.faixas.every(f => f === 0)
             ? <p className="hp-vazio">Nada atrasado.</p>
