@@ -1078,6 +1078,8 @@ export const proLaboreApi = {
     criarMemoria: (tipo: CpTipoMemoria, texto: string) => request<CpMemoria>('/pro-labore/copiloto/memoria', { method: 'POST', body: JSON.stringify({ tipo, texto }) }),
     editarMemoria: (id: string, data: { texto?: string; ativa?: boolean }) => request<CpMemoria>(`/pro-labore/copiloto/memoria/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     apagarMemoria: (id: string) => request<{ ok: boolean }>(`/pro-labore/copiloto/memoria/${id}`, { method: 'DELETE' }),
+    playbookPergunte: () => request<CpPlaybookSemanal | null>('/pro-labore/copiloto/pergunte/playbook'),
+    gerarPlaybookPergunte: () => request<CpPlaybookSemanal>('/pro-labore/copiloto/pergunte/playbook/gerar', { method: 'POST', body: '{}' }),
     anotacoesPergunte: () => request<CpAnotacaoPergunte[]>('/pro-labore/copiloto/pergunte/anotacoes'),
     ensinarAnotacao: (id: string, ativa: boolean) => request<{ id: string; ensinando: boolean; memoriaId: string }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/ensinar`, { method: 'POST', body: JSON.stringify({ ativa }) }),
     apagarAprendizadoAnotacao: (id: string) => request<{ ok: boolean; apagado: boolean }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/aprendizado`, { method: 'DELETE' }),
@@ -3389,6 +3391,7 @@ export interface CpConversa {
   mensagens: Array<{ id: string; remetente: string; texto: string; criadoEm: string }>; sugestao: CpSugestao | null; conteudos: CpConteudo[]
 }
 export interface CpMensagem { id: string; autor: 'USUARIO' | 'COPILOTO'; texto: string; origem: string | null; criadoEm: string }
+export interface CpPlaybookSemanal { id: string; semana: string; foco: string; gargalo: string; origem: string; indiceAntes: number | null; indiceDepois: number | null; geradoEm: string; conteudo: { titulo: string; situacao: string; passos: string[]; abordagemPronta: string; exercicio: string; criterio: string; fontes: string[] } }
 export interface CpAnotacaoPergunte { id: string; titulo: string | null; trecho: string; atualizadoEm: string; ensinando: boolean; memoriaId: string | null }
 export interface CpMemoria { id: string; tipo: CpTipoMemoria; texto: string; natureza: 'FATO' | 'HIPOTESE' | 'PEDIDO'; origem: 'USUARIO' | 'COPILOTO' | 'RESULTADO'; ativa: boolean; criadoEm: string; atualizadoEm: string }
 

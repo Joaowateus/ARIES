@@ -8,6 +8,7 @@ import { ROTULO_MOTIVO, filaDoCopiloto } from './copilotoFila'
 import { iaLigada, responderChat } from './copilotoIA'
 import { DICAS, pedidoDeMemoria } from './copilotoModelos'
 import { semDinheiro } from './smIA'
+import { playbookAtual } from './copilotoPlaybook'
 
 export interface ResultadoChat {
   mensagem: { id: string; autor: string; texto: string; origem: string | null; criadoEm: Date }
@@ -22,7 +23,7 @@ export async function conversarComCopiloto(c: { usuarioId: string; pessoa: strin
   const lembrete = pedidoDeMemoria(pergunta)
   let resposta: string, origem: 'IA' | 'MODELO' = 'MODELO'
   const lembrados: string[] = []
-  const fontes = ['Seu briefing e gargalos de hoje', 'Sua fila e plano do dia', 'Sua memória pessoal e anotações que você autorizou ensinar']
+  const fontes = ['Seu briefing e gargalos de hoje', 'Sua fila e plano do dia', 'Sua memória pessoal e anotações que você autorizou ensinar', 'Seu playbook semanal de sábado']
   if (lembrete) {
     await prisma.copilotoMemoria.create({ data: { usuarioId: c.usuarioId, pessoa: c.pessoa, tipo: 'PREFERENCIA', texto: lembrete, natureza: 'PEDIDO', origem: 'USUARIO' } })
     lembrados.push(lembrete)
@@ -36,7 +37,7 @@ export async function conversarComCopiloto(c: { usuarioId: string; pessoa: strin
     const filaIA = semDinheiro(fila.map(i => ({ nome: primeiroNome(i.nome), etapa: i.estagio, motivo: ROTULO_MOTIVO[i.motivo.tipo], detalhe: i.motivo.texto, passo: i.passo, sinais: i.sinais, vendedor: i.vendedor })))
     const ia = iaLigada() ? await responderChat(c.usuarioId, {
       fatos: fatosParaIA(tela.fatos), achados: tela.achados.map(a => ({ tipo: a.tipo, texto: a.texto })), plano: tela.acoes.map(a => ({ texto: a.texto, status: a.status })), fila: filaIA,
-      memoria: await memoriaParaIA(c.usuarioId, c.pessoa), historico, pergunta, nome: c.nome,
+      memoria: [...await memoriaParaIA(c.usuarioId, c.pessoa), ...((await playbookAtual(c.usuarioId, c.pessoa).catch(() => null)) ? [{ tipo: 'APRENDIZADO', texto: `Playbook da semana: ${JSON.stringify((await playbookAtual(c.usuarioId, c.pessoa))!.conteudo).slice(0, 1200)}`, natureza: 'FATO' }] : [])], historico, pergunta, nome: c.nome,
     }) : null
     if (ia) {
       resposta = ia.resposta; origem = 'IA'

@@ -26,6 +26,10 @@
     {
       "path": "/pro-labore/sm/cron/dia",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/pro-labore/sm/cron/semana",
+      "schedule": "0 12 * * 6"
     }
   ]
 }

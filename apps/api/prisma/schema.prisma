@@ -4091,6 +4091,28 @@ model CopilotoMensagem {
   @@map("pro_labore_copiloto_mensagens")
 }
 
+// Playbook semanal de sábado: gerado por pessoa a partir dos gargalos da
+// semana, para ensinar o trabalho da semana seguinte. Fica no Pergunte,
+// sem envio de mensagem. Antes/depois usa o índice medido, sem causalidade.
+model CopilotoPlaybookSemanal {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  pessoa       String
+  semana       String // sábado AAAA-MM-DD (Brasília) em que foi gerado
+  foco         String
+  gargalo      String
+  conteudo     Json
+  origem       String   @default("MODELO") // MODELO | IA
+  indiceAntes  Int?
+  indiceDepois Int?
+  geradoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([usuarioId, pessoa, semana])
+  @@index([usuarioId, pessoa])
+  @@map("pro_labore_copiloto_playbooks_semanais")
+}
+
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
 // pessoa fez com elas (usou qual, mudou, o lead avançou depois).
 model CopilotoSugestao {
