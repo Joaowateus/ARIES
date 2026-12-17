@@ -144,42 +144,59 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 2)
-  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de responder qualquer coisa sobre o sistema/)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 3)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
+  assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /5 segundos/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v3/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /desatualizado/)
   assert.equal(doutrinaDesatualizada(null, 1), true)
   assert.equal(doutrinaDesatualizada(1, 2), true)
-  assert.equal(doutrinaDesatualizada(2, 2), false)
-  assert.equal(proximaVersaoDoutrina(null), 3)
-  assert.equal(proximaVersaoDoutrina(1), 3)
-  assert.equal(proximaVersaoDoutrina(2), 3)
+  assert.equal(doutrinaDesatualizada(2, 3), true)
+  assert.equal(doutrinaDesatualizada(3, 3), false)
+  assert.equal(proximaVersaoDoutrina(null), 4)
+  assert.equal(proximaVersaoDoutrina(2), 4)
+  assert.equal(proximaVersaoDoutrina(3), 4)
   assert.equal(proximaVersaoDoutrina(5), 6)
   const ok = validarPublicacaoDoutrina({
-    titulo: 'Doutrina ARIES v3', regras: '- regra um\n- regra dois',
+    titulo: 'Doutrina ARIES v4', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
   })
   assert.equal(ok.ok, true)
   assert.equal(validarPublicacaoDoutrina({ titulo: 'x', regras: 'curta', diretrizes: 'curta', informacoes: 'curta' }).ok, false)
 })
 
-import { CONSULTA_AUTOMATICA_DIRETIVAS } from '../src/lib/centralUltron'
+import { CONSULTA_AUTOMATICA_DIRETIVAS, SUPER_PROMPT_AGENTE_ARIES, proximaConsultaDiretivas } from '../src/lib/centralUltron'
 
-test('consulta automática das diretivas: gatilhos, cadência e instrução pronta', () => {
-  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.cadenciaMinutos, 15)
+test('consulta automática v3: alvo 5s em atividade, limite honesto e super prompt', () => {
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.alvoSegundos, 5)
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos, 5)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointCompleto, 'GET /pro-labore/muse-pessoal/diretivas')
+  const agora = new Date('2026-12-17T19:00:00.000Z')
+  assert.equal(proximaConsultaDiretivas(agora).getTime() - agora.getTime(), 5000)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /ao iniciar qualquer conversa/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /antes de responder qualquer coisa sobre o sistema/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /15 em 15 minutos em horário comercial/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /antes de qualquer resposta/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /alvo de verificar a cada 5 segundos/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /menor intervalo que a plataforma Muse permitir em horário comercial/)
+  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /não roda loop contínuo de 5 segundos ocioso/)
   assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.regra, /Não esperar a pessoa pedir/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /tarefa agendada/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /diretivas\/pendentes/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /RECEBIDA/)
-  assert.match(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, /CONCLUIDA/)
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.instrucaoPronta, SUPER_PROMPT_AGENTE_ARIES)
+  assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.superPrompt, SUPER_PROMPT_AGENTE_ARIES)
+  for (const trecho of [
+    /REGISTRO PERMANENTE/, /memória permanente/, /tarefa recorrente/,
+    /João > Ultron\/Central Ultron > diretivas do sistema > você \(agente pessoal\) > conversa livre/,
+    /diretivas\/pendentes/, /GET \/pro-labore\/muse-pessoal\/diretivas\b/,
+    /"acao":"RECEBIDA"/, /"acao":"CONCLUIDA"/, /doutrina\/confirmar/,
+    /NUNCA INVENTAR/, /P1/, /AGENTE ↔ AGENTE SÓ PELA CENTRAL/,
+    /SEM WHATSAPP PARA PESSOAS SEM APROVAÇÃO/, /LIBERDADE PESSOAL/,
+    /não roda loop contínuo de 5 segundos ocioso/, /cadência real/,
+  ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 2)
-  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Consulta automática das diretivas')))
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 3)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 5 segundos')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
   assert.ok(aba?.endpoints.some(e => e.endsWith('/diretivas/pendentes')))
+  assert.match(aba?.descricao ?? '', /alvo de 5 segundos/)
 })

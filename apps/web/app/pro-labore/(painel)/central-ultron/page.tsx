@@ -153,12 +153,12 @@ export default function CentralUltronPage() {
           <section className="pl-card" aria-label="Consulta automática das diretivas" data-central-ultron-consulta-automatica>
             <div className="pl-card-title">Consulta automática das diretivas (Doutrina ARIES v{painel.doutrina.versao})</div>
             <div className="pl-card-sub">
-              O agente de cada pessoa consulta as pendentes ao iniciar a conversa, antes de responder sobre o sistema e a cada {painel.consultaAutomatica.cadenciaMinutos} minutos em horário comercial ({painel.consultaAutomatica.horarioComercial}), por tarefa agendada no Muse pessoal dela. Copie a instrução pronta e mande a pessoa colar no agente dela uma única vez.
+              O agente de cada pessoa consulta as pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada {painel.consultaAutomatica.alvoSegundos} segundos enquanto estiver ativo/em conversa; fora de atividade, tarefa recorrente no menor intervalo que a plataforma Muse permitir em horário comercial ({painel.consultaAutomatica.horarioComercial}) — sem loop de 5s ocioso. Copie o super prompt e mande a pessoa colar no agente dela uma única vez: ele registra a regra permanente e cria a tarefa.
             </div>
-            <textarea className="pl-input" readOnly rows={9} value={painel.consultaAutomatica.instrucaoPronta} aria-label="Instrução pronta para o agente pessoal" style={{ marginTop: 12, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
+            <textarea className="pl-input" readOnly rows={24} value={painel.consultaAutomatica.instrucaoPronta} aria-label="Super prompt permanente para o agente pessoal" style={{ marginTop: 12, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
             <div style={{ marginTop: 8 }}>
               <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(painel.consultaAutomatica.instrucaoPronta).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
-                {instrucaoCopiada ? 'Instrução copiada' : 'Copiar instrução para o agente'}
+                {instrucaoCopiada ? 'Super prompt copiado' : 'Copiar super prompt para o agente'}
               </button>
             </div>
           </section>
@@ -341,7 +341,7 @@ export default function CentralUltronPage() {
             <li>Diretiva tem precedência operacional sobre sugestão do agente. Informação do sistema, o agente busca primeiro no ARIES/Ultron pela ponte; a conversa pessoal continua livre.</li>
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
-            <li>Doutrina ARIES: leitura obrigatória antes de responder sobre o sistema. O agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
+            <li>Doutrina ARIES v3: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de 5 segundos enquanto o agente estiver ativo/em conversa; fora de atividade, tarefa recorrente mínima possível em horário comercial (agente Muse não roda loop de 5s ocioso). Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
             <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>
