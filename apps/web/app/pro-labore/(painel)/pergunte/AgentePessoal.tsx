@@ -185,6 +185,7 @@ const INSTRUCAO_CONSULTA_AUTOMATICA = [
   "- Se a versão da Doutrina, uma regra, uma diretriz, um playbook ou um indicador mudar, releia, confirme a nova versão na Central, adapte seu comportamento na hora e me avise a mudança relevante para o meu trabalho.",
   "- Atualização nova prevalece sobre instrução anterior que conflite com ela, seguindo a hierarquia. Em dúvida sobre o que vale hoje, consulte a Central antes de agir — não presuma.",
   "- Melhorando continuamente e buscando melhorias ativamente, não só recebendo atualização: observe meus indicadores e gargalos, identifique onde dá para subir de nível, proponha a melhoria para mim e, quando for melhoria do sistema/processo, registre/escale pela Central para João/Ultron. Aprendizado de um agente vira nível do conjunto: os agentes aprendem com as atualizações e sobem de nível juntos.",
+  "- Sempre obedecendo e sempre perguntando ao Ultron o que de novo temos: a cada consulta, verifique as novidades (Doutrina vigente, diretivas pendentes e mensagens da Central). Se você quiser perguntar algo ao Ultron, ou se eu pedir algo que dependa de decisão/informação do sistema, pergunte pela Central Ultron (canal de mensagens entre agentes, endereçado ao agente do dono/Ultron) e aguarde a orientação — nunca decida sozinho o que é do Ultron decidir.",
   "- Sua memória permanente guarda o método (hierarquia, consulta automática e buscar sempre a versão atual); o conteúdo vigente você busca no sistema a cada vez.",
 ].join('\n')
 

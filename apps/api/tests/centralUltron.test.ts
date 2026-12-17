@@ -188,6 +188,7 @@ test('consulta automática v4: alvo 5s em atividade, limite honesto e super prom
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /confirme a nova versão na Central/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /consciência operacional coletiva/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /buscando melhorias ativamente/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /perguntando ao Ultron o que de novo temos/)
   for (const trecho of [
     /REGISTRO PERMANENTE/, /memória permanente/, /tarefa recorrente/,
     /João > Ultron\/Central Ultron > diretivas do sistema > você \(agente pessoal\) > conversa livre/,
