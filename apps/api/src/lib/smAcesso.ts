@@ -104,7 +104,11 @@ const ROTAS_PAINEL_SM: Array<{ re: RegExp; metodos: string[]; modulo: 'trafegoPa
   { re: /^\/pergunte\/historico$/, metodos: ['GET'], modulo: 'aries' },
   { re: /^\/pergunte(\/[^/]+\/(acao|errada))?$/, metodos: ['POST'], modulo: 'aries' },
 ]
-export const rotaPainelSM = (caminho: string, metodo: string) => ROTAS_PAINEL_SM.find(r => r.re.test(caminho) && r.metodos.includes(metodo))?.modulo ?? null
+// A Lente (painel do ARIES no alto das telas novas) só para as abas liberadas.
+const LENTE_SM: Record<string, 'trafegoPainel' | 'conhecimento' | 'aries'> = { trafego: 'trafegoPainel', 'base-conhecimento': 'conhecimento', pergunte: 'aries' }
+export const rotaPainelSM = (caminho: string, metodo: string, aba?: unknown) =>
+  caminho === '/lente' && metodo === 'GET' ? LENTE_SM[String(aba ?? '')] ?? null
+    : ROTAS_PAINEL_SM.find(r => r.re.test(caminho) && r.metodos.includes(metodo))?.modulo ?? null
 const ROTAS_PESSOAIS_SM = /^\/(agenda-itens|agenda-conclusoes|agenda-inicios|agenda|reunioes|apresentacoes|reunioes-departamentos|reunioes-pastas|notas|pastas|anotacoes|mapas-mentais|imagens|preferencias)(\/|$)/
 // POST que só lê: perguntar ao assistente vale também no "ver como".
 // Páginas abertas (não as listas que se atualizam sozinhas) contam como uso.
@@ -128,7 +132,7 @@ export async function guardaPapelSocialMedia(req: Request, res: Response, next: 
   // de cada módulo é conferido na própria rota, pelos acessos).
   const permitido = caminho === '/auth/me' || (caminho.startsWith('/sm/') && !ROTAS_DO_GESTOR_SM.test(caminho))
     || ROTAS_PESSOAIS_SM.test(caminho) || (caminho === '/parametros' && req.method === 'GET')
-  const doPainel = rotaPainelSM(caminho, req.method)
+  const doPainel = rotaPainelSM(caminho, req.method, req.query.aba)
   if (!permitido && !doPainel) {
     res.status(403).json({ error: 'Acesso restrito ao espaço do Social Media' })
     return
