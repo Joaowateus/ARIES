@@ -31,7 +31,8 @@ export const ABAS_MUSE: AbaMuse[] = [
   { chave: 'whatsapp', rotulo: 'WhatsApp / Assistente', modulos: ['assistente'], endpoints: [`${B}/whatsapp`, `${B}/whatsapp/conversas/:id`, `POST ${B}/acoes/whatsapp`, `POST ${B}/acoes/cadencia`, `${B}/acoes/midias`], descricao: 'Conversas por estado, espera/SLA e trechos recentes mascarados. A pedido direto da dona (pedidoDona: true), o agente envia WhatsApp comercial texto/mídia para lead/conversa da carteira dela e liga cadência (Doutrina v8, auditado, opt-out vale). Biblioteca em GET /acoes/midias com previaUrl/capaPreviaUrl (link temporário de 15 min, Doutrina v9): mostrar à dona antes de enviar, nunca mandar o link ao cliente.' },
   { chave: 'disparo', rotulo: 'Disparo', modulos: ['disparo'], endpoints: [`${B}/disparo`, `POST ${B}/acoes/disparo`, `POST ${B}/acoes/disparo/:id/controlar`, `${B}/acoes/midias`], descricao: 'Campanhas e agregados de entrega, resposta, opt-out e falha. A pedido direto da dona, o agente cria/prepara/inicia disparo no escopo do papel dela pelo motor existente (janela, opt-out, anti-ban e aprovação valem). Biblioteca em GET /acoes/midias com previaUrl/capaPreviaUrl (link temporário de 15 min, Doutrina v9) para a dona ver o arquivo antes de aprovar.' },
   { chave: 'trafego', rotulo: 'Tráfego', modulos: ['trafego'], endpoints: [`${B}/trafego`], descricao: 'Agregados Meta por campanha/conjunto/anúncio, gasto em faixa, sem token.' },
-  { chave: 'social', rotulo: 'Social Media', modulos: ['socialMedia'], endpoints: [`${B}/social`], descricao: 'Contas, alcance, pautas/conteúdos e conversas sociais agregadas, sem token.' },
+  { chave: 'social-app', rotulo: 'Social Media — aplicativo', modulos: ['socialMedia'], endpoints: [`${B}/social-app`, `${B}/social-app/pautas`, `${B}/social-app/pautas/:id`, `${B}/social-app/calendario`, `${B}/social-app/atendimento`, `${B}/social-app/conversas/:id`, `${B}/social-app/desempenho`, `${B}/social-app/referencias`, `POST ${B}/acoes/social/pautas`, `POST ${B}/acoes/social/pautas/:id/atualizar`, `POST ${B}/acoes/social/pautas/:id/mover`, `POST ${B}/acoes/social/pautas/:id/agendar`, `POST ${B}/acoes/social/conversas/:id/responder`], descricao: 'Aplicativo do Social Media (Doutrina v11): produção/pautas, calendário editorial, atendimento (Direct/comentários), análise de desempenho e referências, conforme os módulos SM (análise/produção/atendimento). A pedido direto da dona (pedidoDona: true) e módulo COMPLETO, o agente cria/edita/move/agenda pauta e responde conversa social pelo serviço existente, com auditoria; aprovação continua do gestor quando a regra está ligada. Só a chave SOCIAL_MEDIA (e a do dono) alcança esta aba.' },
+  { chave: 'social', rotulo: 'Social Media — informações do sistema', modulos: ['socialMedia'], endpoints: [`${B}/social`], descricao: 'Informações Social Media do sistema: contas da operação, mídias publicadas, alcance/interações do período, conteúdos/pautas e conversas sociais agregadas, sem token. Para a chave SOCIAL_MEDIA, só a conta da operação (nunca contas pessoais da equipe).' },
   { chave: 'inteligencia', rotulo: 'Inteligência / Desenvolvimento', modulos: ['copiloto'], endpoints: [`${B}/inteligencia`, `${B}/briefing`, `${B}/indicadores`, `${B}/gargalos`, `${B}/playbook`, `${B}/anotacoes`, `${B}/evolucao`, `${B}/estudos`], descricao: 'Briefing, gargalos, playbook, evolução, estudos e anotações autorizadas.' },
   { chave: 'comercial', rotulo: 'Comercial / Vendas', modulos: ['vendas', 'financeiro'], endpoints: [`${B}/comercial`, `${B}/vendas-ano`], descricao: 'Vendas e comissões mascaradas, valores em faixa/percentual (P1). Base do ano inteiro em GET /vendas-ano?ano=2026: vendedor só as próprias vendas (nunca as da equipe), gestão a equipe/pessoa conforme o papel; cada venda traz lead vinculado (etapa/estágio/origem) ou pendência SEM_LEAD/FORA_DE_VENDA.' },
   { chave: 'equipe', rotulo: 'Equipe', modulos: ['vendedores'], endpoints: [`${B}/equipe`], descricao: 'Produção pessoa a pessoa para quem tem escopo de equipe.' },
@@ -42,11 +43,34 @@ export const ABAS_MUSE: AbaMuse[] = [
 export const abaMuse = (chave: string) => ABAS_MUSE.find(a => a.chave === chave)
 
 export interface AcessoPonte {
-  papel: string // DONO | SUPERVISOR | VENDEDOR
-  escopoDados: 'PROPRIO' | 'EQUIPE'
+  papel: string // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA
+  escopoDados: 'PROPRIO' | 'EQUIPE' | 'SOCIAL'
   permissoes: PermissoesPonte
   sdr?: boolean
   funcao?: string | null
+  /** Níveis SM relidos do banco a cada pedido (só papel SOCIAL_MEDIA). */
+  smNiveis?: Record<string, string | undefined>
+}
+
+/** Abas que a chave SOCIAL_MEDIA pode sequer listar (Doutrina v11). */
+export const ABAS_SOCIAL_MEDIA = ['eu', 'central-ultron', 'catalogo', 'busca', 'social-app', 'social', 'estoque'] as const
+const nivelSMAtende = (tem: string | undefined, minimo: 'LEITURA' | 'COMPLETO') =>
+  ({ SEM_ACESSO: 0, LEITURA: 1, COMPLETO: 2 }[tem ?? 'SEM_ACESSO'] ?? 0) >= ({ LEITURA: 1, COMPLETO: 2 }[minimo])
+
+/**
+ * Níveis SM que valem NA PONTE (v11): análise/produção/atendimento conforme o
+ * banco, estoque no máximo LEITURA e todo o resto forçado a SEM_ACESSO —
+ * mesmo que exista nível amplo gravado, CRM/vendas/tráfego/financeiro/
+ * dashboard/agenda/reuniões/anotações nunca abrem para a chave social.
+ */
+export function niveisPonteSM(salvos: Record<string, string | undefined>): Record<string, 'COMPLETO' | 'LEITURA' | 'SEM_ACESSO'> {
+  const vale = (m: string) => (salvos[m] === 'COMPLETO' || salvos[m] === 'LEITURA' ? salvos[m] as 'COMPLETO' | 'LEITURA' : 'SEM_ACESSO' as const)
+  return {
+    analise: vale('analise'), producao: vale('producao'), atendimento: vale('atendimento'),
+    estoque: salvos.estoque === 'SEM_ACESSO' ? 'SEM_ACESSO' : 'LEITURA',
+    crm: 'SEM_ACESSO', vendas: 'SEM_ACESSO', trafego: 'SEM_ACESSO', financeiro: 'SEM_ACESSO',
+    dashboard: 'SEM_ACESSO', agenda: 'SEM_ACESSO', reunioes: 'SEM_ACESSO', anotacoes: 'SEM_ACESSO',
+  }
 }
 
 export interface ResultadoAcessoAba { disponivel: boolean; motivo: string | null; restricao: string | null }
@@ -59,6 +83,23 @@ export function acessoAbaMuse(chave: string, a: AcessoPonte): ResultadoAcessoAba
   const aba = abaMuse(chave)
   if (!aba) return { disponivel: false, motivo: 'Aba desconhecida.', restricao: null }
   if (a.papel === 'DONO') return { disponivel: true, motivo: null, restricao: null }
+  if (a.papel === 'SOCIAL_MEDIA') {
+    // Isolamento duro (v11): só Social Media + Central, mesmo que uma
+    // permissão antiga/ampla exista no banco. CRM, comercial, WhatsApp,
+    // disparo, tráfego, equipe, financeiro e configurações nem listam.
+    const n = a.smNiveis ?? {}
+    const algumSocial = ['analise', 'producao', 'atendimento'].some(m => nivelSMAtende(n[m], 'LEITURA'))
+    const disponivel =
+      ['eu', 'central-ultron', 'catalogo', 'busca'].includes(chave) ? true
+      : chave === 'social-app' ? algumSocial
+      : chave === 'social' ? nivelSMAtende(n.analise, 'LEITURA') || algumSocial
+      : chave === 'estoque' ? nivelSMAtende(n.estoque, 'LEITURA')
+      : false
+    return disponivel
+      ? { disponivel: true, motivo: null, restricao: 'Só informações Social Media.' }
+      : { disponivel: false, motivo: 'Seu acesso é só Social Media: esta aba não faz parte dele.', restricao: null }
+  }
+  if (chave === 'social-app') return { disponivel: false, motivo: 'O aplicativo Social Media é do papel Social Media (e do dono).', restricao: null }
   const temModulo = aba.modulos.length === 0 || aba.modulos.some(m => nivelAtende(a.permissoes[m], 'VER'))
   if (chave === 'equipe') {
     if (a.escopoDados !== 'EQUIPE') return { disponivel: false, motivo: 'Seu acesso mostra só os seus dados, não os da equipe.', restricao: null }
@@ -78,7 +119,7 @@ export function acessoAbaMuse(chave: string, a: AcessoPonte): ResultadoAcessoAba
 }
 
 /** pessoaId pedido: próprio só ele mesmo; equipe pode pedir pessoa ou EQUIPE. */
-export function pessoaIdPermitido(escopoDados: 'PROPRIO' | 'EQUIPE', propria: string | null, solicitada: unknown): boolean {
+export function pessoaIdPermitido(escopoDados: 'PROPRIO' | 'EQUIPE' | 'SOCIAL', propria: string | null, solicitada: unknown): boolean {
   if (solicitada === undefined || solicitada === null || solicitada === '') return true
   if (escopoDados === 'EQUIPE') return typeof solicitada === 'string'
   return solicitada === propria
@@ -214,6 +255,8 @@ export const DEFINICOES_MUSE: DefinicaoMuse[] = [
   { chave: 'disparo_taxas', aba: 'disparo', rotulo: 'Taxas do disparo', definicao: 'Entrega, resposta, opt-out e falha por campanha, sempre com denominador.', formula: 'Destinatários por status ÷ destinatários da campanha.', fonte: 'DisparoDestinatario' },
   { chave: 'cpl_trafego', aba: 'trafego', rotulo: 'Custo por lead (faixa)', definicao: 'Gasto Meta em faixa dividido pelos leads do período; sem atribuição completa, declarar cobertura.', formula: 'Gasto do período (faixa P1) ÷ leads; CPL exato nunca sai para a IA.', fonte: 'TrafegoInsightDiario' },
   { chave: 'social_alcance', aba: 'social', rotulo: 'Alcance social', definicao: 'Alcance, interações e seguidores por dia sincronizado do Instagram.', formula: 'Soma dos snapshots diários do período.', fonte: 'SocialMediaSnapshotDiario' },
+  { chave: 'social_media_agente', aba: 'social-app', rotulo: 'Agente pessoal do Social Media (v11)', definicao: 'A chave SOCIAL_MEDIA lê só o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências) e as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos), mais Central Ultron/Doutrina/mensagens e busca filtrada social. CRM, comercial, WhatsApp, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados.', formula: 'Módulos SM relidos a cada pedido: análise/produção/atendimento conforme nível; estoque só leitura quando liberado; demais módulos SM são ignorados na ponte. Ações só a pedido direto da dona (pedidoDona: true) com módulo COMPLETO e auditoria.', fonte: 'SmMembro / SmPermissao / MusePessoalToken' },
+  { chave: 'social_pauta_aprovacao', aba: 'social-app', rotulo: 'Pauta: agendar × aprovar', definicao: 'Mover para APROVACAO envia ao gestor quando a regra de aprovação está ligada; AGENDADO só com pauta completa e, com a regra ligada, aprovação prévia do gestor. O agente do Social Media nunca aprova a própria pauta.', formula: 'POST /acoes/social/pautas/:id/mover e /agendar com pedidoDona: true; pendências de publicação (data, legenda, mídia) retornam 409.', fonte: 'SmPauta / SmPermissao.aprovacaoGestor' },
   { chave: 'indice_inteligencia', aba: 'inteligencia', rotulo: 'Índice do dia', definicao: 'Índice de desenvolvimento do briefing diário, com gargalo e plano.', formula: 'Gerado pelo Copiloto a partir dos fatos do dia; a ponte só lê, não gera.', fonte: 'CopilotoDia' },
   { chave: 'vendido_pago', aba: 'comercial', rotulo: 'Vendido × pago', definicao: 'Vendido é venda confirmada; pago é comissão/pró-labore já pagos. Valores só em faixa (P1).', formula: 'Contagem e faixa das vendas CONFIRMADA no período; pago = com pagamento vinculado.', fonte: 'Venda / PagamentoComissao' },
   { chave: 'vendas_ano', aba: 'comercial', rotulo: 'Base de vendas do ano (isolada)', definicao: 'Todas as vendas do ano da própria pessoa (vendedor nunca vê venda de outra pessoa; gestão vê equipe/pessoa conforme o papel), cada uma com lead vinculado em VENDA/FECHADO ou pendência explícita. Venda confirmada sem lead ganha lead histórico numérico VENDA-ANO-####, sem nome/telefone inventados e origem DESCONHECIDA.', formula: 'GET /vendas-ano?ano=AAAA; pendências em GET /crm/pendencias-vendas?ano=AAAA; correção só a pedido da dona em POST /acoes/crm/corrigir-pendencias.', fonte: 'Venda / Lead (vendaId)' },
@@ -230,7 +273,8 @@ export const FALTANTES_SEM_DADOS_MUSE: Array<{ chave: string; aba: string; motiv
   { chave: 'demanda_estoque_normalizada', aba: 'estoque', motivo: 'Modelo pedido × estoque depende de normalização de modelo ainda inexistente.' },
   { chave: 'decisoes_trafego_registradas', aba: 'trafego', motivo: 'Decisão de tráfego aprovada/executada ainda não tem entidade própria.' },
   { chave: 'segmentos_disparo_salvos', aba: 'disparo', motivo: 'Segmento salvo formal ainda não existe; só agregados de campanha.' },
-  { chave: 'social_media_login_proprio', aba: 'social', motivo: 'Login Social Media ainda não gera chave própria; lê pelo dono/gestão.' },
+  { chave: 'social_aprovacao_pelo_agente', aba: 'social-app', motivo: 'Aprovação de pauta é do gestor; o agente SM envia para aprovação e aguarda.' },
+  { chave: 'social_publicacao_imediata', aba: 'social-app', motivo: 'Publicação imediata pelo agente não existe: pauta completa e aprovada agenda e o job existente publica no horário.' },
   { chave: 'evidencias_gargalo_trechos', aba: 'inteligencia', motivo: 'Trecho de conversa como evidência de gargalo depende de pipeline próprio.' },
   { chave: 'caixa_categorias_detalhe', aba: 'comercial', motivo: 'Caixa sai agregado por categoria em faixa; lançamento a lançamento não sai para a IA.' },
 ]

@@ -20,7 +20,9 @@ import { atorDe } from '../lib/smInsights'
 const router = Router()
 const autenticado = [requireProLaboreAuth, contextoSM]
 
-const PRAZO_CONVITE_MS = 7 * 24 * 3600 * 1000
+// Link de uso único e curto (48 h): serve para convidar e para o gestor
+// redefinir a senha do responsável ativo sem senha passar pelo chat.
+const PRAZO_CONVITE_MS = 48 * 3600 * 1000
 const hashConvite = (token: string) => crypto.createHash('sha256').update(token).digest('hex')
 
 /** A conta do Instagram que o papel enxerga: a conectada pelo dono. */
@@ -243,8 +245,8 @@ router.post('/sm/gestor/convite', ...autenticado, requireGestorSM, async (req: R
   const envio = await enviarEmail({
     para: email,
     assunto: 'Seu acesso ao Pró-Labore · Social Media',
-    texto: `Olá, ${tratamento ?? nome}!\n\n${gestor} liberou seu acesso ao espaço do Social Media no Pró-Labore.\nDefina sua senha por este link (vale 7 dias):\n${link}\n`,
-    html: `<p>Olá, ${escaparHtml(tratamento ?? nome)}!</p><p>${escaparHtml(gestor)} liberou seu acesso ao espaço do Social Media no Pró-Labore.</p><p><a href="${escaparHtml(link)}">Definir minha senha</a> (o link vale 7 dias).</p>`,
+    texto: `Olá, ${tratamento ?? nome}!\n\n${gestor} liberou seu acesso ao espaço do Social Media no Pró-Labore.\nDefina sua senha por este link de uso único (vale 48 horas):\n${link}\n`,
+    html: `<p>Olá, ${escaparHtml(tratamento ?? nome)}!</p><p>${escaparHtml(gestor)} liberou seu acesso ao espaço do Social Media no Pró-Labore.</p><p><a href="${escaparHtml(link)}">Definir minha senha</a> (link de uso único, vale 48 horas).</p>`,
   })
   res.status(201).json({ link, emailEnviado: envio.enviado, erroEmail: envio.enviado ? null : envio.erro })
 })
@@ -288,11 +290,14 @@ router.post('/sm/convite/:token', async (req: Request, res: Response) => {
   const m = await membroDoConvite(String(req.params.token))
   if (!m) { res.status(404).json({ error: 'Convite inválido ou expirado. Peça um novo ao gestor.' }); return }
   const senhaHash = await bcrypt.hash(parse.data.senha, 10)
-  // O link é de uso único: some assim que a senha é definida.
-  const membro = await prisma.smMembro.update({
-    where: { id: m.id },
+  // Uso único atômico: só consome quem ainda tem este hash válido; um
+  // segundo uso (ou corrida) encontra 0 linhas e recebe convite inválido.
+  const consumido = await prisma.smMembro.updateMany({
+    where: { id: m.id, ativo: true, conviteHash: hashConvite(String(req.params.token)), conviteExpiraEm: { gt: new Date() } },
     data: { senhaHash, conviteHash: null, conviteExpiraEm: null, ativadoEm: m.ativadoEm ?? new Date(), ultimoAcessoEm: new Date() },
   })
+  if (!consumido.count) { res.status(404).json({ error: 'Convite inválido ou expirado. Peça um novo ao gestor.' }); return }
+  const membro = await prisma.smMembro.findUniqueOrThrow({ where: { id: m.id } })
   const token = signProLaboreToken({ sub: membro.usuarioId, email: membro.email, nome: membro.nome, papel: 'SOCIAL_MEDIA', smMembroId: membro.id })
   res.json({ token, usuario: { id: membro.id, nome: membro.nome, email: membro.email, papel: 'SOCIAL_MEDIA' } })
 })

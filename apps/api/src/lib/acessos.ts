@@ -113,15 +113,17 @@ declare global {
 export const nivelAtende = (tem: Nivel | undefined, precisa: Nivel) => ORDEM[tem ?? 'NENHUM'] >= ORDEM[precisa]
 
 /**
- * Barra a rota pelo nível do módulo. O dono passa sempre; o papel Social
- * Media tem o próprio espaço e a própria guarda (lib/smAcesso.ts).
+ * Barra a rota pelo nível do módulo. Só o dono passa sempre. O Social Media
+ * NÃO tem passe livre aqui (v11): no espaço dele vale requireModuloSM e, nas
+ * ferramentas pessoais, ele já chega como pessoa da equipe com os módulos
+ * liberados em req.acessos — qualquer outra rota responde 403.
  */
 export function requireModulo(chave: string, precisa: Nivel = 'VER') {
   const modulo = MODULOS.find(m => m.chave === chave)
   if (!modulo) throw new Error(`Módulo desconhecido: ${chave}`)
   return (req: Request, res: Response, next: NextFunction): void => {
     const papel = req.proLaboreUser?.papel
-    if (papel === 'DONO' || papel === 'SOCIAL_MEDIA') { next(); return }
+    if (papel === 'DONO') { next(); return }
     const tem = req.acessos?.[chave]
     if (nivelAtende(tem, precisa)) { next(); return }
     res.status(403).json({
@@ -137,7 +139,7 @@ export function requireAlgumModulo(chaves: string[], precisa: Nivel = 'VER') {
   const rotulos = chaves.map(c => MODULOS.find(m => m.chave === c)?.rotulo ?? c).join(' ou ')
   return (req: Request, res: Response, next: NextFunction): void => {
     const papel = req.proLaboreUser?.papel
-    if (papel === 'DONO' || papel === 'SOCIAL_MEDIA' || chaves.some(c => nivelAtende(req.acessos?.[c], precisa))) { next(); return }
+    if (papel === 'DONO' || chaves.some(c => nivelAtende(req.acessos?.[c], precisa))) { next(); return }
     res.status(403).json({ error: `Seu acesso não permite isso em ${rotulos}. Peça ao gestor para liberar.` })
   }
 }

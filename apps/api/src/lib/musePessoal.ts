@@ -62,6 +62,9 @@ export const tokenMuseAtivo = (t: EstadoTokenMuse, agora = new Date()) => !t.rev
  */
 export function pessoaDaSessaoMuse(u: { papel: string; vendedorId?: string | null }): string | null {
   if (u.papel === 'DONO') return 'EQUIPE'
+  // Vendedor/supervisor/SDR e Social Media (cadastro na equipe que não vende):
+  // a pessoa da chave é o vendedorId vinculado, resolvido e conferido no
+  // servidor a cada pedido (membro SM ativo relido na autenticação da ponte).
   return u.vendedorId ? u.vendedorId : null
 }
 
