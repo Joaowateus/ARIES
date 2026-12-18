@@ -21,3 +21,7 @@ export function useEspacoSM(): EspacoSM {
 
 const PESO: Record<SmNivel, number> = { SEM_ACESSO: 0, LEITURA: 1, COMPLETO: 2 }
 export const atende = (nivel: SmNivel, minimo: SmNivel) => PESO[nivel] >= PESO[minimo]
+
+// Áreas da visão geral (as mesmas do menu, com a cor de cada uma).
+export interface AreaSM { chave: string; cor: string; rotulo: string; itens: Array<{ href: string; rotulo: string; icone?: React.ReactNode; contador?: number }> }
+export const AreasSMCtx = createContext<AreaSM[]>([])
