@@ -26,7 +26,41 @@ const corpoMensagem = {
     prioridade: { type: 'string', enum: ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE'] },
     alvoTipo: { type: 'string', enum: ['PESSOA', 'EQUIPE', 'TODOS'] },
     pessoaId: { type: ['string', 'null'] },
+    tipo: { type: 'string', enum: ['CONVERSA', 'PERGUNTA', 'RESPOSTA', 'CONHECIMENTO', 'EXPERIENCIA', 'APRENDIZADO'] },
     emRespostaAId: { type: ['string', 'null'] },
+    conversaId: { type: ['string', 'null'] },
+    aprendizado: {
+      type: ['object', 'null'], additionalProperties: false,
+      properties: {
+        registrar: { type: 'boolean' }, optIn: { type: 'boolean', const: true }, semPii: { type: 'boolean', const: true },
+        titulo: { type: 'string', minLength: 3, maxLength: 140 }, conteudo: { type: 'string', minLength: 10, maxLength: 4000 },
+        categoria: { type: 'string', enum: ['CONHECIMENTO', 'EXPERIENCIA', 'PROCESSO', 'OBJECAO', 'ARGUMENTO', 'SOCIAL_MEDIA', 'OPERACAO'] },
+        visibilidade: { type: 'string', enum: ['PRIVADO', 'PAPEL', 'EQUIPE'] },
+        palavrasChave: { type: 'array', items: { type: 'string' }, maxItems: 12 },
+      },
+    },
+  },
+}
+const corpoAprendizado = {
+  type: 'object', required: ['titulo', 'conteudo', 'optIn', 'semPii'], additionalProperties: false,
+  properties: {
+    titulo: { type: 'string', minLength: 3, maxLength: 140 },
+    conteudo: { type: 'string', minLength: 10, maxLength: 4000 },
+    categoria: { type: 'string', enum: ['CONHECIMENTO', 'EXPERIENCIA', 'PROCESSO', 'OBJECAO', 'ARGUMENTO', 'SOCIAL_MEDIA', 'OPERACAO'] },
+    visibilidade: { type: 'string', enum: ['PRIVADO', 'PAPEL', 'EQUIPE'] },
+    palavrasChave: { type: 'array', items: { type: 'string' }, maxItems: 12 },
+    fonteMensagemId: { type: ['string', 'null'] }, conversaId: { type: ['string', 'null'] },
+    optIn: { type: 'boolean', const: true }, semPii: { type: 'boolean', const: true },
+  },
+}
+const corpoResposta = {
+  type: 'object', required: ['mensagem'], additionalProperties: false,
+  properties: {
+    mensagem: { type: 'string', minLength: 3, maxLength: 4000 },
+    assunto: { type: 'string', minLength: 3, maxLength: 140 },
+    tipo: { type: 'string', enum: ['CONVERSA', 'PERGUNTA', 'RESPOSTA', 'CONHECIMENTO', 'EXPERIENCIA', 'APRENDIZADO'] },
+    prioridade: { type: 'string', enum: ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE'] },
+    aprendizado: corpoMensagem.properties.aprendizado,
   },
 }
 
@@ -50,9 +84,16 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
     type: 'object', required: ['versao'], additionalProperties: false,
     properties: { versao: { type: 'integer', minimum: 1 } },
   } },
-  { metodo: 'GET', caminho: `${B}/mensagens`, resumo: 'Ler mensagens entre agentes da própria pessoa' },
-  { metodo: 'POST', caminho: `${B}/mensagens`, resumo: 'Enviar mensagem ao agente de outra pessoa pela Central', corpo: corpoMensagem },
+  { metodo: 'GET', caminho: `${B}/agentes/destinatarios`, resumo: 'Listar agentes destinatários e opções de alvo conforme o papel (papel, conectado, Doutrina confirmada; filtros papel/somenteConectados)' },
+  { metodo: 'GET', caminho: `${B}/mensagens`, resumo: 'Ler mensagens entre agentes (filtros status/tipo/conversaId/direcao; dono vê auditoria completa)' },
+  { metodo: 'GET', caminho: `${B}/mensagens/conversas/{conversaId}`, resumo: 'Ler a conversa completa entre agentes pela conversaId' },
+  { metodo: 'POST', caminho: `${B}/mensagens`, resumo: 'Enviar mensagem ao agente de outra pessoa pela Central (tipo conversa/pergunta/resposta/conhecimento/experiência/aprendizado; aprendizado opt-in sem PII opcional)', corpo: corpoMensagem },
+  { metodo: 'POST', caminho: `${B}/mensagens/{id}/responder`, resumo: 'Responder na mesma conversa, para a outra ponta', corpo: corpoResposta },
   { metodo: 'POST', caminho: `${B}/mensagens/{id}/confirmar`, resumo: 'Confirmar recebimento ou tratamento de mensagem', corpo: corpoAcao },
+  { metodo: 'GET', caminho: `${B}/aprendizados`, resumo: 'Ler aprendizados entre agentes conforme papel/visibilidade (filtros status/categoria/q)' },
+  { metodo: 'POST', caminho: `${B}/aprendizados`, resumo: 'Registrar aprendizado reutilizável somente com opt-in explícito e sem PII (nasce PARA_REVISAR)', corpo: corpoAprendizado },
+  { metodo: 'POST', caminho: `${B}/aprendizados/{id}/aprovar`, resumo: 'Aprovar aprendizado para a base compartilhada (gestão; autor não aprova o próprio)' },
+  { metodo: 'POST', caminho: `${B}/aprendizados/{id}/arquivar`, resumo: 'Arquivar aprendizado (autor ou gestão)' },
   { metodo: 'GET', caminho: `${B}/acoes/midias`, resumo: 'Listar biblioteca comercial (imagem, vídeo, áudio, documento) para enviar, com previaUrl/capaPreviaUrl: link temporário de 15 minutos para mostrar o arquivo à dona antes de enviar (nunca mandar o link ao cliente; vencido, listar de novo)' },
   { metodo: 'POST', caminho: `${B}/acoes/whatsapp`, resumo: 'Enviar WhatsApp comercial a lead/conversa da própria carteira, a pedido direto da dona (texto e/ou mídia da biblioteca)', corpo: {
     type: 'object', required: ['pedidoDona'], additionalProperties: false,
@@ -152,7 +193,7 @@ const operacoesLeitura = (): OperacaoPonte[] => {
   for (const aba of ABAS_MUSE) {
     for (const endpoint of aba.endpoints) {
       if (endpoint.startsWith('POST ')) continue
-      const caminho = endpoint.replace(':id', '{id}')
+      const caminho = endpoint.replace(':id', '{id}').replace(':conversaId', '{conversaId}')
       if (vistos.has(caminho)) continue
       vistos.add(caminho)
       ops.push({ metodo: 'GET', caminho, resumo: `Ler ${aba.rotulo}` })
@@ -167,7 +208,7 @@ const operacoesLeitura = (): OperacaoPonte[] => {
 const CAMINHOS_SOCIAL_MEDIA = [
   `${B}/eu`, `${B}/catalogo`, `${B}/capacidades`, `${B}/definicoes`, `${B}/openapi.json`, `${B}/busca`,
   `${B}/social-app`, `${B}/social`, `${B}/conhecimento`, `${B}/estoque`,
-  `${B}/diretivas`, `${B}/doutrina`, `${B}/mensagens`, `${B}/acoes/social`,
+  `${B}/diretivas`, `${B}/doutrina`, `${B}/mensagens`, `${B}/agentes`, `${B}/aprendizados`, `${B}/acoes/social`,
 ]
 const operacaoDoSocialMedia = (op: OperacaoPonte) =>
   CAMINHOS_SOCIAL_MEDIA.some(c => op.caminho === c || op.caminho.startsWith(`${c}/`))
@@ -184,6 +225,7 @@ export const escritasPonteMuse = (papel?: string): OperacaoPonte[] =>
 
 const parametros = (caminho: string) => [
   ...(caminho.includes('{id}') ? [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] : []),
+  ...(caminho.includes('{conversaId}') ? [{ name: 'conversaId', in: 'path', required: true, schema: { type: 'string' } }] : []),
   { name: 'periodo', in: 'query', required: false, schema: { type: 'string', enum: ['hoje', 'ontem', '7d', '30d', '90d', 'mes', 'mes_anterior'] } },
   { name: 'pessoaId', in: 'query', required: false, schema: { type: 'string' } },
   { name: 'limite', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100 } },
@@ -215,8 +257,8 @@ export function openApiPonteMuse(papel?: string) {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '12.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v12 libera o Social Media conectar o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM, gerar/revogar chave e super prompt) e expõe a base de conhecimento (Central de Conhecimento) na ponte para todo agente conforme o papel — GET /conhecimento, /conhecimento/busca?q=, /conhecimento/indicadores, /conhecimento/indicadores/{id} e /conhecimento/verbete/{id}/versoes, com a regra fina de cada fonte e anotações fora da IA; para SOCIAL_MEDIA, sem limitação dentro do papel social (aplicativo SM + informações sociais + base de conhecimento + Central), mantendo CRM/vendas/financeiro/tráfego/WhatsApp comercial em 403. Mantém a v11 (agente SM, ações sociais a pedido da dona com módulo COMPLETO e auditoria, aprovação do gestor) e a v10: a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
+      version: '13.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v13: agentes conversam entre si pela Central — GET /agentes/destinatarios lista destinatários/opções por papel, POST /mensagens envia com tipo (conversa/pergunta/resposta/conhecimento/experiência/aprendizado) e conversaId, GET /mensagens/conversas/{conversaId} lê a conversa, POST /mensagens/{id}/responder responde na mesma conversa, POST /mensagens/{id}/confirmar confirma e GET/POST /aprendizados registra/lê aprendizado reutilizável somente com opt-in explícito e sem PII (nasce PARA_REVISAR, visibilidade por papel, aprovação da gestão para a base compartilhada), com anti-spam e auditoria. Mantém a v12: libera o Social Media conectar o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM, gerar/revogar chave e super prompt) e expõe a base de conhecimento (Central de Conhecimento) na ponte para todo agente conforme o papel — GET /conhecimento, /conhecimento/busca?q=, /conhecimento/indicadores, /conhecimento/indicadores/{id} e /conhecimento/verbete/{id}/versoes, com a regra fina de cada fonte e anotações fora da IA; para SOCIAL_MEDIA, sem limitação dentro do papel social (aplicativo SM + informações sociais + base de conhecimento + Central), mantendo CRM/vendas/financeiro/tráfego/WhatsApp comercial em 403. Mantém a v11 (agente SM, ações sociais a pedido da dona com módulo COMPLETO e auditoria, aprovação do gestor) e a v10: a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],

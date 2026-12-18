@@ -144,10 +144,11 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 12)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 13)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v12/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v13/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /agentes conversam entre si/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /base de conhecimento/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /WhatsApp comercial destravado/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /24h todos os dias, sem janela comercial/)
@@ -158,10 +159,11 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 13)
-  assert.equal(proximaVersaoDoutrina(2), 13)
-  assert.equal(proximaVersaoDoutrina(3), 13)
-  assert.equal(proximaVersaoDoutrina(9), 13)
+  assert.equal(proximaVersaoDoutrina(null), 14)
+  assert.equal(proximaVersaoDoutrina(2), 14)
+  assert.equal(proximaVersaoDoutrina(3), 14)
+  assert.equal(proximaVersaoDoutrina(9), 14)
+  assert.equal(proximaVersaoDoutrina(20), 21)
   const ok = validarPublicacaoDoutrina({
     titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
@@ -208,7 +210,7 @@ test('consulta automática v8: alvo 1 minuto 24h sem janela comercial, limite ho
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 12)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 13)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
@@ -243,8 +245,8 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
-  assert.equal(api.info.version, '12.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v12/)
+  assert.equal(api.info.version, '13.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v13/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
@@ -373,7 +375,7 @@ test('CRM v10: isolamento — vendedor só a própria carteira, gestão a equipe
 })
 
 test('v10: super prompt, catálogo e OpenAPI expõem vendas-ano e CRM a pedido da dona', () => {
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v12/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v13/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /vendas-ano\?ano=2026/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /acoes\/crm\/mover-etapa/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem inventar nome\/telefone/)
@@ -427,5 +429,114 @@ test('v12 Social Media: OpenAPI da chave SM lista social + base de conhecimento 
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Agente pessoal do Social Media e base de conhecimento (v12)')))
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /BASE DE CONHECIMENTO DO SISTEMA \(v12\)/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /conhecimento\/busca\?q=termo/)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 12)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 13)
+})
+
+
+import {
+  contemPiiOuSegredo, opcoesAlvoMensagem, podeAprovarAprendizado, podeVerAprendizado,
+  validarAprendizadoAgente,
+} from '../src/lib/centralUltron'
+
+test('v13 agentes conversam: destinatários/opções por papel e tipos de mensagem', () => {
+  assert.deepEqual(opcoesAlvoMensagem('VENDEDOR').map(o => [o.alvoTipo, o.permitido]), [
+    ['PESSOA', true], ['EQUIPE', false], ['TODOS', false],
+  ])
+  assert.deepEqual(opcoesAlvoMensagem('SOCIAL_MEDIA').map(o => o.permitido), [true, false, false])
+  assert.deepEqual(opcoesAlvoMensagem('SUPERVISOR').map(o => o.permitido), [true, true, true])
+  assert.deepEqual(opcoesAlvoMensagem('DONO').map(o => o.permitido), [true, true, true])
+  const conhecimento = validarMensagemAgente({
+    assunto: 'Objeção de entrada', mensagem: 'Quando o cliente trava na entrada, mostrar a parcela antes do total funcionou.',
+    tipo: 'experiencia', alvoTipo: 'PESSOA', pessoaId: 'v2',
+  })
+  assert.equal(conhecimento.ok, true)
+  if (conhecimento.ok) assert.equal(conhecimento.dados.tipo, 'EXPERIENCIA')
+  const resposta = validarMensagemAgente({
+    assunto: 'Re: foco', mensagem: 'Recebido, vou fazer hoje.', alvoTipo: 'PESSOA', pessoaId: 'v1', emRespostaAId: 'm1',
+  })
+  assert.equal(resposta.ok, true)
+  if (resposta.ok) assert.equal(resposta.dados.tipo, 'RESPOSTA')
+  assert.equal(validarMensagemAgente({
+    assunto: 'Teste ok', mensagem: 'mensagem ok', tipo: 'SPAM', alvoTipo: 'PESSOA', pessoaId: 'v1',
+  }).ok, false)
+  // conhecimento/experiência com PII/segredo não circula
+  for (const texto of ['liga para 91 98765-4321', 'cpf 123.456.789-09', 'email cliente@exemplo.com', 'senha: abc123']) {
+    assert.equal(contemPiiOuSegredo(texto), true, texto)
+    assert.equal(validarMensagemAgente({
+      assunto: 'Experiência', mensagem: texto, tipo: 'CONHECIMENTO', alvoTipo: 'PESSOA', pessoaId: 'v1',
+    }).ok, false, texto)
+  }
+})
+
+test('v13 aprendizado: opt-in + sem PII obrigatórios, visibilidade por papel e aprovação da gestão', () => {
+  const base = {
+    titulo: 'Parcela antes do total', conteudo: 'Mostrar a parcela mensal antes do valor total reduziu a trava na entrada.',
+    categoria: 'ARGUMENTO', visibilidade: 'PAPEL', palavrasChave: ['Entrada', 'parcela'],
+  }
+  assert.equal(validarAprendizadoAgente(base).ok, false) // sem opt-in/semPii
+  assert.equal(validarAprendizadoAgente({ ...base, optIn: true }).ok, false)
+  assert.equal(validarAprendizadoAgente({ ...base, semPii: true }).ok, false)
+  const ok = validarAprendizadoAgente({ ...base, optIn: true, semPii: true })
+  assert.equal(ok.ok, true)
+  if (ok.ok) assert.deepEqual(ok.dados.palavrasChave, ['entrada', 'parcela'])
+  assert.equal(validarAprendizadoAgente({
+    ...base, optIn: true, semPii: true, conteudo: 'O cliente do telefone 91 98765-4321 aceitou depois da simulação.',
+  }).ok, false)
+  // aprendizado embutido na mensagem exige o mesmo opt-in
+  assert.equal(validarMensagemAgente({
+    assunto: 'Aprendizado', mensagem: 'Parcela antes do total funcionou na negociação de hoje.',
+    tipo: 'APRENDIZADO', alvoTipo: 'PESSOA', pessoaId: 'EQUIPE',
+    aprendizado: { registrar: true, visibilidade: 'EQUIPE' },
+  }).ok, false)
+  const comAprendizado = validarMensagemAgente({
+    assunto: 'Aprendizado', mensagem: 'Parcela antes do total funcionou na negociação de hoje.',
+    tipo: 'APRENDIZADO', alvoTipo: 'PESSOA', pessoaId: 'EQUIPE',
+    aprendizado: { registrar: true, optIn: true, semPii: true, visibilidade: 'EQUIPE' },
+  })
+  assert.equal(comAprendizado.ok, true)
+  if (comAprendizado.ok) assert.equal(comAprendizado.dados.aprendizado?.visibilidade, 'EQUIPE')
+
+  const pendentePapel = { autorPessoa: 'v1', autorPapel: 'VENDEDOR', visibilidade: 'PAPEL', status: 'PARA_REVISAR' }
+  assert.equal(podeVerAprendizado('VENDEDOR', 'v1', pendentePapel), true) // autor
+  assert.equal(podeVerAprendizado('VENDEDOR', 'v2', pendentePapel), false) // colega não vê pendente
+  assert.equal(podeVerAprendizado('SUPERVISOR', 'sup', pendentePapel), true) // gestão revisa
+  assert.equal(podeVerAprendizado('DONO', 'EQUIPE', pendentePapel), true)
+  const aprovadoPapel = { ...pendentePapel, status: 'APROVADO' }
+  assert.equal(podeVerAprendizado('VENDEDOR', 'v2', aprovadoPapel), true)
+  assert.equal(podeVerAprendizado('SOCIAL_MEDIA', 'sm', aprovadoPapel), false)
+  assert.equal(podeVerAprendizado('SOCIAL_MEDIA', 'sm', { ...aprovadoPapel, visibilidade: 'EQUIPE' }), true)
+  assert.equal(podeVerAprendizado('SUPERVISOR', 'sup', { ...pendentePapel, visibilidade: 'PRIVADO' }), false)
+  assert.equal(podeAprovarAprendizado('VENDEDOR', 'v2', pendentePapel), false)
+  assert.equal(podeAprovarAprendizado('SUPERVISOR', 'v1', pendentePapel), false) // autor não aprova o próprio
+  assert.equal(podeAprovarAprendizado('SUPERVISOR', 'sup', pendentePapel), true)
+  assert.equal(podeAprovarAprendizado('DONO', 'EQUIPE', pendentePapel), true)
+  assert.equal(podeAprovarAprendizado('DONO', 'EQUIPE', aprovadoPapel), false)
+})
+
+test('v13 catálogo/OpenAPI/super prompt expõem destinatários, conversa, resposta e aprendizados', () => {
+  const api = openApiPonteMuse() as any
+  assert.equal(api.info.version, '13.0.0')
+  for (const rota of ['/pro-labore/muse-pessoal/agentes/destinatarios', '/pro-labore/muse-pessoal/mensagens/conversas/{conversaId}', '/pro-labore/muse-pessoal/aprendizados']) {
+    assert.ok(api.paths[rota]?.get, rota)
+  }
+  for (const rota of ['/pro-labore/muse-pessoal/mensagens/{id}/responder', '/pro-labore/muse-pessoal/aprendizados', '/pro-labore/muse-pessoal/aprendizados/{id}/aprovar']) {
+    assert.ok(api.paths[rota]?.post, rota)
+  }
+  const corpo = api.paths['/pro-labore/muse-pessoal/mensagens'].post.requestBody.content['application/json'].schema
+  assert.deepEqual(corpo.properties.tipo.enum, ['CONVERSA', 'PERGUNTA', 'RESPOSTA', 'CONHECIMENTO', 'EXPERIENCIA', 'APRENDIZADO'])
+  assert.deepEqual(corpo.properties.aprendizado.properties.optIn, { type: 'boolean', const: true })
+  const apiSM = openApiPonteMuse('SOCIAL_MEDIA') as any
+  assert.ok(apiSM.paths['/pro-labore/muse-pessoal/agentes/destinatarios']?.get)
+  assert.ok(apiSM.paths['/pro-labore/muse-pessoal/aprendizados']?.get)
+  assert.ok(apiSM.paths['/pro-labore/muse-pessoal/mensagens/{id}/responder']?.post)
+  assert.equal(apiSM.paths['/pro-labore/muse-pessoal/crm'], undefined)
+  const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
+  for (const trecho of ['/agentes/destinatarios', '/mensagens/conversas/:conversaId', '/mensagens/:id/responder', '/aprendizados']) {
+    assert.ok(aba?.endpoints.some(e => e.includes(trecho)), trecho)
+  }
+  for (const trecho of [/agentes\/destinatarios/, /mensagens\/:id\/responder/, /conversaId/, /opt-in/, /PARA_REVISAR/, /consciência operacional/]) {
+    assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
+  }
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Agentes conversam e aprendem pela Central (v13)')))
+  assert.match(LIVRO_REGRAS_CORPORATIVAS.canalAgentes, /agentes\/destinatarios/)
 })
