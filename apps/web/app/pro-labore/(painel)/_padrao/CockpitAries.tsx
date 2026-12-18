@@ -179,7 +179,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
 }
 
 /** Anéis de painel em volta da esfera: marcas de régua e arcos girando devagar (param com "reduzir movimento"). */
-function AneisHud() {
+export function AneisHud() {
   const marcas = Array.from({ length: 72 }, (_, i) => i)
   return (
     <svg className="ar-ck-hud" viewBox="0 0 400 400" aria-hidden>

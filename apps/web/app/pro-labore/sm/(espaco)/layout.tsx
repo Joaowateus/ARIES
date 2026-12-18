@@ -10,10 +10,10 @@ import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { usePLTema } from '@/lib/proLaboreTheme'
 import { definirVerComoSocialMedia, proLaboreApi, verComoSocialMediaAtivo, type SmAbaAssistente, type SmAvisoPulso, type SmAvisosLista, type SmEu, type SmModulo, type SmNivel } from '@/lib/proLaboreApi'
 import {
-  Botao, CardEsqueleto, CartaoStatusConta, EstadoVazio, IcAgenda, IcAnotacoes, IcAprovar, IcAtendimento, IcReunioes, IcEstoque, IcCalendario, IcDesempenho, IcCentral, IcHoje, IcMetodo, IcProducao, IcReferencias, IcVendasPorPost,
+  Botao, CardEsqueleto, CartaoStatusConta, IcEngrenagem, EstadoVazio, IcAgenda, IcAnotacoes, IcAprovar, IcAtendimento, IcReunioes, IcEstoque, IcCalendario, IcDesempenho, IcCentral, IcHoje, IcMetodo, IcProducao, IcReferencias, IcVendasPorPost,
   ListaAtalhos, PainelAvisos, telaDesligada, PaletaSM, SidebarSM, SmApp, haQuanto, registrarSW, type ComandoPaleta, type ItemMenu, type StatusConta,
 } from '../_ui'
-import { EspacoSMCtx, atende } from './EspacoSM'
+import { AreasSMCtx, EspacoSMCtx, atende } from './EspacoSM'
 
 export default function LayoutEspacoSM({ children }: { children: React.ReactNode }) {
   const { usuario, loading } = useProLaboreAuth()
@@ -54,7 +54,7 @@ function AvisosPelaUrl({ aoPedir }: { aoPedir: () => void }) {
 
 // Subtítulo de cada tela na paleta de comandos.
 const SUB_TELA: Record<string, string> = {
-  '/pro-labore/sm': 'Recepção e o que fazer agora',
+  '/pro-labore/sm/hoje': 'Recepção e o que fazer agora',
   '/pro-labore/sm/central': 'Calendário dos 180 vídeos, roteiros, produção, métricas e dossiê do AVATAR',
   '/pro-labore/sm/metodo': 'Cadência 3×3, escada do desejo e hierarquia das métricas',
   '/pro-labore/sm/calendario': 'A semana e as regras de publicação',
@@ -126,6 +126,10 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
   // Paleta de comandos (tela 10): aberta na tela em que foi chamada; mudar de tela fecha.
   const [paletaEm, setPaletaEm] = useState<string | null>(null)
   const [verAtalhos, setVerAtalhos] = useState(false)
+  // Menu lateral escondido: abre como gaveta pelo ☰ do topo e fecha ao trocar de tela.
+  const [menuAberto, setMenuAberto] = useState(false)
+  const [rotaMenu, setRotaMenu] = useState(caminho)
+  if (rotaMenu !== caminho) { setRotaMenu(caminho); setMenuAberto(false) }
   const paletaAberta = paletaEm === caminho
 
   // Atalhos globais (seção 11.3). Ctrl/Cmd + K vale em qualquer tela (menos nas
@@ -152,7 +156,7 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
       const avisar = (evento: string) => { e.preventDefault(); window.dispatchEvent(new Event(evento)) }
       if (g && Date.now() - g < 1500) {
         g = 0
-        if (k === 'h') ir('/pro-labore/sm')
+        if (k === 'h') ir('/pro-labore/sm/hoje')
         else if (k === 'c' && pode('producao')) ir('/pro-labore/sm/calendario')
         else if (k === 'a' && pode('atendimento')) ir('/pro-labore/sm/atendimento')
         return
@@ -205,9 +209,9 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
   if (!eu || !ctx) return <div style={{ padding: 32, maxWidth: 960 }}><CardEsqueleto linhas={5} texto="Abrindo o espaço do Social Media" /></div>
 
   const verComo = eu.verComo || (papel === 'DONO' && verComoSocialMediaAtivo())
-  const grupos: Array<{ rotulo: string; itens: ItemMenu[] }> = [
-    { rotulo: 'Trabalho', itens: [
-      { href: '/pro-labore/sm', rotulo: 'Hoje', icone: <IcHoje />, atalho: 'G H' },
+  const grupos: Array<{ chave: string; cor: string; rotulo: string; itens: ItemMenu[] }> = [
+    { chave: 'social', cor: '#e86fb5', rotulo: 'Social Media', itens: [
+      { href: '/pro-labore/sm/hoje', rotulo: 'Hoje', icone: <IcHoje />, atalho: 'G H' },
       ...(ctx.pode('producao') ? [
         { href: '/pro-labore/sm/central', rotulo: 'Central de conteúdo', icone: <IcCentral /> },
         { href: '/pro-labore/sm/metodo', rotulo: 'Método', icone: <IcMetodo /> },
@@ -222,18 +226,21 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
       // aparece quando o gestor libera o módulo como Completo.
       ...(eu.visao === 'GESTOR' || ctx.pode('estoque', 'COMPLETO') ? [{ href: '/pro-labore/sm/estoque', rotulo: 'Estoque', icone: <IcEstoque /> }] : []),
     ] },
-    { rotulo: 'Resultado', itens: [
+    { chave: 'resultado', cor: '#3ecf8e', rotulo: 'Resultado', itens: [
       ...(ctx.pode('analise') ? [{ href: '/pro-labore/sm/desempenho', rotulo: 'Desempenho', icone: <IcDesempenho /> }] : []),
       ...(ctx.pode('vendas') ? [{ href: '/pro-labore/sm/vendas-por-post', rotulo: 'Vendas por post', icone: <IcVendasPorPost /> }] : []),
     ] },
     // Ferramentas pessoais liberadas pelo gestor: abrem as telas do painel
     // com os dados da própria pessoa (o gestor já tem as dele no painel).
-    { rotulo: 'Organização', itens: eu.visao === 'SOCIAL_MEDIA' && !verComo ? [
+    { chave: 'organizacao', cor: '#5b8def', rotulo: 'Organização', itens: eu.visao === 'SOCIAL_MEDIA' && !verComo ? [
       ...(ctx.pode('agenda') ? [{ href: '/pro-labore/agenda', rotulo: 'Agenda', icone: <IcAgenda /> }] : []),
       ...(ctx.pode('reunioes') ? [{ href: '/pro-labore/reunioes', rotulo: 'Reuniões', icone: <IcReunioes /> }] : []),
       ...(ctx.pode('anotacoes') ? [{ href: '/pro-labore/anotacoes', rotulo: 'Anotações', icone: <IcAnotacoes /> }] : []),
     ] : [] },
   ].filter(g => g.itens.length > 0)
+  // Visão geral (pedido do João, 18/12): as mesmas áreas do menu em órbita; Configurações entra para toda tela ter caminho.
+  const areasOrbita = [...grupos, ...(verComo ? [] : [{ chave: 'sistema', cor: '#9aa4b2', rotulo: 'Configurações', itens: [{ href: '/pro-labore/sm/preferencias', rotulo: 'Preferências', icone: <IcEngrenagem /> }] as ItemMenu[] }])]
+  const areaAtual = areasOrbita.find(g => g.itens.some(i => caminho === i.href || caminho.startsWith(`${i.href}/`)))
 
   const conta = eu.conta
   const statusConta = conta && textoConta(conta)
@@ -251,7 +258,7 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
     ...grupos.flatMap(g => g.itens).map(i => ({
       id: `ir:${i.href}`, ini: i.icone, tom: 'nav' as const, titulo: `Ir para ${i.rotulo}`,
       sub: i.href === '/pro-labore/sm/atendimento' && esperando ? `${esperando} ${esperando === 1 ? 'conversa esperando' : 'conversas esperando'}` : SUB_TELA[i.href] ?? i.rotulo,
-      atalho: i.atalho?.split(' '), palavras: i.href === '/pro-labore/sm' ? 'inicio recepcao' : undefined, executar: () => router.push(i.href),
+      atalho: i.atalho?.split(' '), palavras: i.href === '/pro-labore/sm/hoje' ? 'inicio recepcao' : undefined, executar: () => router.push(i.href),
     })),
     {
       id: 'tema', ini: '◐', tom: 'nav', titulo: plTema?.tema === 'light' ? 'Usar o tema escuro' : 'Usar o tema claro', sub: 'Fica guardado nas suas preferências', palavras: 'aparencia modo noturno claro escuro',
@@ -291,13 +298,22 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
 
   return (
     <EspacoSMCtx.Provider value={ctx}>
+      <AreasSMCtx.Provider value={areasOrbita}>
       {verComo && (
         <div className="sm-aviso-verComo" role="status">
           <span>Você está vendo o que o Social Media enxerga. Só leitura: nada do que fizer aqui é salvo.</span>
           <Botao onClick={sairDoVerComo}>Sair da pré-visualização</Botao>
         </div>
       )}
-      <div className="sm-espaco" style={{ minHeight: verComo ? 'calc(100vh - 56px)' : '100vh' }}>
+      <header className="sm-topo">
+        <button type="button" className="sm-btn icone" onClick={() => setMenuAberto(a => !a)} aria-label="Abrir o menu" aria-expanded={menuAberto} data-abrir-menu>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <Link href="/pro-labore/sm" className="sm-topo-marca" data-topo-visao title="Visão geral">A</Link>
+        {areaAtual && caminho !== '/pro-labore/sm' && <Link href={`/pro-labore/sm?area=${areaAtual.chave}`} className="sm-topo-area" data-topo-area>{areaAtual.rotulo}</Link>}
+      </header>
+      {menuAberto && <div className="sm-gaveta-fundo" onClick={() => setMenuAberto(false)} aria-hidden />}
+      <div className={`sm-espaco sem-lateral${menuAberto ? ' menu-aberto' : ''}`} style={{ minHeight: verComo ? 'calc(100vh - 112px)' : 'calc(100vh - 56px)' }}>
         <div className="sm-espaco-menu">
           <SidebarSM
             grupos={grupos}
@@ -322,6 +338,7 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
         </main>
       </div>
       {camadas}
+      </AreasSMCtx.Provider>
     </EspacoSMCtx.Provider>
   )
 }

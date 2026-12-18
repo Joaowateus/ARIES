@@ -1329,3 +1329,17 @@ a.sm-capa:hover { outline: 2px solid var(--sm-focus); outline-offset: 1px; }
   .sm-ref-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .sm-ref-embed { height: 70vh; }
 }
+
+/* Visão geral em órbita (18/12): o menu lateral vira gaveta aberta pelo ☰ do topo. */
+.sm-topo { position: sticky; top: 0; z-index: 70; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--sm-border); background: var(--sm-bg); }
+.sm-topo-marca { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--sm-border-strong); font-weight: 700; font-size: 12px; color: inherit; text-decoration: none; }
+.sm-topo-area { font-size: 15px; color: inherit; opacity: .8; text-decoration: none; }
+.sm-topo-area:hover { opacity: 1; }
+.sm-espaco.sem-lateral .sm-espaco-menu { position: fixed; top: 56px; left: 0; bottom: 0; width: 272px; z-index: 90; transform: translateX(-105%); transition: transform .2s ease; overflow-y: auto; background: var(--sm-bg); }
+.sm-espaco.sem-lateral.menu-aberto .sm-espaco-menu { transform: none; box-shadow: 12px 0 40px rgba(0,0,0,.45); }
+.sm-gaveta-fundo { position: fixed; inset: 56px 0 0 0; z-index: 85; background: rgba(0,0,0,.45); }
+.sm-ck-ico { display: grid; place-items: center; }
+.sm-ck-ico svg { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .sm-espaco.sem-lateral .sm-espaco-menu { transition: none; } }
+.sm-cockpit a, .sm-cockpit a:visited { color: var(--sm-text); text-decoration: none; }
+.sm-topo a, .sm-topo a:visited { color: var(--sm-text); }
