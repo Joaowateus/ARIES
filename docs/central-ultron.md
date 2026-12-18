@@ -243,3 +243,33 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
   catálogo e OpenAPI (`8.0.0`) atualizados; quem confirmou a v7 fica
   desatualizado até reler e confirmar a v8.
 - Sem migration. Rollback: reverter o merge (volta à v7 e à trava de envio).
+
+## Doutrina v9 — prévia temporária da mídia antes do envio (18/12/2026)
+
+- Problema: `GET /pro-labore/muse-pessoal/acoes/midias` só trazia
+  nome/tipo/legenda; o agente não conseguia mostrar imagem/vídeo/áudio/
+  documento à dona para aprovar antes de enviar ao cliente.
+- Agora cada mídia traz `previaUrl` (e `capaPreviaUrl` no vídeo com capa),
+  mais `previaExpiraEm`/`previaValidadeSegundos` (900) e `comoUsarPrevia`.
+  O link é um token HMAC-SHA256 de 15 minutos amarrado a mídia + loja +
+  pessoa da chave (`lib/musePessoalPreviaMidia.ts`), aberto em
+  `GET /acoes/midias/:id/previa?token=...` sem chave pessoal: a dona toca
+  e vê inline (imagem/vídeo/áudio/documento). Não carrega chave, senha nem
+  endereço do armazenamento.
+- Ao abrir, o servidor reconfere assinatura/prazo, mídia pronta e não
+  arquivada, pessoa ativa e módulo EDITAR (disparo ou assistente; dono =
+  EQUIPE): tirar o módulo ou arquivar a mídia corta a prévia na hora.
+  Arquivo no Supabase Storage redireciona para link assinado com o tempo
+  restante do token; Vercel Blob (privado/público) e banco são servidos
+  pela API com Range, sem expor endereço permanente. Sem segredo de
+  assinatura em produção, a listagem cai para o link assinado do Supabase
+  com o mesmo prazo de 15 min. Abertura de prévia grava auditoria
+  (`acoes/midias/previa`, sem URL/token).
+- Regra v9 (super prompt, livro de regras, catálogo, OpenAPI `9.0.0`):
+  antes de enviar mídia, o agente mostra a prévia à dona; vencido o link,
+  lista a biblioteca de novo; o link nunca vai ao cliente — ao cliente vai
+  o arquivo pelo envio com `midiaId`. Quem confirmou a v8 fica
+  desatualizado até reler e confirmar a v9. A listagem também passou a
+  aceitar quem tem Assistente (não só Disparo), como o serviço já permitia.
+- Sem migration. Rollback: reverter o merge (volta à v8; a biblioteca
+  volta a listar sem prévia e os links emitidos morrem com a rota).

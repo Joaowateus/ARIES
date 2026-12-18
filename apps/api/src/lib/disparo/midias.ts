@@ -148,9 +148,16 @@ export async function guardarCapa(usuarioId: string, id: string, dados: Buffer) 
 // ---------- Leitura: lista com links, arquivo para o WhatsApp ----------
 
 const LINK_TELA_SEG = 2 * 3600
-export async function listarMidias(usuarioId: string) {
+/**
+ * Lista a biblioteca com link temporário do arquivo e da capa.
+ * `segundosLink` null = sem assinar link do armazenamento (a ponte do Muse
+ * pessoal emite o próprio link de prévia de 15 min e descarta estes).
+ */
+export async function listarMidias(usuarioId: string, segundosLink: number | null = LINK_TELA_SEG) {
   const ms = await prisma.disparoMidia.findMany({ where: { usuarioId, arquivadoEm: null, status: 'PRONTA' }, orderBy: { criadoEm: 'desc' }, select: { id: true, nome: true, tipo: true, mime: true, tamanho: true, criadoPorNome: true, criadoEm: true, largura: true, altura: true, duracaoSeg: true, blobUrl: true, capaBlobUrl: true, capaDados: false, capaMime: true, origem: true, origemLink: true, legenda: true } })
-  const links = await linksTemporarios(ms.flatMap(m => [m.blobUrl, m.capaBlobUrl].filter((x): x is string => !!x)), LINK_TELA_SEG).catch(() => new Map<string, string>())
+  const links = segundosLink === null
+    ? new Map<string, string>()
+    : await linksTemporarios(ms.flatMap(m => [m.blobUrl, m.capaBlobUrl].filter((x): x is string => !!x)), segundosLink).catch(() => new Map<string, string>())
   return ms.map(({ blobUrl, capaBlobUrl, ...m }) => ({ ...m, arquivoUrl: blobUrl ? links.get(blobUrl) ?? null : null, capaUrl: capaBlobUrl ? links.get(capaBlobUrl) ?? null : null, temCapa: !!(capaBlobUrl || m.capaMime) }))
 }
 

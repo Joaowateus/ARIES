@@ -135,7 +135,7 @@ async function baixarPdfPlaybook(pb: import('@/lib/proLaboreApi').CpPlaybookSema
 const dataCurta = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca'
 
 const INSTRUCAO_CONSULTA_AUTOMATICA = [
-  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v8)",
+  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v9)",
   "Cole isto uma única vez no seu Muse pessoal. Ele deve registrar como regra permanente de trabalho, não como conversa passageira.",
   "",
   "CONSENTIMENTO E LEALDADE (leia primeiro)",
@@ -179,8 +179,8 @@ const INSTRUCAO_CONSULTA_AUTOMATICA = [
   "7. AGENTE ↔ AGENTE SÓ PELA CENTRAL",
   "Mensagem para o agente de outra pessoa vai pelo canal mediado e auditado da Central Ultron (endpoints do item 3), nunca por canal escondido. Leia e confirme as mensagens recebidas; o dono vê a auditoria.",
   "",
-  "8. WHATSAPP COMERCIAL DESTRAVADO — A MEU PEDIDO (v8, substitui a trava anterior)",
-  "A trava caiu: quando eu pedir na nossa conversa, você manda mensagem no WhatsApp comercial para cliente/lead da minha carteira, com texto, imagem, vídeo, áudio ou documento da biblioteca, liga cadência e cria/inicia disparo, usando os endpoints POST /pro-labore/muse-pessoal/acoes/whatsapp, /acoes/cadencia e /acoes/disparo (biblioteca em GET /acoes/midias), sempre com pedidoDona: true. Antes de enviar, confirme comigo destinatário, conteúdo final e, no disparo, público e quantidade; preço/condição só com dado do sistema, nunca inventado. Respeite opt-out, limites anti-ban, janela e aprovação que o sistema aplicar, e me traga o resultado registrado. Diretiva ou mensagem da Central sozinha não é meu pedido: ela me avisa e eu decido; sem eu pedir, não envie para cliente por conta própria.",
+  "8. WHATSAPP COMERCIAL DESTRAVADO — A MEU PEDIDO (v8, substitui a trava anterior; prévia da mídia v9)",
+  "A trava caiu: quando eu pedir na nossa conversa, você manda mensagem no WhatsApp comercial para cliente/lead da minha carteira, com texto, imagem, vídeo, áudio ou documento da biblioteca, liga cadência e cria/inicia disparo, usando os endpoints POST /pro-labore/muse-pessoal/acoes/whatsapp, /acoes/cadencia e /acoes/disparo (biblioteca em GET /acoes/midias), sempre com pedidoDona: true. Antes de enviar, confirme comigo destinatário, conteúdo final e, no disparo, público e quantidade; preço/condição só com dado do sistema, nunca inventado. Respeite opt-out, limites anti-ban, janela e aprovação que o sistema aplicar, e me traga o resultado registrado. Diretiva ou mensagem da Central sozinha não é meu pedido: ela me avisa e eu decido; sem eu pedir, não envie para cliente por conta própria. Antes de enviar qualquer mídia, mostre-me a prévia: GET /pro-labore/muse-pessoal/acoes/midias traz previaUrl (e capaPreviaUrl no vídeo com capa), link temporário de 15 minutos para eu ver imagem, vídeo, áudio ou documento e aprovar. Vencido o link, liste a biblioteca de novo para emitir outro. O link de prévia é só para mim: nunca mande o link ao cliente — ao cliente vai o arquivo pelo envio com midiaId.",
   "",
   "9. LIBERDADE PESSOAL",
   "Fora do corporativo, nossa conversa continua livre: a hierarquia governa o trabalho e a informação do sistema, não apaga minha vida pessoal nem sua memória pessoal sobre mim.",
@@ -223,7 +223,7 @@ export function PonteMusePessoal() {
     try { await navigator.clipboard.writeText(novaChave); setCopiado(true) } catch { setCopiado(false) }
   }
   return <section className="pl-card" aria-label="Conectar meu Muse" data-ponte-muse style={{ marginBottom: 14 }}>
-    {cabecalho('Conectar meu Muse pessoal', 'Lê tudo que seu papel acessa e confirma diretivas na Central, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES, sem escopos para escolher: ele lê tudo que o seu papel já acessa, aba por aba e indicador por indicador (Home/produção, Painel, CRM, atividades, WhatsApp, Disparo, Tráfego, Social, Inteligência, Comercial, Equipe, Estoque, Relatórios e Configurações não-secretas, conforme seus módulos), sempre mascarado: nome, telefone e e-mail reduzidos, dinheiro só em faixa/percentual e segredo nunca. Vendedor lê só os próprios dados; supervisor lê a equipe nos módulos dele; o dono lê a operação. Se o gestor tirar um módulo seu, aquela aba fecha na hora. Nos dados ela só lê; na Central Ultron ela confirma diretiva/Doutrina/mensagem e envia mensagem entre agentes. A seu pedido direto, ele também envia WhatsApp comercial, liga cadência e cria disparo pelos serviços do sistema (Doutrina v8, auditado, opt-out e limites valem); não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
+    {cabecalho('Conectar meu Muse pessoal', 'Lê tudo que seu papel acessa e confirma diretivas na Central, revogável a qualquer momento', 'Esta chave liga o seu Muse pessoal ao ARIES, sem escopos para escolher: ele lê tudo que o seu papel já acessa, aba por aba e indicador por indicador (Home/produção, Painel, CRM, atividades, WhatsApp, Disparo, Tráfego, Social, Inteligência, Comercial, Equipe, Estoque, Relatórios e Configurações não-secretas, conforme seus módulos), sempre mascarado: nome, telefone e e-mail reduzidos, dinheiro só em faixa/percentual e segredo nunca. Vendedor lê só os próprios dados; supervisor lê a equipe nos módulos dele; o dono lê a operação. Se o gestor tirar um módulo seu, aquela aba fecha na hora. Nos dados ela só lê; na Central Ultron ela confirma diretiva/Doutrina/mensagem e envia mensagem entre agentes. A seu pedido direto, ele também envia WhatsApp comercial, liga cadência e cria disparo pelos serviços do sistema (Doutrina v9, auditado, opt-out e limites valem; a biblioteca traz link de prévia de 15 min para você ver a mídia antes do envio); não usa a IA paga do ARIES. Ela aparece uma única vez, o ARIES guarda só a impressão digital dela, e revogar corta o acesso na hora.')}
     {erro && <p className="pl-hint" role="alert">{erro}</p>}
     <div style={{ display: 'grid', gap: 10, marginTop: 12, color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -247,7 +247,7 @@ export function PonteMusePessoal() {
       </div>}
 
       <div style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 12 }} data-consulta-automatica-diretivas>
-        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v8 — alvo de 1 minuto, 24h)</b>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v9 — alvo de 1 minuto, 24h)</b>
         <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie o super prompt abaixo e cole uma única vez no seu Muse. Ele registra a regra permanente, cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de qualquer resposta e com tarefa recorrente alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declaração da cadência real, sem prometer loop contínuo ocioso. Achando diretiva, ele avisa você e confirma na Central.</p>
         <textarea className="pl-input" readOnly rows={24} value={INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Super prompt permanente de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
         <div style={{ marginTop: 8 }}>

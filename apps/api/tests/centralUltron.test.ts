@@ -123,7 +123,7 @@ test('livro de regras corporativas: precedência João > Ultron > diretivas > ag
   assert.deepEqual([...LIVRO_REGRAS_CORPORATIVAS.precedencia], ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'])
   const texto = LIVRO_REGRAS_CORPORATIVAS.regras.join(' ')
   for (const trecho of ['busca primeiro no ARIES/Ultron', 'proibido inventar número', 'escala para João/Ultron',
-    'Privacidade e isolamento', 'WhatsApp comercial destravado (v8)', 'Liberdade pessoal preservada']) {
+    'Privacidade e isolamento', 'WhatsApp comercial destravado e prévia da mídia (v9)', 'Liberdade pessoal preservada']) {
     assert.ok(texto.includes(trecho), trecho)
   }
 })
@@ -144,10 +144,10 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 8)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 9)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v8/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v9/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /WhatsApp comercial destravado/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /24h todos os dias, sem janela comercial/)
   assert.doesNotMatch(DOUTRINA_ARIES_BASE.leituraObrigatoria, /8h|horário comercial(?!.*sem)/)
@@ -157,10 +157,10 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 9)
-  assert.equal(proximaVersaoDoutrina(2), 9)
-  assert.equal(proximaVersaoDoutrina(3), 9)
-  assert.equal(proximaVersaoDoutrina(8), 9)
+  assert.equal(proximaVersaoDoutrina(null), 10)
+  assert.equal(proximaVersaoDoutrina(2), 10)
+  assert.equal(proximaVersaoDoutrina(3), 10)
+  assert.equal(proximaVersaoDoutrina(9), 10)
   const ok = validarPublicacaoDoutrina({
     titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
@@ -207,7 +207,7 @@ test('consulta automática v8: alvo 1 minuto 24h sem janela comercial, limite ho
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 8)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 9)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
@@ -242,8 +242,8 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
-  assert.equal(api.info.version, '8.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v8/)
+  assert.equal(api.info.version, '9.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v9/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
@@ -263,4 +263,62 @@ test('ações comerciais v8: só a pedido direto da dona, destino do CRM/convers
   assert.ok(abaW?.endpoints.some(e => e.includes('/acoes/whatsapp')))
   const abaD = ABAS_MUSE.find(a => a.chave === 'disparo')
   assert.ok(abaD?.endpoints.some(e => e.includes('/acoes/disparo')))
+})
+
+import {
+  PREVIA_MIDIA_SEGUNDOS, intervaloPrevia, tokenPreviaMidia, verificarTokenPreviaMidia,
+} from '../src/lib/musePessoalPreviaMidia'
+import { mascararProfundo } from '../src/lib/musePessoal'
+
+test('prévia da mídia v9: token de 15 min amarrado à mídia/pessoa, vencido ou adulterado não abre', () => {
+  process.env.PRO_LABORE_JWT_SECRET = 'segredo-de-teste-previa'
+  const t0 = new Date('2026-12-18T20:00:00Z')
+  const emitido = tokenPreviaMidia({ usuarioId: 'loja1', midiaId: 'midia1', pessoa: 'vendedora1' }, t0)
+  assert.ok(emitido)
+  assert.equal(PREVIA_MIDIA_SEGUNDOS, 900)
+  assert.equal(emitido.expiraEm.getTime() - t0.getTime(), 900_000)
+  const carga = verificarTokenPreviaMidia(emitido.token, 'midia1', new Date(t0.getTime() + 60_000))
+  assert.equal(carga?.u, 'loja1')
+  assert.equal(carga?.p, 'vendedora1')
+  assert.equal(carga?.c, 0)
+  // outra mídia, vencido, adulterado e lixo: nada abre
+  assert.equal(verificarTokenPreviaMidia(emitido.token, 'midia2', t0), null)
+  assert.equal(verificarTokenPreviaMidia(emitido.token, 'midia1', new Date(t0.getTime() + 901_000)), null)
+  assert.equal(verificarTokenPreviaMidia(emitido.token.slice(0, -2) + 'xx', 'midia1', t0), null)
+  assert.equal(verificarTokenPreviaMidia('lixo', 'midia1', t0), null)
+  assert.equal(verificarTokenPreviaMidia(undefined, 'midia1', t0), null)
+  const capa = tokenPreviaMidia({ usuarioId: 'loja1', midiaId: 'midia1', pessoa: 'EQUIPE', capa: true }, t0)
+  assert.equal(verificarTokenPreviaMidia(capa?.token, 'midia1', t0)?.c, 1)
+  // o token não carrega chave pessoal nem endereço de armazenamento
+  assert.doesNotMatch(emitido.token, /ar_muse_|supabase|blob/)
+})
+
+test('prévia da mídia v9: máscara P1 não mutila o link, mas mascara o resto', () => {
+  const url = 'https://api.ariessalessystems.app/pro-labore/muse-pessoal/acoes/midias/m1/previa?token=abc12345678901.def'
+  const saida = mascararProfundo({ midias: [{ previaUrl: url, capaPreviaUrl: url, legenda: 'liga 91987654321' }] }) as any
+  assert.equal(saida.midias[0].previaUrl, url)
+  assert.equal(saida.midias[0].capaPreviaUrl, url)
+  assert.doesNotMatch(saida.midias[0].legenda, /98765/)
+})
+
+test('prévia da mídia v9: Range de vídeo/áudio servido pela API', () => {
+  assert.deepEqual(intervaloPrevia('bytes=0-99', 1000), { inicio: 0, fim: 99 })
+  assert.deepEqual(intervaloPrevia('bytes=900-', 1000), { inicio: 900, fim: 999 })
+  assert.deepEqual(intervaloPrevia('bytes=-100', 1000), { inicio: 900, fim: 999 })
+  assert.deepEqual(intervaloPrevia('bytes=0-9999', 1000), { inicio: 0, fim: 999 })
+  assert.equal(intervaloPrevia('bytes=1000-', 1000), null)
+  assert.equal(intervaloPrevia(undefined, 1000), null)
+  assert.equal(intervaloPrevia('items=0-1', 1000), null)
+})
+
+test('prévia da mídia v9: super prompt, catálogo e OpenAPI mandam mostrar à dona, nunca ao cliente', () => {
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /previaUrl/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /15 minutos/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /nunca mande o link ao cliente/)
+  const api = openApiPonteMuse() as any
+  assert.match(api.paths['/pro-labore/muse-pessoal/acoes/midias'].get.summary, /previaUrl/)
+  for (const chave of ['whatsapp', 'disparo']) {
+    const aba = ABAS_MUSE.find(a => a.chave === chave)
+    assert.match(aba?.descricao ?? '', /previaUrl/, chave)
+  }
 })

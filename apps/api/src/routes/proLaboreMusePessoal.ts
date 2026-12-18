@@ -49,7 +49,8 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { aplicarCadenciaAgente, controlarDisparoAgente, criarDisparoAgente, enviarWhatsappAgente, listarMidiasAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, criarDisparoAgente, enviarWhatsappAgente, listarMidiasAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { intervaloPrevia } from '../lib/musePessoalPreviaMidia'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -589,6 +590,16 @@ function exigeAba(aba: string) {
 }
 const basePonte = [limitePonte, authMusePessoal]
 
+/** Gate por qualquer uma das abas (biblioteca: disparo OU assistente). */
+function exigeAbaQualquer(abas: string[]) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const c = req.musePessoal!
+    if (abas.some(aba => acessoAbaMuse(aba, c).disponivel)) { next(); return }
+    await auditar({ tokenId: c.tokenId, usuarioId: c.usuarioId, pessoa: c.pessoaChave, rota: abas.join('|'), resultado: 'NEGADO_MODULO' }).catch(() => undefined)
+    res.status(403).json({ error: 'Seu acesso não inclui a biblioteca comercial. Peça ao gestor para liberar Disparo ou Assistente.', catalogo: '/pro-labore/muse-pessoal/catalogo' })
+  }
+}
+
 /** Parâmetros comuns validados: período, limite, cursor, q e filtros. */
 function paramsPonte(req: Request, res: Response, periodoPadrao = '30d'): ParamsPonte | null {
   const periodo = resolverPeriodoMuse(req.query.periodo, new Date(), periodoPadrao)
@@ -942,8 +953,46 @@ async function responderAcao(req: Request, res: Response, rota: string, fn: () =
   if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
   res.status(r.status).json(mascararProfundo(r.dados ?? { ok: true }))
 }
-router.get('/muse-pessoal/acoes/midias', ...basePonte, exigeAba('disparo'), async (req, res) => {
-  await responderAcao(req, res, 'acoes/midias', () => listarMidiasAgente(req.musePessoal!))
+router.get('/muse-pessoal/acoes/midias', ...basePonte, exigeAbaQualquer(['disparo', 'whatsapp']), async (req, res) => {
+  const origem = `${req.protocol}://${req.get('host') ?? ''}`
+  await responderAcao(req, res, 'acoes/midias', () => listarMidiasAgente(req.musePessoal!, origem))
+})
+// Prévia temporária (Doutrina v9): a dona abre o link que o agente mostrou,
+// sem chave pessoal — quem autentica é o token assinado de 15 min amarrado
+// à mídia e à pessoa (rechecado em abrirPreviaMidia, módulo inclusive).
+// Sem cache, sem referrer, inline: imagem/vídeo/áudio/documento abrem no
+// navegador; vídeo/áudio servidos pela API aceitam Range.
+const limitePrevia = rateLimit({
+  windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `previa:${ipKeyGenerator(req.ip ?? '')}`,
+  message: { error: 'Muitas aberturas de prévia. Aguarde um minuto.' },
+})
+router.get('/muse-pessoal/acoes/midias/:id/previa', limitePrevia, async (req, res) => {
+  semCache(res)
+  res.set('Referrer-Policy', 'no-referrer')
+  res.set('X-Content-Type-Options', 'nosniff')
+  const r = await abrirPreviaMidia(String(req.params.id), req.query.token)
+    .catch(() => ({ ok: false, status: 502, erro: 'Não consegui abrir a prévia agora.' } as const))
+  await auditar({
+    usuarioId: null, pessoa: r.ok ? r.pessoa : null,
+    rota: 'acoes/midias/previa', resultado: r.ok ? 'PREVIA_ABERTA' : 'PREVIA_NEGADA',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  if (r.tipo === 'redirecionar') { res.redirect(302, r.url); return }
+  const nomeSeguro = r.nome.replace(/[^\w.\- ()À-ú]/g, '').slice(0, 120) || 'arquivo'
+  res.set('Content-Type', r.mime)
+  res.set('Content-Disposition', `inline; filename="${nomeSeguro}"; filename*=UTF-8''${encodeURIComponent(r.nome)}`)
+  res.set('Accept-Ranges', 'bytes')
+  const intervalo = intervaloPrevia(req.headers.range, r.dados.length)
+  if (intervalo) {
+    res.status(206)
+    res.set('Content-Range', `bytes ${intervalo.inicio}-${intervalo.fim}/${r.dados.length}`)
+    res.set('Content-Length', String(intervalo.fim - intervalo.inicio + 1))
+    res.end(r.dados.subarray(intervalo.inicio, intervalo.fim + 1))
+    return
+  }
+  res.set('Content-Length', String(r.dados.length))
+  res.end(r.dados)
 })
 router.post('/muse-pessoal/acoes/whatsapp', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp', () => enviarWhatsappAgente(req.musePessoal!, req.body ?? {}))
@@ -959,7 +1008,7 @@ router.post('/muse-pessoal/acoes/disparo/:id/controlar', ...basePonte, exigeAba(
 })
 
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo (Doutrina v8).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio (Doutrina v9).' })
 })
 
 export default router
