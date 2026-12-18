@@ -127,6 +127,9 @@ function smPodeAbrir(acessos: Record<string, string> | undefined, pathname: stri
 }
 
 const CHAVE_SIDEBAR_COLAPSADA = 'pl_sidebar_colapsada'
+// Telas novas (18/12, pedido do João): o menu lateral fica escondido e a visão geral do Pergunte é a
+// navegação principal. O menu abre como gaveta pelo botão do topo e pode ser fixado de volta ao lado.
+const CHAVE_MENU_FIXO = 'pl_menu_lateral_fixo'
 const iniciaisDe = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map(p => p.charAt(0).toUpperCase()).join('') || '?'
 const CHAVE_GRUPOS_COLAPSADOS = 'pl_sidebar_grupos_colapsados'
 
@@ -150,6 +153,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   // própria preferência salva, lida só depois de montar pra não conflitar
   // com a renderização inicial do servidor (que não tem acesso ao localStorage).
   const [sidebarColapsada, setSidebarColapsada] = useState(false)
+  const [menuFixo, setMenuFixo] = useState(false)
   // Apresentação ao vivo agora (aba Reuniões): selo no menu pra equipe
   // descobrir que começou, de qualquer tela do sistema.
   const [reunioesAoVivo, setReunioesAoVivo] = useState(0)
@@ -233,12 +237,17 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (localStorage.getItem(CHAVE_SIDEBAR_COLAPSADA) === '1') setSidebarColapsada(true)
+    if (localStorage.getItem(CHAVE_MENU_FIXO) === '1') setMenuFixo(true)
     const salvos = localStorage.getItem(CHAVE_GRUPOS_COLAPSADOS)
     if (salvos) {
       try { setGruposColapsados(JSON.parse(salvos)) } catch { /* ignora preferência corrompida */ }
     }
   }, [])
 
+  function fixarMenu(fixo: boolean) {
+    setMenuFixo(fixo); setMenuAberto(false)
+    try { localStorage.setItem(CHAVE_MENU_FIXO, fixo ? '1' : '0') } catch { /* sem armazenamento: vale só nesta visita */ }
+  }
   function alternarSidebar() {
     setSidebarColapsada(atual => {
       const novo = !atual
@@ -349,6 +358,10 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const paginaAtual = itemAtual && bate(pathname, itemAtual.href) ? paginasVisiveis.find(p => p.href === itemAtual.href) : undefined
   const grupoAtual = nova ? abaAtual?.grupo ?? null : grupos.find(g => g.items.includes(itemDoMenuAtual as NavItem))?.label ?? null
   const abasDoTopo = !nova && itemDoMenuAtual?.abas && itemDoMenuAtual.abas.length > 1 ? itemDoMenuAtual.abas : null
+  const semLateral = nova && !menuFixo
+  const chaveDoGrupo = grupoAtual === 'Inteligência' ? 'inteligencia' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
+  // Sem o menu ao lado, as abas irmãs da área aparecem numa faixa no alto (o Pergunte já mostra a visão geral).
+  const abasDoGrupo = semLateral && !pathname.startsWith('/pro-labore/pergunte') ? ((gruposNovos.find(g => g.label === grupoAtual)?.items.length ?? 0) > 1 ? gruposNovos.find(g => g.label === grupoAtual)!.items : null) : null
   const temPagina = (item: NavItem, href: string) => paginasDo(item).some(p => p.href === href)
   // Menu pelos 9 módulos (17/11): selos somados no módulo fechado; o módulo da página aberta fica aberto.
   const contagem = (item: NavItem) => (temPagina(item, '/pro-labore/leads') ? followsDia.atrasados + followsDia.hoje : 0) + (temPagina(item, '/pro-labore/ligacoes') ? ligacoesDia.atrasadas + ligacoesDia.hoje : 0) + (item.href === '/pro-labore/reunioes' && reunioesAoVivo === 0 ? pedidosReuniao : 0) + (item.href === '/pro-labore/disparo' ? disparoAprovar : 0)
@@ -364,7 +377,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const rotuloPapel = usuario.papel === 'SUPERVISOR' ? 'supervisor' : usuario.papel === 'VENDEDOR' ? 'vendedor' : usuario.papel === 'SOCIAL_MEDIA' ? 'social media' : null
 
   return (
-    <div className="pl-app-shell">
+    <div className={`pl-app-shell${semLateral ? ' pl-sem-lateral' : nova ? ' pl-menu-fixo' : ''}`}>
       {nova && <><PaisagemNoite className="pl-fundo-app" /><div className="pl-fundo-veu" aria-hidden="true" /></>}
       <aside className={`pl-sidebar ${menuAberto ? 'open' : ''} ${sidebarColapsada ? 'collapsed' : ''}`}>
         <div className="pl-sidebar-brand">
@@ -376,9 +389,9 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             className="pl-sidebar-collapse-toggle"
-            onClick={alternarSidebar}
-            aria-label={sidebarColapsada ? 'Expandir menu' : 'Recolher menu'}
-            title={sidebarColapsada ? 'Expandir menu' : 'Recolher menu'}
+            onClick={semLateral ? () => fixarMenu(true) : alternarSidebar}
+            aria-label={semLateral ? 'Fixar o menu ao lado' : sidebarColapsada ? 'Expandir menu' : 'Recolher menu'}
+            title={semLateral ? 'Fixar o menu ao lado' : sidebarColapsada ? 'Expandir menu' : 'Recolher menu'}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" />
@@ -535,11 +548,20 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
 
       <div className="pl-main">
         <header className="pl-topbar-v2">
-          <button type="button" className="pl-menu-toggle" onClick={() => setMenuAberto(true)} aria-label="Abrir menu" aria-expanded={menuAberto}>
+          <div className="pl-topo-esq">
+          <button type="button" className="pl-menu-toggle" onClick={() => (nova && menuFixo ? fixarMenu(false) : setMenuAberto(true))} aria-label={nova && menuFixo ? 'Esconder o menu' : 'Abrir menu'} title={nova && menuFixo ? 'Esconder o menu' : 'Menu'} aria-expanded={menuAberto} data-abrir-menu>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
+          {semLateral && (
+            <Link href="/pro-labore/pergunte" className="pl-topo-marca" title="Visão geral do ARIES" aria-label="Visão geral do ARIES" data-topo-visao>
+              <AriesBrandMark size={24} />
+            </Link>
+          )}
           <div className="pl-breadcrumb">
-            <span>{grupoAtual ?? 'ARIES'}</span>
+            {semLateral && chaveDoGrupo && !pathname.startsWith('/pro-labore/pergunte')
+              ? <Link href={`/pro-labore/pergunte?area=${chaveDoGrupo}`} title={`Ver ${grupoAtual} na visão geral`} data-topo-area>{grupoAtual}</Link>
+              : <span>{grupoAtual ?? 'ARIES'}</span>}
+          </div>
           </div>
           <div className="pl-topo-titulo" aria-live="polite">
             {nova ? abaAtual?.nome ?? 'ARIES' : itemDoMenuAtual?.label ?? 'ARIES'}
@@ -579,6 +601,16 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               {isDono && <AvisoBanco />}
               {nivelAtual === 'VER' && itemAtual?.modulo !== 'painel' && (
                 <div className="pl-alert pl-so-ver" role="status">{AVISO_SO_VER[itemAtual!.modulo!] ?? `Seu acesso a ${itemAtual!.label} é só para ver: dá para consultar, mas não mudar nada.`}</div>
+              )}
+              {!abasDoTopo && abasDoGrupo && (
+                <nav className="pl-hub-abas pl-abas-grupo" aria-label={grupoAtual ?? 'Abas'} data-abas-grupo>
+                  {abasDoGrupo.map(a => (
+                    <Link key={a.href} href={a.href} className={a.href === abaAtual?.href ? 'ativo' : ''} aria-current={a.href === abaAtual?.href ? 'page' : undefined}>
+                      {a.label}
+                      {contagem(a) > 0 && <span className="pl-hub-abas-n">{contagem(a)}</span>}
+                    </Link>
+                  ))}
+                </nav>
               )}
               {abasDoTopo && (
                 <nav className="pl-hub-abas" aria-label={itemDoMenuAtual!.label} data-abas-topo>

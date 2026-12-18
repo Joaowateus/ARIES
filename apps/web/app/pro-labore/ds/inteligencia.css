@@ -253,3 +253,24 @@ button.ar-ck-nova:disabled { opacity: .6; cursor: progress; }
 .ar-ck-nota-t b { min-width: 0; flex: 1 1 auto; }
 .ar-ck-painel { min-width: 0; }
 .ar-ck-item span { min-width: 0; }
+
+/* ===== Telas novas sem o menu ao lado (18/12): gaveta pelo topo, visão geral como navegação ===== */
+.pl-sem-lateral .pl-menu-toggle, .pl-menu-fixo .pl-menu-toggle { display: flex; }
+.pl-sem-lateral .pl-sidebar-close { display: flex; }
+.pl-sem-lateral .pl-sidebar {
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; width: min(280px, 86vw) !important; height: 100vh; margin: 0;
+  padding: 12px 10px 10px !important; background: var(--pl-bg) !important; border-right: 1px solid var(--pl-border);
+  box-shadow: 24px 0 60px -30px rgba(0, 0, 0, .7); transform: translateX(-102%); transition: transform .22s ease; overflow-y: auto;
+}
+.pl-sem-lateral .pl-sidebar.open { transform: translateX(0); }
+.pl-sem-lateral .pl-sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(4, 6, 14, .55); z-index: 35; }
+.pl-sem-lateral .pl-sidebar.collapsed { width: min(280px, 86vw) !important; }
+@media (min-width: 981px) { .pl-sem-lateral .pl-main { margin-left: 8px; } }
+.pl-topo-marca { display: inline-flex; align-items: center; border-radius: 8px; padding: 2px; transition: box-shadow .18s; }
+.pl-topo-marca:hover, .pl-topo-marca:focus-visible { box-shadow: 0 0 0 1px rgba(255, 154, 77, .45), 0 0 18px -4px rgba(255, 140, 60, .5); outline: none; }
+.pl-breadcrumb a { color: inherit; text-decoration: none; }
+.pl-breadcrumb a:hover { color: var(--pl-ink-1); text-decoration: underline; text-underline-offset: 3px; }
+.pl-abas-grupo { margin-bottom: 14px; }
+@media (prefers-reduced-motion: reduce) { .pl-sem-lateral .pl-sidebar { transition: none; } }
+.pl-topo-esq { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pl-topo-esq .pl-breadcrumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
