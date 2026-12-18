@@ -136,7 +136,7 @@ export async function lerCalendarioSocial(ctx: CtxPonte, mesPedido: unknown) {
   if (!podeSM(ctx, 'producao', 'LEITURA')) return { erro: 'SEM_MODULO' as const }
   const mes = typeof mesPedido === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesPedido) ? mesPedido : diaLocal(new Date()).slice(0, 7)
   const cal = await calendarioDoMes(ctx.usuarioId, mes, { podeArrastar: podeSM(ctx, 'producao', 'COMPLETO') })
-  return mascararProfundo({ mes, ...cal })
+  return mascararProfundo({ ...cal, mes })
 }
 
 export async function lerAtendimentoSocial(ctx: CtxPonte, p: ParamsPonte) {
@@ -219,7 +219,7 @@ export async function lerDesempenhoSocial(ctx: CtxPonte, p: ParamsPonte) {
   ])
   const filtrada = filtrarParaOPapel(analise, contextoSMDaPonte(ctx))
   return mascararProfundo(semDinheiro({
-    conectado: true, ...filtrada,
+    ...filtrada, conectado: true,
     hierarquia: hierarquiaDasMetricas(filtrada).filter(h => !['vendas', 'mql', 'leads'].includes(h.chave)),
     sinais: sinaisDoPeriodo(analise, config),
     reelsDiagnostico: diagnosticoDosReels(analise),
