@@ -14,10 +14,10 @@ function Conteudo() {
   return (
     <div>
       <Cabecalho aba={aba} />
-      <div style={{ maxWidth: 860 }}>
+      <PergunteChat inicial={q} />
+      <div style={{ maxWidth: 860, margin: '0 auto' }}>
         {/* Briefing de hoje e playbook da semana saíram da tela a pedido do João (17/12); os componentes seguem nos arquivos. */}
         {/* A esfera e o chat abrem a tela (visual da área Inteligência, 17/12). O "Debata com seu agente" saiu: o próprio Pergunte agora usa o briefing, os gargalos, a fila e a memória de quem pergunta. */}
-        <PergunteChat inicial={q} />
         <AnotacoesQueEnsinam />
         <PonteMusePessoal />
         <Detalhes titulo="Como o ARIES responde">
