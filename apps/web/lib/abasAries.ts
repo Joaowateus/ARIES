@@ -64,6 +64,8 @@ export const ABAS: AbaAries[] = [
   { chave: 'central-conhecimento', nome: 'Central de Conhecimento', grupo: 'Inteligência', href: '/pro-labore/aba/central-conhecimento', paraQuem: 'Todos', pergunta: 'O que o ARIES sabe sobre isto, e de onde vem?', acaoPrincipal: 'Pesquisar ou perguntar', numeros: [], lente: 'base-conhecimento', proprio: true, tambem: ['/pro-labore/aba/base-conhecimento'] },
   { chave: 'anotacoes', nome: 'Anotações', grupo: 'Inteligência', href: '/pro-labore/anotacoes', paraQuem: 'Todos', pergunta: 'Onde guardo minhas ideias e planos?', acaoPrincipal: 'Escrever ou transformar em ação', numeros: [], lente: 'anotacoes', modulo: 'anotacoes' },
   // Sistema
+  // Meu ARIES (18/12): perguntas rápidas, anotações, atalhos e as configurações do agente de cada um (todos os papéis).
+  { chave: 'meu-aries', nome: 'Meu ARIES', grupo: 'Sistema', href: '/pro-labore/meu-aries', paraQuem: 'Todos', pergunta: 'Como eu ajusto o meu agente e os meus atalhos?', acaoPrincipal: 'Ajustar o meu ARIES', numeros: [], lente: 'pergunte', proprio: true },
   { chave: 'configuracoes', nome: 'Configurações', grupo: 'Sistema', href: '/pro-labore/configuracoes', paraQuem: 'Dono', pergunta: 'Como o sistema está configurado?', acaoPrincipal: 'Ajustar e conectar', numeros: [], lente: 'configuracoes', papeis: ['DONO'], tambem: ['/pro-labore/equipe/acessos'] },
 ]
 // 17/12: Inteligência acima do Início, a pedido do João (é a primeira tela ao entrar).

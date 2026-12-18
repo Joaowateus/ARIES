@@ -112,7 +112,7 @@ const ICONE_ABA: Record<string, NavIconName> = {
   hoje: 'home', disparo: 'chat', pergunte: 'spark', 'central-ultron': 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
   'estoque-demanda': 'cart', 'pos-venda': 'file', trafego: 'funnel', 'social-media': 'at', 'origem-vendas': 'chart', equipe: 'users', desenvolvimento: 'compass',
   'rotina-auditoria': 'shield', ocorrencias: 'flag', reunioes: 'mic', 'vendas-pagamentos': 'cart', financeiro: 'wallet', 'metas-premissas': 'chart',
-  'plano-crescimento': 'chart', relatorios: 'file', playbook: 'notebook', 'central-conhecimento': 'notebook', anotacoes: 'notebook', configuracoes: 'gear',
+  'plano-crescimento': 'chart', relatorios: 'file', playbook: 'notebook', 'central-conhecimento': 'notebook', anotacoes: 'notebook', configuracoes: 'gear', 'meu-aries': 'spark',
 }
 const paginasDo = (item: NavItem): NavPagina[] => item.abas ?? [item]
 const bate = (pathname: string, href: string) => pathname === href || (href !== '/pro-labore' && pathname.startsWith(`${href}/`))
@@ -642,7 +642,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
               <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
                 <AriesUi>{nova && abaAtual && !abaAtual.proprio && !pathname.startsWith('/pro-labore/aba/') ? <TelaPadrao aba={abaAtual}>{children}</TelaPadrao> : children}</AriesUi>
-                {nova && !pathname.startsWith('/pro-labore/pergunte') && <AtalhoAries /> /* na própria aba Pergunte o atalho flutuante cobria o botão Perguntar */}
+                {(nova || pathname.startsWith('/pro-labore/pergunte')) && <AtalhoAries /> /* no Pergunte é o jeito de perguntar na visão geral; some quando a conversa abre (CSS) */}
               </TelasContext.Provider>
               </ParaHojeContext.Provider>
               </NavAbasContext.Provider>

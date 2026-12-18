@@ -4,14 +4,12 @@
 // 1. a esfera do ARIES no centro, com anéis de painel e as áreas do sistema em órbita
 //    (só as que a pessoa vê). Clicar numa área abre o "foco": a área sobe para o centro e as
 //    abas dela (as mesmas do menu lateral) se abrem em ramificações; clicar numa aba abre a tela;
-// 2. painel de perguntas rápidas (canto esquerdo);
-// 3. painel das anotações (canto direito), com atalho para criar uma nova;
-// 4. barra de baixo com o campo de pergunta e os atalhos da Inteligência.
+// Perguntas rápidas, anotações, atalhos e as configurações do agente ficam em Configurações → Meu ARIES
+// (pedido do João, 18/12). Para perguntar: o botão "Perguntar ao ARIES" no alto ou o ✦ flutuante (Ctrl+J).
 // Quando a conversa começa, o PergunteChat volta ao layout de chat.
 import Link from 'next/link'
 import { useContext, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { proLaboreApi, type CpAnotacaoPergunte } from '@/lib/proLaboreApi'
+import { useSearchParams } from 'next/navigation'
 import { ABAS } from '@/lib/abasAries'
 import { NavIcon, type NavIconName } from '../../icons'
 import { EsferaAries } from './EsferaAries'
@@ -28,33 +26,15 @@ const AREAS: Record<string, { cor: string; pergunta: string }> = {
   produtos: { cor: '#a78bfa', pergunta: 'Quais modelos estão vendendo mais este mês?' },
   equipe: { cor: '#38bdf8', pergunta: 'Como está a equipe em relação à meta do mês?' },
   relatorios: { cor: '#d6c48a', pergunta: 'Faça um resumo do mês até agora.' },
-  sistema: { cor: '#9aa4b2', pergunta: 'Como o sistema está configurado?' },
+  sistema: { cor: '#9aa4b2', pergunta: 'Como eu ajusto o meu ARIES e o sistema?' },
 }
-
-const RAPIDAS: Array<{ texto: string; area: string }> = [
-  { texto: 'Por onde eu começo hoje?', area: 'inicio' },
-  { texto: 'Quanto falta para eu bater a meta?', area: 'equipe' },
-  { texto: 'Onde eu estou travando?', area: 'crm' },
-  { texto: 'Como está a previsão de fechamento do mês?', area: 'comercial' },
-]
-const MUNDO = 'Como funciona o financiamento com CNH em processo?'
-
-const DOCK: Array<{ chave: string; icone: string }> = [
-  { chave: 'recomendacoes', icone: 'brilho' },
-  { chave: 'playbook', icone: 'aspas' },
-  { chave: 'central-conhecimento', icone: 'relatorios' },
-  { chave: 'anotacoes', icone: 'nota' },
-  { chave: 'central-ultron', icone: 'conversa' },
-]
 
 const grupoDe = (chave: string) => chave === 'sistema' ? 'Sistema' : MODULOS.find(x => x.chave === chave)?.grupo ?? ''
 const icoDe = (chave: string) => chave === 'sistema' ? 'engrenagem' : chave
 
-export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando }: {
+export function CockpitAries({ saudacao, perguntar, carregando }: {
   saudacao: string
   perguntar: (q: string) => void
-  texto: string
-  setTexto: (t: string) => void
   carregando: boolean
 }) {
   const visiveis = useContext(NavModulosContext) ?? MODULOS
@@ -65,12 +45,11 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
     : ABAS.filter(a => a.grupo === grupoDe(chave)).map(a => ({ href: a.href, nome: a.nome, icone: 'file', pendentes: 0, subs: [] as Array<{ href: string; nome: string; pendentes: number }> }))
   // Sistema (Configurações) não é um módulo da tela inicial, mas entra na órbita para toda aba ter caminho.
   const sistema = abasCtx?.find(g => g.grupo === 'Sistema')?.itens[0]
-  const areas = [...visiveis.filter(m => AREAS[m.chave] && m.chave !== 'inteligencia'), ...(sistema ? [{ chave: 'sistema', nome: 'Sistema', href: sistema.href, rota: 'Configurações' }] : [])]
+  const areas = [...visiveis.filter(m => AREAS[m.chave] && m.chave !== 'inteligencia'), ...(sistema ? [{ chave: 'sistema', nome: 'Configurações', href: sistema.href, rota: 'Configurações' }] : [])]
   const temInteligencia = visiveis.some(m => m.chave === 'inteligencia')
   const navegaveis = [...(temInteligencia ? ['inteligencia'] : []), ...areas.map(a => a.chave)]
   const totalTelas = navegaveis.reduce((n, c) => n + abasDe(c).reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0), 0)
   // A área aberta fica no endereço (?area=crm): voltar de uma aba ou recarregar reabre a mesma área.
-  const router = useRouter()
   const params = useSearchParams()
   const areaUrl = params.get('area')
   const [focoEstado, setFocoEstado] = useState<string | null>(areaUrl && AREAS[areaUrl] ? areaUrl : null)
@@ -83,15 +62,6 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
     window.history.replaceState(null, '', url.pathname + url.search)
     return novo
   })
-  const [criando, setCriando] = useState(false)
-  async function novaAnotacao() {
-    if (criando) return
-    setCriando(true)
-    try { const n = await proLaboreApi.notas.criar({ pastaId: null }); router.push(`/pro-labore/anotacoes?nota=${n.id}`) }
-    catch { router.push('/pro-labore/anotacoes') }
-  }
-  const [notas, setNotas] = useState<CpAnotacaoPergunte[] | null>(null)
-  useEffect(() => { proLaboreApi.copiloto.anotacoesPergunte().then(setNotas).catch(() => setNotas([])) }, [])
   useEffect(() => {
     if (!foco) return
     const tecla = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; const url = new URL(window.location.href); url.searchParams.delete('area'); window.history.replaceState(null, '', url.pathname + url.search); setFocoEstado(null) }
@@ -130,6 +100,9 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
           <>
             <h2>Visão geral</h2>
             <p>{saudacao} · {navegaveis.length} áreas e {totalTelas} telas conectadas ao ARIES</p>
+            <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
+              <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
+            </button>
           </>
         )}
       </header>
@@ -201,52 +174,6 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
         </div>
       )}
 
-      {/* 2 · perguntas rápidas */}
-      <aside className="ar-ck-painel ar-ck-esq" aria-label="Perguntas rápidas">
-        <div className="ar-ck-painel-topo"><Ico n="brilho" className="ar-ck-mini" /><b>Perguntas rápidas</b></div>
-        <div className="ar-ck-sub">{foco ? `Sobre ${nomeArea(foco)}` : 'Sobre a operação'}</div>
-        {foco && (
-          <button type="button" className="ar-ck-item" onClick={() => perguntar(AREAS[foco].pergunta)} disabled={carregando}>
-            <span>{AREAS[foco].pergunta}</span><em><i style={{ background: corFoco }} />{nomeArea(foco)}</em>
-          </button>
-        )}
-        {RAPIDAS.filter(r => !foco || r.texto !== AREAS[foco].pergunta).slice(0, foco ? 3 : 4).map(r => (
-          <button key={r.texto} type="button" className="ar-ck-item" onClick={() => perguntar(r.texto)} disabled={carregando}>
-            <span>{r.texto}</span>
-            {nomeArea(r.area) && <em><i style={{ background: AREAS[r.area].cor }} />{nomeArea(r.area)}</em>}
-          </button>
-        ))}
-        <div className="ar-ck-sub">Sobre o mundo</div>
-        <button type="button" className="ar-ck-item" onClick={() => perguntar(MUNDO)} disabled={carregando}><span>{MUNDO}</span></button>
-      </aside>
-
-      {/* 3 · anotações */}
-      <aside className="ar-ck-painel ar-ck-dir" aria-label="Anotações">
-        <div className="ar-ck-painel-topo">
-          <Ico n="nota" className="ar-ck-mini" /><b>Anotações</b>{notas && <span className="ar-ck-conta">{notas.length}</span>}
-          <button type="button" className="ar-ck-nova" onClick={() => void novaAnotacao()} disabled={criando} data-nova-anotacao><Ico n="mais" className="ar-ck-mini" />{criando ? 'Criando…' : 'Nova'}</button>
-        </div>
-        {notas === null && <p className="ar-ck-vazio">Carregando…</p>}
-        {notas?.length === 0 && <p className="ar-ck-vazio">Nenhuma anotação ainda. Anote algo e escolha se ela ensina o ARIES.</p>}
-        {notas?.slice(0, 3).map(nt => (
-          <Link key={nt.id} href={`/pro-labore/anotacoes?nota=${nt.id}`} className="ar-ck-nota" title={nt.titulo || 'Sem título'}>
-            <span className="ar-ck-nota-t"><b>{nt.titulo || 'Sem título'}</b><em className={nt.ensinando ? 'sim' : ''}><i />{nt.ensinando ? 'Ensina o ARIES' : 'Só sua'}</em></span>
-            {nt.trecho && <span className="ar-ck-nota-x">{nt.trecho}</span>}
-          </Link>
-        ))}
-      </aside>
-
-      {/* 4 · barra: pergunta e atalhos da Inteligência */}
-      <div className="ar-ck-dock">
-        <form onSubmit={e => { e.preventDefault(); perguntar(texto) }} className="ar-ck-form">
-          <Ico n="brilho" className="ar-ck-mini" />
-          <input value={texto} onChange={e => setTexto(e.target.value)} placeholder={foco ? `Pergunte ao ARIES sobre ${nomeArea(foco)} ou qualquer coisa` : 'Pergunte qualquer coisa ao ARIES'} aria-label="Sua pergunta" maxLength={2000} data-pergunta-campo />
-          <button type="submit" className="pl-btn pl-btn-primary" disabled={carregando || texto.trim().length < 3} data-perguntar>Perguntar</button>
-        </form>
-        <nav className="ar-ck-atalhos" aria-label="Atalhos da Inteligência">
-          {DOCK.map(d => { const aba = ABAS.find(a => a.chave === d.chave); return aba && (!abasCtx || abasDe('inteligencia').some(x => x.href === aba.href)) ? <Link key={d.chave} href={aba.href} title={aba.nome} aria-label={aba.nome}><Ico n={d.icone} className="ar-ck-svg" /></Link> : null })}
-        </nav>
-      </div>
     </section>
   )
 }
