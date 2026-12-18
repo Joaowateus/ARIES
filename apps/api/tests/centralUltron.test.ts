@@ -123,7 +123,7 @@ test('livro de regras corporativas: precedência João > Ultron > diretivas > ag
   assert.deepEqual([...LIVRO_REGRAS_CORPORATIVAS.precedencia], ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'])
   const texto = LIVRO_REGRAS_CORPORATIVAS.regras.join(' ')
   for (const trecho of ['busca primeiro no ARIES/Ultron', 'proibido inventar número', 'escala para João/Ultron',
-    'Privacidade e isolamento', 'Sem WhatsApp para pessoas sem aprovação', 'Liberdade pessoal preservada']) {
+    'Privacidade e isolamento', 'WhatsApp comercial destravado (v8)', 'Liberdade pessoal preservada']) {
     assert.ok(texto.includes(trecho), trecho)
   }
 })
@@ -144,11 +144,11 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 7)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 8)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v7/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /24h sem janela comercial/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v8/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /WhatsApp comercial destravado/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /24h todos os dias, sem janela comercial/)
   assert.doesNotMatch(DOUTRINA_ARIES_BASE.leituraObrigatoria, /8h|horário comercial(?!.*sem)/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /confirma a versão lida/)
@@ -157,12 +157,12 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 8)
-  assert.equal(proximaVersaoDoutrina(2), 8)
-  assert.equal(proximaVersaoDoutrina(3), 8)
-  assert.equal(proximaVersaoDoutrina(7), 8)
+  assert.equal(proximaVersaoDoutrina(null), 9)
+  assert.equal(proximaVersaoDoutrina(2), 9)
+  assert.equal(proximaVersaoDoutrina(3), 9)
+  assert.equal(proximaVersaoDoutrina(8), 9)
   const ok = validarPublicacaoDoutrina({
-    titulo: 'Doutrina ARIES v7', regras: '- regra um\n- regra dois',
+    titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
   })
   assert.equal(ok.ok, true)
@@ -171,7 +171,7 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
 
 import { CONSULTA_AUTOMATICA_DIRETIVAS, SUPER_PROMPT_AGENTE_ARIES, proximaConsultaDiretivas } from '../src/lib/centralUltron'
 
-test('consulta automática v7: alvo 1 minuto 24h sem janela comercial, limite honesto e super prompt', () => {
+test('consulta automática v8: alvo 1 minuto 24h sem janela comercial, limite honesto e super prompt', () => {
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.alvoSegundos, 60)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.proximaConsultaSegundos, 60)
   assert.equal(CONSULTA_AUTOMATICA_DIRETIVAS.endpointLeve, 'GET /pro-labore/muse-pessoal/diretivas/pendentes')
@@ -202,12 +202,12 @@ test('consulta automática v7: alvo 1 minuto 24h sem janela comercial, limite ho
     /diretivas\/pendentes/, /GET \/pro-labore\/muse-pessoal\/diretivas\b/,
     /"acao":"RECEBIDA"/, /"acao":"CONCLUIDA"/, /doutrina\/confirmar/,
     /NUNCA INVENTAR/, /P1/, /AGENTE ↔ AGENTE SÓ PELA CENTRAL/,
-    /SEM WHATSAPP PARA PESSOAS SEM APROVAÇÃO/, /LIBERDADE PESSOAL/,
+    /WHATSAPP COMERCIAL DESTRAVADO/, /LIBERDADE PESSOAL/,
     /Se a plataforma não permitir 1 minuto/, /cadência real/,
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 7)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 8)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
@@ -229,13 +229,38 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.ok(api.paths['/pro-labore/muse-pessoal/doutrina/confirmar'].post)
   assert.ok(api.paths['/pro-labore/muse-pessoal/mensagens'].post)
   assert.ok(api.paths['/pro-labore/muse-pessoal/mensagens/{id}/confirmar'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/midias'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/cadencia'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/disparo'].post)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/disparo/{id}/controlar'].post)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /acoes\/whatsapp/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /pedidoDona: true/)
+  assert.doesNotMatch(SUPER_PROMPT_AGENTE_ARIES, /SEM WHATSAPP PARA PESSOAS SEM APROVAÇÃO/)
   assert.ok(operacoesPonteMuse().some(o => o.metodo === 'POST' && o.caminho.endsWith('/doutrina/confirmar')))
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /CONSENTIMENTO E LEALDADE/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
-  assert.equal(api.info.version, '7.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v7/)
+  assert.equal(api.info.version, '8.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v8/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
+})
+
+import { pedidoDaDona, validarWhatsappAgente } from '../src/lib/centralUltron'
+
+test('ações comerciais v8: só a pedido direto da dona, destino do CRM/conversa', () => {
+  assert.equal(pedidoDaDona({ pedidoDona: true }), true)
+  assert.equal(pedidoDaDona({}), false)
+  assert.equal(validarWhatsappAgente({ leadId: 'l1', texto: 'Oi' }).ok, false)
+  assert.equal(validarWhatsappAgente({ pedidoDona: true, texto: 'Oi' }).ok, false)
+  assert.equal(validarWhatsappAgente({ pedidoDona: true, leadId: 'l1' }).ok, false)
+  const ok = validarWhatsappAgente({ pedidoDona: true, leadId: 'l1', midiaId: 'm1', legenda: 'Olha essa' })
+  assert.equal(ok.ok, true)
+  if (ok.ok) assert.equal(ok.dados.midiaId, 'm1')
+  const abaW = ABAS_MUSE.find(a => a.chave === 'whatsapp')
+  assert.ok(abaW?.endpoints.some(e => e.includes('/acoes/whatsapp')))
+  const abaD = ABAS_MUSE.find(a => a.chave === 'disparo')
+  assert.ok(abaD?.endpoints.some(e => e.includes('/acoes/disparo')))
 })

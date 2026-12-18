@@ -2,8 +2,7 @@
 
 // Central Ultron: o Ultron é o centro na relação com o sistema. O dono (ou o
 // supervisor) envia diretivas para uma pessoa, a equipe ou todos; cada pessoa
-// vê as suas aqui e o Muse pessoal dela lê/confirma pela ponte. Sem WhatsApp
-// da equipe nesta etapa: a entrega é sistema + agente lendo a ponte.
+// vê as suas aqui e o Muse pessoal dela lê/confirma pela ponte. WhatsApp comercial destravado a pedido da dona (v8).
 import { useEffect, useState, type FormEvent } from 'react'
 import { abaPorChave } from '@/lib/abasAries'
 import { proLaboreApi, type CentralUltronDiretiva, type CentralUltronPainel } from '@/lib/proLaboreApi'
@@ -89,7 +88,7 @@ export default function CentralUltronPage() {
         pessoaId: alvoMsg === 'PESSOA' ? pessoaMsg : null,
       })
       setAssuntoMsg(''); setTextoMsg('')
-      setAviso(`Mensagem enviada ao agente de ${r.mensagens.length} ${r.mensagens.length === 1 ? 'pessoa' : 'pessoas'} pela Central (auditado, sem WhatsApp).`)
+      setAviso(`Mensagem enviada ao agente de ${r.mensagens.length} ${r.mensagens.length === 1 ? 'pessoa' : 'pessoas'} pela Central (auditado).`)
       await carregar()
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível enviar a mensagem') }
   }
@@ -289,7 +288,7 @@ export default function CentralUltronPage() {
             <div className="pl-card-title">Mensagens entre agentes</div>
             <div className="pl-card-sub">
               Canal mediado pela Central, auditado{painel.veAuditoriaMensagens ? ' — você vê a auditoria completa' : ' — você vê as suas'}.
-              Sem WhatsApp para pessoas sem aprovação. {painel.resumo.mensagensPendentes} pendente(s) para o seu agente.
+              WhatsApp comercial destravado a pedido direto da dona (Doutrina v8). {painel.resumo.mensagensPendentes} pendente(s) para o seu agente.
             </div>
             <form onSubmit={ev => void enviarMensagem(ev)} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
               <input className="pl-input" value={assuntoMsg} onChange={e => setAssuntoMsg(e.target.value)} placeholder="Assunto para o agente da pessoa" aria-label="Assunto da mensagem entre agentes" maxLength={140} required />
@@ -341,7 +340,7 @@ export default function CentralUltronPage() {
             <li>Diretiva tem precedência operacional sobre sugestão do agente. Informação do sistema, o agente busca primeiro no ARIES/Ultron pela ponte; a conversa pessoal continua livre.</li>
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
-            <li>Doutrina ARIES v7: consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
+            <li>Doutrina ARIES v8: WhatsApp comercial destravado a pedido da dona; consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
             <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>

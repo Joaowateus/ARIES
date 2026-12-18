@@ -221,3 +221,25 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
 - Se a plataforma Muse não permitir 1 minuto, o agente usa o **menor intervalo possível e declara a cadência real** criada; nunca promete loop contínuo ocioso nem cadência que não criou.
 - Doutrina base, livro de regras, super prompt (Central Ultron e Pergunte), catálogo e OpenAPI (`7.0.0`) sobem para a v7; quem confirmou a v6 fica desatualizado até reler e confirmar a v7. `proximaConsultaSegundos` continua 60 e `consultaAutomatica.janelaConsulta` substitui `horarioComercial`.
 - Sem migration e sem WhatsApp para a equipe. Rollback: reverter o merge (volta à v6, janela seg–sáb 8h–18h).
+
+
+## Doutrina v8 — WhatsApp comercial destravado a pedido da dona (18/12/2026)
+
+- Decisão do João: tirar as limitações dos agentes pessoais. A pedido direto
+  da dona na conversa (`pedidoDona: true`), o agente envia WhatsApp comercial
+  (texto, imagem, vídeo, áudio, documento da biblioteca) para lead/conversa da
+  carteira dela, liga cadência e cria/prepara/inicia disparo.
+- Endpoints novos na ponte: `GET /pro-labore/muse-pessoal/acoes/midias`,
+  `POST /acoes/whatsapp`, `POST /acoes/cadencia`, `POST /acoes/disparo` e
+  `POST /acoes/disparo/:id/controlar`. Reutilizam assistente/Evolution,
+  cadência do CRM e motor do Disparo (opt-out, autorização, janela, limites
+  anti-ban e aprovação da loja continuam valendo no motor).
+- Escopo: módulo EDITAR do papel atual + carteira da própria pessoa (gestão:
+  loja). Telefone solto não entra; destino vem do CRM/conversa. Opt-out
+  REVOGADO/BLOQUEADO e `PEDIU_PARAR` barram o envio individual; teto de
+  90 envios individuais/hora por pessoa. Toda ação grava auditoria da ponte.
+- Diretiva/mensagem da Central sozinha não é pedido da dona: ela avisa a
+  pessoa, que decide e pede ao agente. Super prompt, livro de regras,
+  catálogo e OpenAPI (`8.0.0`) atualizados; quem confirmou a v7 fica
+  desatualizado até reler e confirmar a v8.
+- Sem migration. Rollback: reverter o merge (volta à v7 e à trava de envio).

@@ -15,8 +15,11 @@
 //    chat) e pelo supervisor na tela; cada destinatário lê/confirma as suas
 //    (tela ou Muse pessoal dele). Únicas escritas da ponte: confirmar
 //    recebimento/conclusão da própria diretiva e, só com a chave do dono,
-//    criar diretiva. Nunca chama IA paga e nunca manda WhatsApp para a
-//    equipe ou clientes nesta etapa: a entrega é sistema + agente lendo.
+//    criar diretiva. Nunca chama IA paga.
+// 4) Ações comerciais (Doutrina v8, 18/12/2026): trava de envio removida.
+//    A pedido direto da dona (pedidoDona), o agente envia WhatsApp comercial
+//    texto/mídia, liga cadência e cria/inicia disparo pelos serviços
+//    existentes, no escopo do papel, com opt-out, anti-ban e auditoria.
 import { Router, Request, Response, NextFunction } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
@@ -46,6 +49,7 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
+import { aplicarCadenciaAgente, controlarDisparoAgente, criarDisparoAgente, enviarWhatsappAgente, listarMidiasAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -717,7 +721,7 @@ router.get('/muse-pessoal/estudos', ...basePonte, exigeAba('inteligencia'), asyn
 // supervisor/dono podem pedir pessoaId ou ver a equipe; confirmar, porém, só
 // a própria linha (ninguém confirma pelo outro). Criar, só a chave do dono.
 
-// Consulta automática (Doutrina ARIES v7): endpoint leve para o agente
+// Consulta automática (Doutrina ARIES v8): endpoint leve para o agente
 // pessoal consultar ao iniciar conversa, antes de qualquer resposta e na
 // tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela
 // comercial. Só a própria linha da chave: achou
@@ -873,8 +877,8 @@ router.post('/muse-pessoal/doutrina/confirmar', ...basePonte, exigeAba('central-
   res.json(r.resultado)
 })
 
-// Canal agente <-> agente mediado pela Central: auditado, por papel, sem
-// WhatsApp para pessoas. Dono lê a auditoria completa; os demais, as suas.
+// Canal agente <-> agente mediado pela Central: auditado, por papel.
+// Dono lê a auditoria completa; os demais, as suas.
 router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   const limite = limiteMuse(req.query.limite)
@@ -924,8 +928,38 @@ router.post('/muse-pessoal/mensagens/:id/confirmar', ...basePonte, exigeAba('cen
   res.json(r.resultado)
 })
 
+
+// ---------- Ações comerciais do agente pessoal (Doutrina v8) ----------
+// Gate por aba (módulo VER) + EDITAR conferido no serviço; auditoria com
+// resultado em toda ação. Envio só a pedido direto da dona (pedidoDona).
+async function responderAcao(req: Request, res: Response, rota: string, fn: () => Promise<ResultadoAcao>) {
+  const ctx = req.musePessoal!
+  const r = await fn().catch(e => ({ ok: false, status: 502, erro: e instanceof Error ? e.message.slice(0, 300) : 'Ação não concluída.' } as ResultadoAcao))
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota, resultado: r.ok ? (rota === 'acoes/whatsapp' ? 'ENVIADO' : 'OK') : 'NEGADO_ACAO',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.status(r.status).json(mascararProfundo(r.dados ?? { ok: true }))
+}
+router.get('/muse-pessoal/acoes/midias', ...basePonte, exigeAba('disparo'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/midias', () => listarMidiasAgente(req.musePessoal!))
+})
+router.post('/muse-pessoal/acoes/whatsapp', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp', () => enviarWhatsappAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/cadencia', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/cadencia', () => aplicarCadenciaAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/disparo', ...basePonte, exigeAba('disparo'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/disparo', () => criarDisparoAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/disparo/:id/controlar', ...basePonte, exigeAba('disparo'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/disparo/controlar', () => controlarDisparoAgente(req.musePessoal!, String(req.params.id), String((req.body as { acao?: unknown } | undefined)?.acao ?? '')))
+})
+
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo) e só escreve na Central Ultron: confirmar diretiva/mensagem/Doutrina, enviar mensagem ao agente de outra pessoa e, com a chave do dono, criar diretiva.' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo (Doutrina v8).' })
 })
 
 export default router
