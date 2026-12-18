@@ -1343,3 +1343,4 @@ a.sm-capa:hover { outline: 2px solid var(--sm-focus); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .sm-espaco.sem-lateral .sm-espaco-menu { transition: none; } }
 .sm-cockpit a, .sm-cockpit a:visited { color: var(--sm-text); text-decoration: none; }
 .sm-topo a, .sm-topo a:visited { color: var(--sm-text); }
+.sm-tabela th, .sm-tabela td { padding: 10px 12px; border-bottom: 1px solid var(--sm-divider); white-space: nowrap; } .sm-tabela th { font-size: 12px; color: var(--sm-text-muted); font-weight: 500; }

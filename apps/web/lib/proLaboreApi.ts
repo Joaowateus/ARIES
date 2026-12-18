@@ -1464,6 +1464,8 @@ export const proLaboreApi = {
       salvar: (texto: string, midiaIgIds: string[] = []) => request<{ id: string; texto: string; exemplos: number; novo: boolean }>('/pro-labore/sm/ganchos', { method: 'POST', body: JSON.stringify({ texto, midiaIgIds }) }),
       excluir: (id: string) => request<{ ok: boolean }>(`/pro-labore/sm/ganchos/${id}`, { method: 'DELETE' }),
     },
+    // CRM só leitura com os leads do Instagram (sem telefone e sem valores).
+    crmInstagram: () => request<{ leads: Array<{ id: string; nome: string; modelo: string | null; etapa: string | null; canal: string | null; post: string | null; criadoEm: string; perdido: boolean; vendedor: string | null }> }>('/pro-labore/sm/crm-instagram'),
     vendasPorPost: {
       ver: (dias: 7 | 30 | 90 = 30) => request<SmVendasPorPost>(`/pro-labore/sm/vendas-por-post?dias=${dias}`),
       criarPautas: (codigos: string[]) =>
@@ -2610,7 +2612,7 @@ export interface AnaliseTrafego {
 
 // ---------- Espaço do Social Media (papel isolado) ----------
 
-export const SM_MODULOS = ['analise', 'producao', 'atendimento', 'estoque', 'crm', 'vendas', 'trafego', 'financeiro', 'dashboard', 'agenda', 'reunioes', 'anotacoes'] as const
+export const SM_MODULOS = ['analise', 'producao', 'atendimento', 'estoque', 'crm', 'vendas', 'trafego', 'financeiro', 'dashboard', 'agenda', 'reunioes', 'anotacoes', 'trafegoPainel', 'crmInstagram', 'conhecimento', 'aries'] as const
 export type SmModulo = (typeof SM_MODULOS)[number]
 export type SmNivel = 'COMPLETO' | 'LEITURA' | 'SEM_ACESSO'
 export interface SmRegras { aprovacaoGestor: boolean; mostrarValores: boolean; relatorioSemanal: boolean; assistenteIA: boolean }

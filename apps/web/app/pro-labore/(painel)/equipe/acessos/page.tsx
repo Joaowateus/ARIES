@@ -29,7 +29,13 @@ const MODULOS: Record<SmModulo, { nome: string; nota: string }> = {
   agenda: { nome: 'Agenda', nota: 'As tarefas dele; você também pode passar tarefas para ele. Leitura: ver e concluir' },
   reunioes: { nome: 'Reuniões', nota: 'As reuniões dele e as apresentações da equipe' },
   anotacoes: { nome: 'Anotações', nota: 'Notas, pastas e mapas mentais dele' },
+  // Telas do painel abertas para o papel (18/12), sempre só leitura.
+  trafegoPainel: { nome: 'Tráfego (painel)', nota: 'Campanhas, criativos e públicos da Meta, com os valores em R$. Só leitura' },
+  crmInstagram: { nome: 'CRM · leads do Instagram', nota: 'Só os leads vindos do Instagram, sem telefone e sem valores. Só leitura' },
+  conhecimento: { nome: 'Central de Conhecimento', nota: 'Busca e indicadores da base de conhecimento. Só leitura' },
+  aries: { nome: 'Pergunte ao ARIES e Meu ARIES', nota: 'Perguntar ao ARIES sobre o que ele pode ver e ter as próprias anotações' },
 }
+const SO_LEITURA_SM = new Set<SmModulo>(['trafegoPainel', 'crmInstagram', 'conhecimento', 'aries'])
 
 const OPCOES_NIVEL = [
   { valor: 'COMPLETO' as const, rotulo: 'Completo', tom: 'ok' as const },
@@ -152,7 +158,7 @@ function Acessos() {
               <Segmentado
                 variante="nivel"
                 rotulo={`Nível de acesso: ${MODULOS[m].nome}`}
-                opcoes={OPCOES_NIVEL}
+                opcoes={SO_LEITURA_SM.has(m) ? OPCOES_NIVEL.filter(o => o.valor !== 'COMPLETO') : OPCOES_NIVEL}
                 valor={dados.niveis[m]}
                 aoMudar={nivel => {
                   if (nivel === dados.niveis[m]) return

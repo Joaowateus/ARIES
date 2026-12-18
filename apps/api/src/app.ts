@@ -50,6 +50,7 @@ import proLaboreSmProducaoRoutes from './routes/proLaboreSmProducao'
 import proLaboreSmCalendarioRoutes from './routes/proLaboreSmCalendario'
 import proLaboreSmAtendimentoRoutes from './routes/proLaboreSmAtendimento'
 import proLaboreSmAtribuicaoRoutes from './routes/proLaboreSmAtribuicao'
+import proLaboreSmCrmRoutes from './routes/proLaboreSmCrm'
 import proLaboreSmDesempenhoRoutes from './routes/proLaboreSmDesempenho'
 import proLaboreSmMetodoRoutes from './routes/proLaboreSmMetodo'
 import proLaboreSmCentralRoutes from './routes/proLaboreSmCentral'
@@ -262,6 +263,7 @@ app.use('/pro-labore', proLaboreSmProducaoRoutes)
 app.use('/pro-labore', proLaboreSmCalendarioRoutes)
 app.use('/pro-labore', proLaboreSmAtendimentoRoutes)
 app.use('/pro-labore', proLaboreSmAtribuicaoRoutes)
+app.use('/pro-labore', proLaboreSmCrmRoutes)
 app.use('/pro-labore', proLaboreSmDesempenhoRoutes)
 app.use('/pro-labore', proLaboreSmMetodoRoutes)
 app.use('/pro-labore', proLaboreSmCentralRoutes)

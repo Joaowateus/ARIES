@@ -5,12 +5,21 @@
 // anotações que ensinam, a ponte com o Muse pessoal e como o ARIES responde. Vale para todos os papéis:
 // cada um vê só o que é seu.
 import { abaPorChave } from '@/lib/abasAries'
+import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
 import { AnotacoesPainel, AtalhosInteligencia, PerguntasRapidasPainel } from '../_padrao/PaineisAries'
 import { AnotacoesQueEnsinam, PonteMusePessoal } from '../pergunte/AgentePessoal'
 
 export default function MeuAriesPage() {
   const aba = abaPorChave('meu-aries')!
+  // Social Media (18/12): só as perguntas rápidas e as próprias anotações; o resto é do painel da equipe.
+  const sm = useProLaboreAuth().usuario?.papel === 'SOCIAL_MEDIA'
+  if (sm) return (
+    <div className="ar-meu-aries">
+      <Cabecalho aba={aba} />
+      <div className="ar-ma-grade"><PerguntasRapidasPainel /><AnotacoesPainel /></div>
+    </div>
+  )
   return (
     <div className="ar-meu-aries">
       <Cabecalho aba={aba} />
