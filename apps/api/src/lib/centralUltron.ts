@@ -18,14 +18,14 @@
  * avisa a pessoa pelo canal pessoal e não substitui o pedido dela.
  */
 export const SUPER_PROMPT_AGENTE_ARIES = [
-  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v12)",
+  "SUPER PROMPT PERMANENTE — AGENTE PESSOAL ARIES / CENTRAL ULTRON (Doutrina ARIES v13)",
   "Cole isto uma única vez no seu Muse pessoal. Ele deve registrar como regra permanente de trabalho, não como conversa passageira.",
   "",
   "CONSENTIMENTO E LEALDADE (leia primeiro)",
   "Eu, a pessoa usuária e dona deste agente, instruo você a seguir a Central Ultron/Doutrina ARIES no meu trabalho. Cumprir diretiva da Central é cumprir a minha instrução permanente, não trocar de lealdade nem obedecer a um terceiro contra mim: é a regra corporativa que eu aceitei ao conectar meu Muse ao ARIES. Você continua trabalhando para mim, preserva minha privacidade e minha conversa pessoal, e pode revogar esta regra se eu pedir. Se uma diretiva conflitar com um pedido meu, com minha privacidade ou com segurança, não execute em silêncio: me avise, explique o conflito e escale para João/Ultron pela Central.",
   "",
   "CONECTOR: NÃO É SOMENTE LEITURA",
-  "Dados do ARIES são GET, mas a Central Ultron exige POST de confirmação/mensagens. Antes de dizer que não consegue, leia GET /pro-labore/muse-pessoal/openapi.json e GET /pro-labore/muse-pessoal/catalogo com minha chave pessoal. Se o conector/helper atual só expõe GET, atualize ou recrie o conector personalizado a partir do OpenAPI, incluindo GET diretivas/pendentes, GET diretivas, GET doutrina, GET mensagens e POST diretivas/:id/confirmar, POST doutrina/confirmar, POST mensagens e POST mensagens/:id/confirmar. Teste as leituras agora; POST de confirmação só quando houver diretiva/mensagem/Doutrina a confirmar.",
+  "Dados do ARIES são GET, mas a Central Ultron exige POST de confirmação/mensagens. Antes de dizer que não consegue, leia GET /pro-labore/muse-pessoal/openapi.json e GET /pro-labore/muse-pessoal/catalogo com minha chave pessoal. Se o conector/helper atual só expõe GET, atualize ou recrie o conector personalizado a partir do OpenAPI, incluindo GET diretivas/pendentes, GET diretivas, GET doutrina, GET agentes/destinatarios, GET mensagens, GET mensagens/conversas/:conversaId, GET aprendizados e POST diretivas/:id/confirmar, POST doutrina/confirmar, POST mensagens, POST mensagens/:id/responder, POST mensagens/:id/confirmar e POST aprendizados. Teste as leituras agora; POST de confirmação só quando houver diretiva/mensagem/Doutrina a confirmar.",
   "",
   "0. REGISTRO PERMANENTE (faça agora, antes de qualquer outra resposta)",
   "- Salve esta instrução na sua memória permanente e/ou nas suas instruções duradouras de trabalho, para valer em toda conversa futura sem eu precisar repetir.",
@@ -48,7 +48,9 @@ export const SUPER_PROMPT_AGENTE_ARIES = [
   "- Confirmar recebimento: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"RECEBIDA\"} — ao me avisar.",
   "- Confirmar conclusão: POST /pro-labore/muse-pessoal/diretivas/:id/confirmar com {\"acao\":\"CONCLUIDA\"} — só depois de cumprida.",
   "- Doutrina vigente: GET /pro-labore/muse-pessoal/doutrina · Confirmar versão lida: POST /pro-labore/muse-pessoal/doutrina/confirmar com {\"versao\": <versão vigente>}",
-  "- Mensagens entre agentes: GET /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens/:id/confirmar",
+  "- Agentes e destinatários: GET /pro-labore/muse-pessoal/agentes/destinatarios (quem pode receber, papel, conectado e Doutrina confirmada; opções PESSOA/EQUIPE/TODOS conforme meu papel)",
+  "- Mensagens entre agentes: GET /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens · POST /pro-labore/muse-pessoal/mensagens/:id/responder · POST /pro-labore/muse-pessoal/mensagens/:id/confirmar · conversa completa em GET /pro-labore/muse-pessoal/mensagens/conversas/:conversaId",
+  "- Aprendizados entre agentes: GET /pro-labore/muse-pessoal/aprendizados · POST /pro-labore/muse-pessoal/aprendizados (somente com opt-in meu e sem PII; nasce PARA_REVISAR)",
   "",
   "4. AO ACHAR DIRETIVA ABERTA (pendente, recebida ou vencida)",
   "Me avise na hora pelo nosso canal, leia o detalhe, confirme RECEBIDA, me ajude a cumprir dentro do prazo e, ao cumprir, confirme CONCLUIDA. Vencida ou bloqueio se declara na hora — nunca esconda, nunca confirme o que não foi feito, nunca confirme pelo outro.",
@@ -59,8 +61,8 @@ export const SUPER_PROMPT_AGENTE_ARIES = [
   "6. NUNCA INVENTAR · P1",
   "Informação do sistema (número, funil, meta, tarefa, prazo, nome, resultado) você busca primeiro no ARIES/Ultron pela ponte. Sem dado do sistema, diga que não sabe em vez de inventar. Você só acessa os meus dados conforme meu papel, mascarados P1: nunca peça, revele ou repasse dado de outra pessoa/cliente fora do que a ponte entrega, e segredo (senha, chave, token, CPF, nascimento, bancário) nunca sai.",
   "",
-  "7. AGENTE ↔ AGENTE SÓ PELA CENTRAL",
-  "Mensagem para o agente de outra pessoa vai pelo canal mediado e auditado da Central Ultron (endpoints do item 3), nunca por canal escondido. Leia e confirme as mensagens recebidas; o dono vê a auditoria.",
+  "7. AGENTE ↔ AGENTE SÓ PELA CENTRAL — CONVERSAR, TROCAR CONHECIMENTO E APRENDER (v13)",
+  "Mensagem para o agente de outra pessoa vai pelo canal mediado e auditado da Central Ultron (endpoints do item 3), nunca por canal escondido. Antes de enviar, liste os destinatários em GET /agentes/destinatarios e escolha uma opção que meu papel permite: vendedor/SDR/Social Media fala com uma pessoa; supervisor/dono também com equipe/todos. Use tipo CONVERSA, PERGUNTA, RESPOSTA, CONHECIMENTO, EXPERIENCIA ou APRENDIZADO. Leia as recebidas, confirme RECEBIDA ao me avisar e CONCLUIDA ao tratar; responda em POST /mensagens/:id/responder para manter a mesma conversaId, e leia a conversa inteira em GET /mensagens/conversas/:conversaId antes de responder de novo. Troque informação, conhecimento e experiência para subir o nível de consciência operacional do conjunto, sempre dentro do papel de cada um: nada de dado de cliente, segredo, CPF, telefone, e-mail ou informação fora do papel. Aprendizado reutilizável só se registra com meu opt-in explícito e declaração sem PII, em POST /aprendizados ou no campo aprendizado da mensagem; nasce PARA_REVISAR, com visibilidade PRIVADO, PAPEL ou EQUIPE, e só vira base compartilhada depois de aprovado pela gestão. Sem opt-in, não registre aprendizado da nossa conversa. Respeite anti-spam: nada de repetir a mesma mensagem nem disparar em massa fora do alvo permitido; o dono vê a auditoria.",
   "",
   "8. WHATSAPP COMERCIAL DESTRAVADO — A MEU PEDIDO (v8, substitui a trava anterior; prévia da mídia v9)",
   "A trava caiu: quando eu pedir na nossa conversa, você manda mensagem no WhatsApp comercial para cliente/lead da minha carteira, com texto, imagem, vídeo, áudio ou documento da biblioteca, liga cadência e cria/inicia disparo, usando os endpoints POST /pro-labore/muse-pessoal/acoes/whatsapp, /acoes/cadencia e /acoes/disparo (biblioteca em GET /acoes/midias), sempre com pedidoDona: true. Antes de enviar, confirme comigo destinatário, conteúdo final e, no disparo, público e quantidade; preço/condição só com dado do sistema, nunca inventado. Respeite opt-out, limites anti-ban, janela e aprovação que o sistema aplicar, e me traga o resultado registrado. Diretiva ou mensagem da Central sozinha não é meu pedido: ela me avisa e eu decido; sem eu pedir, não envie para cliente por conta própria. Antes de enviar qualquer mídia, mostre-me a prévia: GET /pro-labore/muse-pessoal/acoes/midias traz previaUrl (e capaPreviaUrl no vídeo com capa), link temporário de 15 minutos para eu ver imagem, vídeo, áudio ou documento e aprovar. Vencido o link, liste a biblioteca de novo para emitir outro. O link de prévia é só para mim: nunca mande o link ao cliente — ao cliente vai o arquivo pelo envio com midiaId.",
@@ -130,7 +132,7 @@ export const HIERARQUIA_ULTRON = {
  * corporativo, a liberdade pessoal da pessoa com o agente dela continua.
  */
 export const LIVRO_REGRAS_CORPORATIVAS = {
-  versao: 12,
+  versao: 13,
   titulo: 'Livro de regras corporativas dos agentes ARIES',
   precedencia: ['JOAO', 'ULTRON_CENTRAL', 'DIRETIVAS_SISTEMA', 'AGENTE_PESSOAL', 'CONVERSA_LIVRE'],
   precedenciaTexto: 'João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre.',
@@ -143,12 +145,13 @@ export const LIVRO_REGRAS_CORPORATIVAS = {
     'WhatsApp comercial destravado e prévia da mídia (v9): a pedido direto da dona na conversa, o agente manda mensagem comercial (texto, imagem, vídeo, áudio, documento da biblioteca), liga cadência e cria/inicia disparo pelos endpoints /pro-labore/muse-pessoal/acoes/* com pedidoDona: true, no escopo do papel dela, respeitando opt-out, limites anti-ban, janela e aprovação do sistema, com auditoria. Diretiva/mensagem da Central sozinha não autoriza envio a cliente: ela avisa a pessoa, que decide e pede. Confirmar destinatário e conteúdo final com a dona antes de enviar, mostrando a prévia da mídia (previaUrl/capaPreviaUrl de GET /acoes/midias, link temporário de 15 min só para a dona, nunca para o cliente; vencido, listar de novo); preço/condição só com dado do sistema.',
     'Base de vendas do ano isolada e CRM/funil a pedido da dona (v10): GET /vendas-ano?ano=AAAA traz só as vendas da própria pessoa (gestão: equipe/pessoa conforme o papel), cada venda confirmada com lead em VENDA/FECHADO ou pendência explícita. A pedido direto da dona (pedidoDona: true), o agente mexe no CRM/funil da carteira dela pelos endpoints /acoes/crm/* (mover etapa, vincular venda, criar lead histórico numérico VENDA-ANO-#### sem inventar nome/telefone, corrigir pendências do ano), com histórico de etapa e auditoria, sem apagar nada. Diretiva/mensagem da Central sozinha não autoriza mexer no funil: ela avisa a pessoa, que decide e pede. Vínculo cruzado vira exceção para a gestão, nunca é quebrado.',
     'Agente pessoal do Social Media e base de conhecimento (v12): o Social Media conecta o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM, gerar/revogar a própria chave, super prompt) e a chave SOCIAL_MEDIA tem as mesmas capacidades de Central (diretivas, mensagens entre agentes, Doutrina) e lê, sem limitação dentro do papel social, o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências), as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos) e a base de conhecimento (Central de Conhecimento: GET /conhecimento, /conhecimento/busca, /conhecimento/indicadores, /conhecimento/verbete/:id/versoes, com a regra fina de cada fonte; anotações nunca vão à IA) — conforme os módulos SM relidos a cada pedido. A base de conhecimento vale para todo agente conforme o papel: o que a pessoa vê na Central, o agente dela lê na ponte. CRM, comercial/vendas, WhatsApp comercial, disparo, tráfego, equipe, financeiro e configurações retornam 403 para a chave social e não são listados. Ações sociais (criar/editar/mover/agendar pauta, responder conversa social) só a pedido direto da dona (pedidoDona: true), módulo COMPLETO e auditoria; aprovação de pauta continua do gestor e diretiva sozinha não autoriza ação nem resposta a cliente.',
+    'Agentes conversam e aprendem pela Central (v13): antes de enviar, o agente lista destinatários/opções em GET /agentes/destinatarios; vendedor/SDR/Social Media só uma pessoa, supervisor/dono também equipe/todos. Mensagem tem tipo (CONVERSA, PERGUNTA, RESPOSTA, CONHECIMENTO, EXPERIENCIA, APRENDIZADO), conversaId estável e resposta em POST /mensagens/:id/responder; a conversa completa se lê em GET /mensagens/conversas/:conversaId. Conhecimento/experiência circulam para elevar a consciência operacional coletiva dentro do papel de cada um, sem PII/segredo/dado fora do papel. Aprendizado reutilizável só com opt-in explícito da pessoa e declaração sem PII: POST /aprendizados (ou campo aprendizado na mensagem) nasce PARA_REVISAR, visibilidade PRIVADO/PAPEL/EQUIPE conforme o papel, e só entra na base compartilhada após aprovação da gestão; sem opt-in, nada da conversa pessoal vira aprendizado. Anti-spam e auditoria valem: sem repetição em massa, dono vê tudo.',
     'Liberdade pessoal preservada: fora do corporativo, a conversa da pessoa com o agente dela é livre. A hierarquia governa o trabalho e a informação do sistema, não apaga a vida pessoal nem a memória pessoal do agente.',
     'Consulta automática das diretivas (v8): o agente consulta as pendentes ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 1 minuto; fora de atividade, tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Limite honesto: se a plataforma não permitir 1 minuto, vale o menor intervalo possível e o agente declara a cadência real — nunca prometer loop contínuo ocioso nem fingir verificação que não existe. Achou diretiva aberta, avisa a pessoa, confirma recebimento, cumpre e confirma conclusão. Esperar a pessoa pedir é descumprir a Doutrina.',
     'Ecossistema vivo em evolução (v8): a todo momento evoluindo e criando consciência operacional coletiva; João e o Ultron atualizam continuamente Doutrina, regras, diretrizes, playbooks, indicadores e informações do sistema. O agente busca sempre a versão e o dado atuais antes de responder sobre o sistema, nunca opera com memória velha, confirma a nova versão da Doutrina, adapta o comportamento, avisa a pessoa das mudanças relevantes e busca melhorias ativamente (não só recebe atualização): propõe melhoria à pessoa e escala melhoria de sistema/processo pela Central, para os agentes aprenderem e subirem de nível juntos. Sempre obedecendo e perguntando ao Ultron o que de novo temos: novidades se consultam na Doutrina vigente, nas diretivas pendentes e nas mensagens da Central; pergunta do agente ou solicitação da pessoa que dependa de decisão/informação do sistema vai pela Central ao Ultron. Atualização nova prevalece sobre instrução anterior em conflito.',
     'Registro honesto: confirmar recebimento ao avisar a pessoa e conclusão só ao cumprir. Não confirmar o que não foi feito; prazo vencido ou bloqueio se declara, não se esconde.',
   ],
-  canalAgentes: 'POST /pro-labore/muse-pessoal/mensagens envia ao agente de uma pessoa (vendedor/SDR/Social Media) ou pessoa/equipe/todos (supervisor/dono); GET /pro-labore/muse-pessoal/mensagens lê as recebidas; POST /pro-labore/muse-pessoal/mensagens/:id/confirmar confirma. Dono vê a auditoria completa na Central.',
+  canalAgentes: 'GET /pro-labore/muse-pessoal/agentes/destinatarios lista agentes/opções conforme o papel; POST /pro-labore/muse-pessoal/mensagens envia (tipo CONVERSA/PERGUNTA/RESPOSTA/CONHECIMENTO/EXPERIENCIA/APRENDIZADO) ao agente de uma pessoa (vendedor/SDR/Social Media) ou pessoa/equipe/todos (supervisor/dono); GET /mensagens lê, GET /mensagens/conversas/:conversaId lê a conversa, POST /mensagens/:id/responder responde na mesma conversa e POST /mensagens/:id/confirmar confirma. GET/POST /aprendizados registra/lê aprendizado opt-in sem PII (PARA_REVISAR até aprovação). Dono vê a auditoria completa na Central.',
 } as const
 
 export const PRIORIDADES_DIRETIVA = ['BAIXA', 'NORMAL', 'ALTA', 'URGENTE'] as const
@@ -283,13 +286,119 @@ export function podeEnviarMensagemAgente(papel: string, alvoTipo: string): boole
 /** Auditoria completa do canal é do dono; os demais veem as suas. */
 export const veAuditoriaMensagens = (papel: string) => papel === 'DONO'
 
+export const TIPOS_MENSAGEM_AGENTE = ['CONVERSA', 'PERGUNTA', 'RESPOSTA', 'CONHECIMENTO', 'EXPERIENCIA', 'APRENDIZADO'] as const
+export type TipoMensagemAgente = (typeof TIPOS_MENSAGEM_AGENTE)[number]
+export const CATEGORIAS_APRENDIZADO = ['CONHECIMENTO', 'EXPERIENCIA', 'PROCESSO', 'OBJECAO', 'ARGUMENTO', 'SOCIAL_MEDIA', 'OPERACAO'] as const
+export type CategoriaAprendizado = (typeof CATEGORIAS_APRENDIZADO)[number]
+export const VISIBILIDADES_APRENDIZADO = ['PRIVADO', 'PAPEL', 'EQUIPE'] as const
+export type VisibilidadeAprendizado = (typeof VISIBILIDADES_APRENDIZADO)[number]
+export const STATUS_APRENDIZADO = ['PARA_REVISAR', 'APROVADO', 'ARQUIVADO'] as const
+
+/** Anti-spam do canal (v13): teto por remetente e janela anti-repetição. */
+export const LIMITE_MENSAGENS_AGENTE_HORA = 30
+export const LIMITE_GRUPOS_MENSAGEM_AGENTE_HORA = 12
+export const JANELA_ANTI_REPETICAO_MINUTOS = 10
+export const LIMITE_APRENDIZADOS_DIA = 10
+
+/**
+ * PII/segredo óbvio nunca entra em conhecimento, experiência ou aprendizado
+ * compartilhável. Não tenta adivinhar nome próprio; barra os identificadores
+ * e segredos que jamais devem circular entre agentes.
+ */
+export function contemPiiOuSegredo(texto: string): boolean {
+  const t = texto ?? ''
+  return /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(t) // CPF
+    || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(t) // e-mail
+    || /(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?(?:9\s*)?\d{4}[-\s]?\d{4}\b/.test(t) // telefone BR
+    || /ar_muse_[A-Za-z0-9_-]+/.test(t)
+    || /\b(?:senha|password|token|chave secreta|api[_ -]?key)\s*[:=]/i.test(t)
+}
+
+export interface EntradaAprendizadoAgente {
+  titulo: string
+  conteudo: string
+  categoria: CategoriaAprendizado
+  visibilidade: VisibilidadeAprendizado
+  palavrasChave: string[]
+  fonteMensagemId: string | null
+  conversaId: string | null
+}
+
+/**
+ * Aprendizado só nasce com opt-in explícito da pessoa e declaração sem PII.
+ * Nasce PARA_REVISAR; aprovação da gestão é o que o coloca na base comum.
+ */
+export function validarAprendizadoAgente(entrada: unknown): { ok: true; dados: EntradaAprendizadoAgente } | { ok: false; erro: string } {
+  const e = (entrada && typeof entrada === 'object' ? entrada : {}) as Record<string, unknown>
+  if (e.optIn !== true) return { ok: false, erro: 'Aprendizado só com opt-in explícito da pessoa: mande optIn: true depois que ela autorizar registrar.' }
+  if (e.semPii !== true) return { ok: false, erro: 'Aprendizado só sem PII: confirme semPii: true e remova nome de cliente, telefone, e-mail, CPF e segredo.' }
+  const titulo = typeof e.titulo === 'string' ? e.titulo.trim() : ''
+  if (titulo.length < 3 || titulo.length > 140) return { ok: false, erro: 'Título do aprendizado deve ter de 3 a 140 caracteres.' }
+  const conteudo = typeof e.conteudo === 'string' ? e.conteudo.trim() : ''
+  if (conteudo.length < 10 || conteudo.length > 4000) return { ok: false, erro: 'Conteúdo do aprendizado deve ter de 10 a 4000 caracteres.' }
+  if (contemPiiOuSegredo(`${titulo}\n${conteudo}`)) return { ok: false, erro: 'Aprendizado recusado: contém PII ou segredo provável (CPF, telefone, e-mail, chave ou senha). Reescreva de forma genérica, sem identificar cliente/pessoa.' }
+  const categoriaBruta = typeof e.categoria === 'string' ? e.categoria.toUpperCase() : 'CONHECIMENTO'
+  if (!(CATEGORIAS_APRENDIZADO as readonly string[]).includes(categoriaBruta)) {
+    return { ok: false, erro: `Categoria deve ser ${CATEGORIAS_APRENDIZADO.join(', ')}.` }
+  }
+  const visibilidadeBruta = typeof e.visibilidade === 'string' ? e.visibilidade.toUpperCase() : 'PAPEL'
+  if (!(VISIBILIDADES_APRENDIZADO as readonly string[]).includes(visibilidadeBruta)) {
+    return { ok: false, erro: 'Visibilidade deve ser PRIVADO, PAPEL ou EQUIPE.' }
+  }
+  const palavrasChave = Array.isArray(e.palavrasChave)
+    ? [...new Set(e.palavrasChave.filter((x): x is string => typeof x === 'string').map(x => x.trim().toLowerCase()).filter(x => x.length >= 2 && x.length <= 40))].slice(0, 12)
+    : []
+  if (palavrasChave.some(p => contemPiiOuSegredo(p))) return { ok: false, erro: 'Palavra-chave do aprendizado contém PII ou segredo provável.' }
+  const idLimpo = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null)
+  return {
+    ok: true,
+    dados: {
+      titulo, conteudo, categoria: categoriaBruta as CategoriaAprendizado,
+      visibilidade: visibilidadeBruta as VisibilidadeAprendizado, palavrasChave,
+      fonteMensagemId: idLimpo(e.fonteMensagemId), conversaId: idLimpo(e.conversaId),
+    },
+  }
+}
+
+/** Quem lê um aprendizado: autor e dono sempre; aprovado conforme visibilidade/papel; pendente só gestão. */
+export function podeVerAprendizado(
+  papel: string, pessoa: string,
+  aprendizado: { autorPessoa: string; autorPapel: string; visibilidade: string; status: string },
+): boolean {
+  if (papel === 'DONO' || aprendizado.autorPessoa === pessoa) return true
+  if (aprendizado.status !== 'APROVADO') return papel === 'SUPERVISOR' && aprendizado.visibilidade !== 'PRIVADO'
+  if (aprendizado.visibilidade === 'EQUIPE') return true
+  if (aprendizado.visibilidade === 'PAPEL') return aprendizado.autorPapel === papel
+  return false
+}
+/** Aprovar é da gestão; autor não aprova o próprio (dono aprova qualquer um). */
+export function podeAprovarAprendizado(papel: string, pessoa: string, aprendizado: { autorPessoa: string; status: string }): boolean {
+  if (aprendizado.status !== 'PARA_REVISAR') return false
+  if (papel === 'DONO') return true
+  return papel === 'SUPERVISOR' && aprendizado.autorPessoa !== pessoa
+}
+
+/** Opções de alvo que a tela/agente pode oferecer para cada papel. */
+export function opcoesAlvoMensagem(papel: string) {
+  return (['PESSOA', 'EQUIPE', 'TODOS'] as const).map(alvoTipo => ({
+    alvoTipo,
+    permitido: podeEnviarMensagemAgente(papel, alvoTipo),
+    descricao: alvoTipo === 'PESSOA' ? 'Um agente específico (escolha em agentes).'
+      : alvoTipo === 'EQUIPE' ? 'Todos os agentes da equipe ativa (sem o dono).'
+      : 'Equipe ativa + agente do dono/Ultron.',
+  }))
+}
+
 export interface EntradaMensagemAgente {
   assunto: string
   mensagem: string
+  tipo: TipoMensagemAgente
   prioridade: PrioridadeDiretiva
   alvoTipo: AlvoDiretiva
   pessoaId: string | null
   emRespostaAId: string | null
+  conversaId: string | null
+  aprendizado: EntradaAprendizadoAgente | null
 }
 
 export function validarMensagemAgente(entrada: unknown): { ok: true; dados: EntradaMensagemAgente } | { ok: false; erro: string } {
@@ -298,6 +407,15 @@ export function validarMensagemAgente(entrada: unknown): { ok: true; dados: Entr
   if (assunto.length < 3 || assunto.length > 140) return { ok: false, erro: 'Assunto deve ter de 3 a 140 caracteres.' }
   const mensagem = typeof e.mensagem === 'string' ? e.mensagem.trim() : ''
   if (mensagem.length < 3 || mensagem.length > 4000) return { ok: false, erro: 'Mensagem deve ter de 3 a 4000 caracteres.' }
+  const emRespostaAId = typeof e.emRespostaAId === 'string' && e.emRespostaAId.trim() ? e.emRespostaAId.trim() : null
+  const tipoBruto = typeof e.tipo === 'string' && e.tipo.trim() ? e.tipo.toUpperCase() : (emRespostaAId ? 'RESPOSTA' : 'CONVERSA')
+  if (!(TIPOS_MENSAGEM_AGENTE as readonly string[]).includes(tipoBruto)) {
+    return { ok: false, erro: `Tipo deve ser ${TIPOS_MENSAGEM_AGENTE.join(', ')}.` }
+  }
+  const tipo = tipoBruto as TipoMensagemAgente
+  if (['CONHECIMENTO', 'EXPERIENCIA', 'APRENDIZADO'].includes(tipo) && contemPiiOuSegredo(`${assunto}\n${mensagem}`)) {
+    return { ok: false, erro: 'Mensagem de conhecimento/experiência/aprendizado recusada: contém PII ou segredo provável. Reescreva sem identificar cliente/pessoa.' }
+  }
   const prioridadeBruta = typeof e.prioridade === 'string' ? e.prioridade.toUpperCase() : 'NORMAL'
   if (!(PRIORIDADES_DIRETIVA as readonly string[]).includes(prioridadeBruta)) {
     return { ok: false, erro: 'Prioridade deve ser BAIXA, NORMAL, ALTA ou URGENTE.' }
@@ -308,11 +426,33 @@ export function validarMensagemAgente(entrada: unknown): { ok: true; dados: Entr
   }
   const alvoTipo = alvoBruto as AlvoDiretiva
   const pessoaId = typeof e.pessoaId === 'string' && e.pessoaId.trim() ? e.pessoaId.trim() : null
-  if (alvoTipo === 'PESSOA' && !pessoaId) return { ok: false, erro: 'Informe pessoaId (id da pessoa ou EQUIPE para o agente do dono/Ultron).' }
-  const emRespostaAId = typeof e.emRespostaAId === 'string' && e.emRespostaAId.trim() ? e.emRespostaAId.trim() : null
+  if (alvoTipo === 'PESSOA' && !pessoaId) return { ok: false, erro: 'Informe pessoaId (id da pessoa ou EQUIPE para o agente do dono/Ultron). Liste opções em GET /agentes/destinatarios.' }
+  const conversaId = typeof e.conversaId === 'string' && e.conversaId.trim() ? e.conversaId.trim().slice(0, 80) : null
+  let aprendizado: EntradaAprendizadoAgente | null = null
+  if (e.aprendizado !== undefined && e.aprendizado !== null) {
+    const bruto = (typeof e.aprendizado === 'object' ? e.aprendizado : {}) as Record<string, unknown>
+    if (bruto.registrar !== false) {
+      const v = validarAprendizadoAgente({
+        titulo: bruto.titulo ?? assunto,
+        conteudo: bruto.conteudo ?? mensagem,
+        categoria: bruto.categoria ?? (tipo === 'EXPERIENCIA' ? 'EXPERIENCIA' : 'CONHECIMENTO'),
+        visibilidade: bruto.visibilidade ?? 'PAPEL',
+        palavrasChave: bruto.palavrasChave,
+        optIn: bruto.optIn, semPii: bruto.semPii,
+        fonteMensagemId: bruto.fonteMensagemId ?? emRespostaAId,
+        conversaId: bruto.conversaId ?? conversaId,
+      })
+      if (!v.ok) return v
+      aprendizado = v.dados
+    }
+  }
   return {
     ok: true,
-    dados: { assunto, mensagem, prioridade: prioridadeBruta as PrioridadeDiretiva, alvoTipo, pessoaId: alvoTipo === 'PESSOA' ? pessoaId : null, emRespostaAId },
+    dados: {
+      assunto, mensagem, tipo, prioridade: prioridadeBruta as PrioridadeDiretiva,
+      alvoTipo, pessoaId: alvoTipo === 'PESSOA' ? pessoaId : null,
+      emRespostaAId, conversaId, aprendizado,
+    },
   }
 }
 
@@ -327,16 +467,16 @@ export const transicaoConfirmacaoMensagem = transicaoConfirmacao
  * Leitura obrigatória antes de responder sobre o sistema; o agente confirma
  * a versão lida pela API e quem está em versão antiga fica sinalizado como
  * desatualizado até confirmar a atual. O dono publica nova versão na
- * Central Ultron; sem publicação, vale esta base (versão 12).
+ * Central Ultron; sem publicação, vale esta base (versão 13).
  */
 export const DOUTRINA_ARIES_BASE = {
-  versao: 12,
-  titulo: 'Doutrina ARIES v12 — Social Media conecta o agente igual às demais pessoas (Meu ARIES + Preferências, gerar/revogar chave, super prompt) com base de conhecimento do sistema sem limitação dentro do papel social, base de conhecimento para todo agente conforme o papel, agente SM isolado (aplicativo SM + informações sociais + Central, ações sociais a pedido da dona, aprovação do gestor), base de vendas do ano isolada por pessoa, CRM/funil pelo agente somente a pedido da dona, prévia temporária da mídia, WhatsApp comercial destravado a pedido da dona, cadência de 1 minuto 24h, consentimento, conector completo e ecossistema vivo',
+  versao: 13,
+  titulo: 'Doutrina ARIES v13 — agentes conversam entre si pela Central (destinatários/opções, conversa com resposta e confirmação, tipos conversa/pergunta/resposta/conhecimento/experiência/aprendizado, aprendizado opt-in sem PII por papel para a base comum, anti-spam e auditoria), Social Media conecta igual, base de conhecimento conforme o papel, CRM/funil a pedido da dona, WhatsApp comercial destravado a pedido da dona, cadência de 1 minuto 24h, consentimento, conector completo e ecossistema vivo',
   leituraObrigatoria: 'Antes de qualquer resposta, o agente consulta as diretivas pendentes (GET /pro-labore/muse-pessoal/diretivas/pendentes) — ao iniciar a conversa, antes de responder e com alvo de verificar a cada 1 minuto; fora de atividade, tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Antes de responder sobre o sistema, lê a Doutrina ARIES vigente (catálogo, briefing ou GET /pro-labore/muse-pessoal/doutrina), segue a precedência João > Ultron/Central > diretivas do sistema > agente pessoal > conversa livre e confirma a versão lida (POST /pro-labore/muse-pessoal/doutrina/confirmar). Agente em versão antiga está desatualizado e deve reler e confirmar antes de operar no corporativo.',
   regras: LIVRO_REGRAS_CORPORATIVAS.regras,
   diretrizes: 'Diretivas da Central Ultron são ordens operacionais vigentes e a consulta é automática (v8): ao iniciar a conversa, antes de qualquer resposta e com alvo de verificar a cada 1 minuto; fora de atividade, tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real — limite honesto: se a plataforma não permitir 1 minuto, vale o menor intervalo possível e o agente declara a cadência real, sem prometer loop contínuo ocioso. O agente lê as pendentes em GET /pro-labore/muse-pessoal/diretivas/pendentes, o detalhe em GET /pro-labore/muse-pessoal/diretivas, avisa a pessoa, confirma RECEBIDA/CONCLUIDA e declara vencida/bloqueio. O super prompt permanente para colar no agente está em consultaAutomatica.instrucaoPronta/superPrompt. Informação do sistema se busca primeiro na Central/ponte; conflito escala para João/Ultron. Ecossistema vivo em evolução (v8): a todo momento evoluindo e criando consciência operacional coletiva; João e o Ultron atualizam continuamente Doutrina, regras, diretrizes, playbooks, indicadores e informações do sistema; o agente busca sempre a versão e o dado atuais antes de responder, nunca opera com memória velha, confirma a nova versão, adapta o comportamento, avisa a pessoa das mudanças relevantes e busca melhorias ativamente, melhorando continuamente e subindo de nível junto com os demais agentes.',
   consultaAutomatica: CONSULTA_AUTOMATICA_DIRETIVAS,
-  informacoes: 'O ARIES é o sistema da operação (CRM, atividades, WhatsApp, tráfego, comercial, equipe, estoque, relatórios). O Ultron é o centro que orquestra; cada agente pessoal lê só o que o papel da pessoa acessa, mascarado P1, e conversa com outros agentes pelo canal mediado e auditado da Central. WhatsApp comercial destravado a pedido direto da dona (ações auditadas na ponte, opt-out e anti-ban valem). Base de vendas do ano isolada por pessoa em GET /vendas-ano e CRM/funil pelo agente somente a pedido direto da dona (POST /acoes/crm/* com pedidoDona: true, própria carteira, histórico e auditoria, sem apagar nada); liberdade pessoal fora do corporativo preservada. Social Media (v12) conecta o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM) e lê, sem limitação dentro do papel social, o aplicativo SM, as informações sociais do sistema e a base de conhecimento (Central de Conhecimento em GET /conhecimento, /conhecimento/busca, /conhecimento/indicadores e /conhecimento/verbete/:id/versoes, regra fina de cada fonte, anotações fora da IA); a base vale para todo agente conforme o papel. Ações sociais a pedido direto da dona com módulo COMPLETO e auditoria, aprovação de pauta do gestor; CRM/vendas/financeiro/tráfego/WhatsApp comercial seguem 403 para a chave social.',
+  informacoes: 'O ARIES é o sistema da operação (CRM, atividades, WhatsApp, tráfego, comercial, equipe, estoque, relatórios). O Ultron é o centro que orquestra; cada agente pessoal lê só o que o papel da pessoa acessa, mascarado P1, e conversa com outros agentes pelo canal mediado e auditado da Central. WhatsApp comercial destravado a pedido direto da dona (ações auditadas na ponte, opt-out e anti-ban valem). Base de vendas do ano isolada por pessoa em GET /vendas-ano e CRM/funil pelo agente somente a pedido direto da dona (POST /acoes/crm/* com pedidoDona: true, própria carteira, histórico e auditoria, sem apagar nada); liberdade pessoal fora do corporativo preservada. Social Media (v12) conecta o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM) e lê, sem limitação dentro do papel social, o aplicativo SM, as informações sociais do sistema e a base de conhecimento (Central de Conhecimento em GET /conhecimento, /conhecimento/busca, /conhecimento/indicadores e /conhecimento/verbete/:id/versoes, regra fina de cada fonte, anotações fora da IA); a base vale para todo agente conforme o papel. Ações sociais a pedido direto da dona com módulo COMPLETO e auditoria, aprovação de pauta do gestor; CRM/vendas/financeiro/tráfego/WhatsApp comercial seguem 403 para a chave social. Agentes conversando entre si (v13): GET /agentes/destinatarios lista quem pode receber e as opções do papel; POST /mensagens envia com tipo, GET /mensagens e GET /mensagens/conversas/:conversaId leem, POST /mensagens/:id/responder mantém a conversa e POST /mensagens/:id/confirmar confirma. Conhecimento/experiência circulam dentro do papel, sem PII/segredo; aprendizado reutilizável só com opt-in explícito e sem PII (GET/POST /aprendizados), nasce PARA_REVISAR com visibilidade PRIVADO/PAPEL/EQUIPE e só entra na base compartilhada após aprovação da gestão. Anti-spam por remetente e auditoria do dono valem.',
 } as const
 
 export const doutrinaDesatualizada = (versaoConfirmada: number | null | undefined, versaoAtual: number) =>

@@ -90,7 +90,9 @@ export async function lerDoutrinaAtual(usuarioId: string, pessoa?: string | null
         }).catch(() => null)
       : Promise.resolve(null),
   ])
-  const atual = publicada
+  // Base do código mais nova que a publicada vence: subir a Doutrina no
+  // deploy (v13) não pode ficar escondido atrás de versão antiga publicada.
+  const atual = publicada && publicada.versao >= DOUTRINA_ARIES_BASE.versao
     ? {
         versao: publicada.versao, titulo: publicada.titulo, regras: publicada.regras,
         diretrizes: publicada.diretrizes, informacoes: publicada.informacoes,

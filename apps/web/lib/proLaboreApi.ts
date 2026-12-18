@@ -1096,8 +1096,14 @@ export const proLaboreApi = {
     cancelar: (id: string) => request<{ ok: boolean; status: string }>(`/pro-labore/central-ultron/diretivas/${encodeURIComponent(id)}/cancelar`, { method: 'POST', body: '{}' }),
     confirmar: (id: string, acao: 'RECEBIDA' | 'CONCLUIDA') =>
       request<{ diretivaId: string; status: string }>(`/pro-labore/central-ultron/diretivas/${encodeURIComponent(id)}/confirmar`, { method: 'POST', body: JSON.stringify({ acao }) }),
-    enviarMensagem: (data: { assunto: string; mensagem: string; prioridade: string; alvoTipo: string; pessoaId: string | null }) =>
-      request<{ grupoId: string; mensagens: CentralUltronMensagem[] }>('/pro-labore/central-ultron/mensagens', { method: 'POST', body: JSON.stringify(data) }),
+    enviarMensagem: (data: { assunto: string; mensagem: string; tipo: string; prioridade: string; alvoTipo: string; pessoaId: string | null }) =>
+      request<{ grupoId: string; conversaId: string; mensagens: CentralUltronMensagem[] }>('/pro-labore/central-ultron/mensagens', { method: 'POST', body: JSON.stringify(data) }),
+    responderMensagem: (id: string, data: { mensagem: string; tipo?: string }) =>
+      request<{ grupoId: string; conversaId: string; mensagens: CentralUltronMensagem[] }>(`/pro-labore/central-ultron/mensagens/${encodeURIComponent(id)}/responder`, { method: 'POST', body: JSON.stringify(data) }),
+    aprovarAprendizado: (id: string) =>
+      request<CentralUltronAprendizado>(`/pro-labore/central-ultron/aprendizados/${encodeURIComponent(id)}/aprovar`, { method: 'POST', body: '{}' }),
+    arquivarAprendizado: (id: string) =>
+      request<CentralUltronAprendizado>(`/pro-labore/central-ultron/aprendizados/${encodeURIComponent(id)}/arquivar`, { method: 'POST', body: '{}' }),
     confirmarMensagem: (id: string, acao: 'RECEBIDA' | 'CONCLUIDA') =>
       request<{ id: string; status: string }>(`/pro-labore/central-ultron/mensagens/${encodeURIComponent(id)}/confirmar`, { method: 'POST', body: JSON.stringify({ acao }) }),
     publicarDoutrina: (data: { titulo: string; regras: string; diretrizes: string; informacoes: string }) =>
@@ -3430,9 +3436,19 @@ export interface CentralUltronDiretiva {
   resumo: { total: number; pendentes: number; recebidas: number; concluidas: number; vencidas: number; canceladas: number }
 }
 export interface CentralUltronMensagem {
-  id: string; grupoId: string; remetentePessoa: string; remetentePapel: string; remetenteNome: string
-  destinatarioPessoa: string; destinatarioNome: string; alvoTipo: string; assunto: string; mensagem: string
-  prioridade: string; emRespostaAId: string | null; status: string; criadoEm: string
+  id: string; grupoId: string; conversaId: string; remetentePessoa: string; remetentePapel: string; remetenteNome: string
+  destinatarioPessoa: string; destinatarioNome: string; alvoTipo: string; tipo: string; assunto: string; mensagem: string
+  prioridade: string; emRespostaAId: string | null; aprendizadoId: string | null; status: string; criadoEm: string
+}
+export interface CentralUltronAgente {
+  pessoaId: string; id: string; nome: string; papel: string; funcao: string | null; ehEu: boolean
+  conectado: boolean; ultimoUsoEm: string | null; doutrinaVersaoConfirmada: number | null
+  doutrinaDesatualizada: boolean; podeReceber: boolean
+}
+export interface CentralUltronAprendizado {
+  id: string; autorPessoa: string; autorPapel: string; autorNome: string; categoria: string
+  titulo: string; conteudo: string; palavrasChave: string[]; visibilidade: string; status: string
+  fonteMensagemId: string | null; conversaId: string | null; podeAprovar: boolean; criadoEm: string
 }
 export interface CentralUltronDoutrina {
   versao: number; titulo: string; regras: string; diretrizes: string; informacoes: string
@@ -3445,6 +3461,10 @@ export interface CentralUltronPainel {
   livroRegras: { versao: number; titulo: string; precedenciaTexto: string; regras: string[]; canalAgentes: string }
   veAuditoriaMensagens: boolean; podeEnviarMensagemEquipe: boolean
   pessoas: Array<{ id: string; nome: string; papel: string }>
+  agentes: CentralUltronAgente[]
+  opcoesAlvoMensagem: Array<{ alvoTipo: string; permitido: boolean; descricao: string }>
+  tiposMensagem: string[]
+  aprendizados: CentralUltronAprendizado[]
   diretivas: CentralUltronDiretiva[]
   mensagens: CentralUltronMensagem[]
   doutrina: CentralUltronDoutrina

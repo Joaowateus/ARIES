@@ -13,6 +13,10 @@ const ROTULO_STATUS: Record<string, string> = {
 }
 const ROTULO_PRIORIDADE: Record<string, string> = { BAIXA: 'Baixa', NORMAL: 'Normal', ALTA: 'Alta', URGENTE: 'Urgente' }
 const ROTULO_ALVO: Record<string, string> = { PESSOA: 'Uma pessoa', EQUIPE: 'Equipe', TODOS: 'Todos (equipe + dono)' }
+const ROTULO_TIPO_MSG: Record<string, string> = {
+  CONVERSA: 'Conversa', PERGUNTA: 'Pergunta', RESPOSTA: 'Resposta',
+  CONHECIMENTO: 'Conhecimento', EXPERIENCIA: 'Experiência', APRENDIZADO: 'Aprendizado',
+}
 
 function quando(iso: string | null): string {
   if (!iso) return 'sem prazo'
@@ -36,6 +40,7 @@ export default function CentralUltronPage() {
   const [textoMsg, setTextoMsg] = useState('')
   const [alvoMsg, setAlvoMsg] = useState('PESSOA')
   const [pessoaMsg, setPessoaMsg] = useState('')
+  const [tipoMsg, setTipoMsg] = useState('CONVERSA')
   const [tituloDoutrina, setTituloDoutrina] = useState('')
   const [regrasDoutrina, setRegrasDoutrina] = useState('')
   const [diretrizesDoutrina, setDiretrizesDoutrina] = useState('')
@@ -84,7 +89,7 @@ export default function CentralUltronPage() {
     ev.preventDefault(); setErro(''); setAviso('')
     try {
       const r = await proLaboreApi.centralUltron.enviarMensagem({
-        assunto: assuntoMsg.trim(), mensagem: textoMsg.trim(), prioridade: 'NORMAL', alvoTipo: alvoMsg,
+        assunto: assuntoMsg.trim(), mensagem: textoMsg.trim(), tipo: tipoMsg, prioridade: 'NORMAL', alvoTipo: alvoMsg,
         pessoaId: alvoMsg === 'PESSOA' ? pessoaMsg : null,
       })
       setAssuntoMsg(''); setTextoMsg('')
@@ -96,6 +101,14 @@ export default function CentralUltronPage() {
     setErro('')
     try { await proLaboreApi.centralUltron.confirmarMensagem(id, acao); await carregar() }
     catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível confirmar a mensagem') }
+  }
+  async function decidirAprendizado(id: string, acao: 'APROVAR' | 'ARQUIVAR') {
+    setErro('')
+    try {
+      if (acao === 'APROVAR') await proLaboreApi.centralUltron.aprovarAprendizado(id)
+      else await proLaboreApi.centralUltron.arquivarAprendizado(id)
+      await carregar()
+    } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível decidir o aprendizado') }
   }
   async function publicarDoutrina(ev: FormEvent) {
     ev.preventDefault(); setErro(''); setAviso('')
@@ -288,7 +301,8 @@ export default function CentralUltronPage() {
             <div className="pl-card-title">Mensagens entre agentes</div>
             <div className="pl-card-sub">
               Canal mediado pela Central, auditado{painel.veAuditoriaMensagens ? ' — você vê a auditoria completa' : ' — você vê as suas'}.
-              WhatsApp comercial destravado a pedido direto da dona (Doutrina v8). {painel.resumo.mensagensPendentes} pendente(s) para o seu agente.
+              Agentes conversam, trocam conhecimento/experiência e aprendem juntos (Doutrina v13): {painel.agentes.filter(a => a.conectado).length}/{painel.agentes.length} agente(s) conectado(s).
+              {painel.resumo.mensagensPendentes} pendente(s) para o seu agente.
             </div>
             <form onSubmit={ev => void enviarMensagem(ev)} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
               <input className="pl-input" value={assuntoMsg} onChange={e => setAssuntoMsg(e.target.value)} placeholder="Assunto para o agente da pessoa" aria-label="Assunto da mensagem entre agentes" maxLength={140} required />
@@ -303,10 +317,18 @@ export default function CentralUltronPage() {
                 </label>
                 {alvoMsg === 'PESSOA' && (
                   <select className="pl-input" value={pessoaMsg} onChange={e => setPessoaMsg(e.target.value)} aria-label="Pessoa da mensagem entre agentes">
-                    {painel.pessoas.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                    <option value="EQUIPE">Dono (Ultron/João)</option>
+                    {painel.agentes.filter(a => a.podeReceber).map(a => (
+                      <option key={a.pessoaId} value={a.pessoaId}>
+                        {a.nome} ({a.papel.toLowerCase()}{a.conectado ? ', conectado' : ', sem chave ativa'}{a.doutrinaDesatualizada ? ', Doutrina desatualizada' : ''})
+                      </option>
+                    ))}
                   </select>
                 )}
+                <label className="pl-hint">Tipo{' '}
+                  <select className="pl-input" value={tipoMsg} onChange={e => setTipoMsg(e.target.value)} aria-label="Tipo da mensagem entre agentes">
+                    {painel.tiposMensagem.map(t => <option key={t} value={t}>{ROTULO_TIPO_MSG[t] ?? t}</option>)}
+                  </select>
+                </label>
                 <button type="submit" className="pl-btn pl-btn-primary" disabled={assuntoMsg.trim().length < 3 || textoMsg.trim().length < 3}>Enviar ao agente</button>
               </div>
             </form>
@@ -317,7 +339,7 @@ export default function CentralUltronPage() {
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <div>
                       <b style={{ color: 'var(--pl-ink-1)', fontSize: 13.5 }}>{m.assunto}</b>
-                      <div className="pl-hint">{m.remetenteNome} → {m.destinatarioNome} · {ROTULO_STATUS[m.status] ?? m.status} · {quando(m.criadoEm)}</div>
+                      <div className="pl-hint">{m.remetenteNome} → {m.destinatarioNome} · {ROTULO_TIPO_MSG[m.tipo] ?? m.tipo} · {ROTULO_STATUS[m.status] ?? m.status} · {quando(m.criadoEm)}{m.emRespostaAId ? ' · resposta na conversa' : ''}</div>
                     </div>
                     {m.destinatarioPessoa === painel.pessoa && m.status === 'PENDENTE' && (
                       <button type="button" className="pl-btn" onClick={() => void confirmarMensagem(m.id, 'RECEBIDA')}>Confirmar recebimento</button>
@@ -333,6 +355,38 @@ export default function CentralUltronPage() {
           </section>
         )}
 
+        {painel && (
+          <section className="pl-card" aria-label="Aprendizados entre agentes" data-central-ultron-aprendizados>
+            <div className="pl-card-title">Aprendizados entre agentes</div>
+            <div className="pl-card-sub">
+              Conhecimento/experiência reutilizável registrado só com opt-in da pessoa e sem PII. Nasce para revisar;
+              aprovado pela gestão, entra na base compartilhada conforme a visibilidade (privado, papel ou equipe).
+            </div>
+            <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+              {painel.aprendizados.length === 0 && <p className="pl-hint">Nenhum aprendizado registrado ainda.</p>}
+              {painel.aprendizados.map(a => (
+                <article key={a.id} style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: 'var(--pl-ink-1)', fontSize: 13.5 }}>{a.titulo}</b>
+                      <div className="pl-hint">
+                        {a.autorNome} ({a.autorPapel.toLowerCase()}) · {a.categoria.toLowerCase()} · visibilidade {a.visibilidade.toLowerCase()} · {a.status === 'PARA_REVISAR' ? 'para revisar' : a.status.toLowerCase()} · {quando(a.criadoEm)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {a.podeAprovar && <button type="button" className="pl-btn pl-btn-primary" onClick={() => void decidirAprendizado(a.id, 'APROVAR')}>Aprovar para a base</button>}
+                      {a.status !== 'ARQUIVADO' && (a.podeAprovar || a.autorPessoa === painel.pessoa) && (
+                        <button type="button" className="pl-btn" onClick={() => void decidirAprendizado(a.id, 'ARQUIVAR')}>Arquivar</button>
+                      )}
+                    </div>
+                  </div>
+                  <p style={{ margin: '6px 0 0', color: 'var(--pl-ink-2)', fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{a.conteudo}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         <Detalhes titulo="Como o agente de cada pessoa obedece">
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             <li>O Muse pessoal de cada pessoa lê as diretivas dela em <code>GET /pro-labore/muse-pessoal/diretivas/pendentes</code> e <code>GET /pro-labore/muse-pessoal/diretivas</code>, lê <code>doutrina</code>/<code>mensagens</code> e confirma por POST. O contrato completo está em <code>GET /pro-labore/muse-pessoal/openapi.json</code>; conector somente GET deve ser atualizado/recriado.</li>
@@ -341,7 +395,7 @@ export default function CentralUltronPage() {
             <li>Quando o João pede no chat, o Ultron insere a diretiva com a chave pessoal do dono (<code>POST /pro-labore/muse-pessoal/diretivas</code>); nenhuma outra chave cria pela ponte. Supervisor cria nesta tela e cancela só as dele; o dono cancela qualquer uma.</li>
             <li>Nesta etapa não sai WhatsApp para a equipe: a entrega é esta tela + o agente lendo a ponte. Vencida é derivada do prazo.</li>
             <li>Doutrina ARIES v8: WhatsApp comercial destravado a pedido da dona; consulta das pendentes ao iniciar a conversa, antes de qualquer resposta e tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declarar a cadência real. Leitura obrigatória antes de responder sobre o sistema; o agente confirma a versão em <code>POST /pro-labore/muse-pessoal/doutrina/confirmar</code>; quem está em versão antiga fica sinalizado como desatualizado. Só o dono publica nova versão.</li>
-            <li>Agente conversa com agente pelo canal da Central (<code>/pro-labore/muse-pessoal/mensagens</code>), auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
+            <li>Agente conversa com agente pelo canal da Central (Doutrina v13): destinatários/opções em <code>GET /pro-labore/muse-pessoal/agentes/destinatarios</code>, envio/leitura/resposta/confirmação em <code>/mensagens</code> com tipo e conversa, aprendizado opt-in sem PII em <code>/aprendizados</code> (para revisar até a gestão aprovar). Auditado e por papel; o dono vê a auditoria completa. Conflito com diretiva/regra escala para João/Ultron.</li>
           </ul>
         </Detalhes>
       </div>

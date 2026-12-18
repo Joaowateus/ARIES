@@ -4206,15 +4206,18 @@ model UltronDiretivaDestinatario {
 model UltronMensagemAgente {
   id                 String    @id @default(cuid())
   grupoId            String // mesmo envio para equipe/todos compartilha o grupo
+  conversaId         String? // conversa estável entre agentes (v13); resposta herda a da original
   usuarioId          String
   remetentePessoa    String // EQUIPE (dono/Ultron) ou vendedorId
-  remetentePapel     String // DONO | SUPERVISOR | VENDEDOR
+  remetentePapel     String // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA
   destinatarioPessoa String // EQUIPE (agente do dono/Ultron) ou vendedorId
   alvoTipo           String // PESSOA | EQUIPE | TODOS
+  tipo               String    @default("CONVERSA") // CONVERSA | PERGUNTA | RESPOSTA | CONHECIMENTO | EXPERIENCIA | APRENDIZADO
   assunto            String
   mensagem           String
   prioridade         String    @default("NORMAL")
   emRespostaAId      String?
+  aprendizadoId      String? // aprendizado opt-in registrado junto (v13), se houver
   status             String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA
   recebidaEm         DateTime?
   concluidaEm        DateTime?
@@ -4223,8 +4226,42 @@ model UltronMensagemAgente {
 
   @@index([usuarioId, destinatarioPessoa, status])
   @@index([usuarioId, remetentePessoa, criadoEm])
+  @@index([usuarioId, conversaId, criadoEm])
+  @@index([usuarioId, tipo, status])
   @@index([grupoId])
   @@map("pro_labore_ultron_mensagens_agentes")
+}
+
+// Aprendizado reutilizável entre agentes (Doutrina v13): só nasce com opt-in
+// explícito da pessoa e declaração sem PII, PARA_REVISAR. Visibilidade por
+// papel (PRIVADO | PAPEL | EQUIPE); só APROVADO pela gestão entra na base
+// compartilhada dos agentes. Sem PII/segredo (validado na entrada).
+model UltronAprendizadoAgente {
+  id                 String    @id @default(cuid())
+  usuarioId          String
+  autorPessoa        String // EQUIPE (dono/Ultron) ou vendedorId
+  autorPapel         String // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA
+  categoria          String // CONHECIMENTO | EXPERIENCIA | PROCESSO | OBJECAO | ARGUMENTO | SOCIAL_MEDIA | OPERACAO
+  titulo             String
+  conteudo           String
+  palavrasChave      String[]  @default([])
+  visibilidade       String    @default("PAPEL") // PRIVADO | PAPEL | EQUIPE
+  status             String    @default("PARA_REVISAR") // PARA_REVISAR | APROVADO | ARQUIVADO
+  fonteMensagemId    String?
+  conversaId         String?
+  optIn              Boolean   @default(false)
+  semPii             Boolean   @default(false)
+  aprovadoPorPessoa  String?
+  aprovadoPorPapel   String?
+  aprovadoEm         DateTime?
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
+
+  @@index([usuarioId, status, visibilidade])
+  @@index([usuarioId, autorPessoa, criadoEm])
+  @@index([usuarioId, autorPapel, status])
+  @@index([conversaId])
+  @@map("pro_labore_ultron_aprendizados_agentes")
 }
 
 // Doutrina ARIES: camada versionada que doutrina os agentes com regras,

@@ -368,3 +368,56 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
   desatualizado até reler e confirmar a v12. Sem migration. Rollback: reverter
   o merge (volta à v11; chaves já geradas continuam valendo no recorte v11) e,
   se o João mandar, fechar os módulos Conhecimento/ARIES do papel.
+
+## Doutrina v13 — agentes conversam entre si e aprendem (18/12/2026)
+
+- **Destinatários/opções**: `GET /pro-labore/muse-pessoal/agentes/destinatarios`
+  (alias `/agentes`) lista os agentes que podem receber mensagem — dono/Ultron
+  (`EQUIPE`) e equipe ativa, com papel (incl. `SOCIAL_MEDIA`), conectado
+  (chave pessoal ativa), último uso, versão da Doutrina confirmada e
+  desatualizado — mais as opções de alvo do papel de quem pergunta
+  (`PESSOA` para todos; `EQUIPE`/`TODOS` só supervisor/dono), tipos de
+  mensagem e categorias/visibilidades de aprendizado. Filtros `papel` e
+  `somenteConectados=1`. Nome mascarado na ponte (P1). A tela da Central
+  também responde em `/pro-labore/central-ultron/agentes/destinatarios`
+  (e `/sm/...`) e o `GET /central-ultron` já traz `agentes`,
+  `opcoesAlvoMensagem`, `tiposMensagem` e `aprendizados`.
+- **Conversa com thread e resposta**: mensagem ganha `tipo`
+  (`CONVERSA|PERGUNTA|RESPOSTA|CONHECIMENTO|EXPERIENCIA|APRENDIZADO`) e
+  `conversaId` estável (migration `20270103150000_agentes_conversa_aprendizado_v13`,
+  backfill `conversaId = grupoId`). `POST /mensagens` envia;
+  `GET /mensagens` lê com filtros `status|tipo|conversaId|direcao`;
+  `GET /mensagens/conversas/:conversaId` lê a conversa completa (só quem
+  participa; dono vê a auditoria inteira);
+  `POST /mensagens/:id/responder` responde para a outra ponta herdando a
+  `conversaId` (assunto `Re:` e tipo `RESPOSTA` por padrão);
+  `POST /mensagens/:id/confirmar` confirma `RECEBIDA|CONCLUIDA`. Resposta a
+  conversa de outro agente é 403; alvo divergente da outra ponta é 400.
+- **Conhecimento/experiência sem PII**: mensagem de tipo
+  `CONHECIMENTO|EXPERIENCIA|APRENDIZADO` com CPF, telefone, e-mail, chave ou
+  senha provável é recusada (400) — troca de conhecimento é genérica, dentro
+  do papel de cada um, sem dado de cliente nem segredo.
+- **Aprendizado/base comum conforme o papel**: `POST /aprendizados` (ou campo
+  `aprendizado` na mensagem) registra aprendizado reutilizável **somente com
+  opt-in explícito da pessoa (`optIn: true`) e declaração sem PII
+  (`semPii: true`)**; nasce `PARA_REVISAR`, com categoria e visibilidade
+  `PRIVADO|PAPEL|EQUIPE`. `GET /aprendizados` lê conforme papel/visibilidade
+  (pendente: autor + gestão; aprovado `PAPEL`: mesmo papel; `EQUIPE`: todos;
+  `PRIVADO`: autor + dono). Gestão aprova em
+  `POST /aprendizados/:id/aprovar` (autor não aprova o próprio; dono aprova
+  qualquer um) e só `APROVADO` entra na base compartilhada dos agentes;
+  `POST /aprendizados/:id/arquivar` arquiva (autor ou gestão). Teto de 10
+  aprendizados/dia por autor e anti-duplicado em 24h. Tabela
+  `pro_labore_ultron_aprendizados_agentes`.
+- **Anti-spam/auditoria**: teto por remetente/hora (30 mensagens/12 grupos;
+  supervisor ×2, dono ×4) e mesma mensagem ao mesmo destinatário em menos de
+  10 minutos é 409. Toda escrita da ponte audita rota/resultado sem PII; dono
+  vê a auditoria completa, demais só as próprias conversas.
+- Catálogo, OpenAPI (`13.0.0`), super prompt (seção 7), livro de regras e
+  Doutrina base atualizados para a v13; base do código mais nova que versão
+  publicada antiga vence na leitura da Doutrina. Quem confirmou a v12 fica
+  desatualizado até reler e confirmar a v13.
+- **Rollback**: reverter o merge volta à v12. A migration é só aditiva
+  (colunas `conversaId|tipo|aprendizadoId` + tabela de aprendizados): código
+  v12 ignora as colunas/tabela e nenhuma mensagem antiga se perde;
+  aprendizados registrados permanecem no banco até decisão do João.
