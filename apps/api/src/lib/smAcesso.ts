@@ -102,6 +102,9 @@ const ROTAS_PAINEL_SM: Array<{ re: RegExp; metodos: string[]; modulo: 'trafegoPa
   { re: /^\/central\/(topo|busca|responsaveis|indicadores(\/[^/]+)?|conhecimento\/[^/]+\/versoes)$/, metodos: ['GET'], modulo: 'conhecimento' },
   { re: /^\/central\/sem-resposta$/, metodos: ['POST'], modulo: 'conhecimento' },
   { re: /^\/pergunte\/historico$/, metodos: ['GET'], modulo: 'aries' },
+  // Conectar meu Muse pessoal (Meu ARIES, v12): gerar/listar/revogar a própria
+  // chave igual às demais pessoas; o handler já resolve a pessoa SM no servidor.
+  { re: /^\/copiloto\/pergunte\/muse-tokens(\/[^/]+)?$/, metodos: ['GET', 'POST', 'DELETE'], modulo: 'aries' },
   { re: /^\/pergunte(\/[^/]+\/(acao|errada))?$/, metodos: ['POST'], modulo: 'aries' },
 ]
 // A Lente (painel do ARIES no alto das telas novas) só para as abas liberadas.

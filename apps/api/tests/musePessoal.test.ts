@@ -200,26 +200,32 @@ test('catálogo e definições não carregam segredo nem campo proibido', () => 
 })
 
 
-// ---------- Social Media isolado (Doutrina v11) ----------
+// ---------- Social Media isolado (Doutrina v12) ----------
 import { ABAS_SOCIAL_MEDIA } from '../src/lib/musePessoalCatalogo'
 import { niveisPonteSM } from '../src/lib/musePessoalCatalogo'
 
 const socialMedia = {
   papel: 'SOCIAL_MEDIA', escopoDados: 'SOCIAL' as const, permissoes: {} as Record<string, string>,
-  smNiveis: { analise: 'COMPLETO', producao: 'COMPLETO', atendimento: 'COMPLETO', estoque: 'LEITURA' },
+  smNiveis: { analise: 'COMPLETO', producao: 'COMPLETO', atendimento: 'COMPLETO', conhecimento: 'LEITURA', aries: 'LEITURA', estoque: 'LEITURA' },
 }
 
-test('v11 isolamento SM: só social + Central, mesmo com permissão ampla no banco', () => {
+test('v12 isolamento SM: social + base de conhecimento + Central, mesmo com permissão ampla no banco', () => {
   for (const aba of ABAS_SOCIAL_MEDIA) assert.equal(acessoAbaMuse(aba, socialMedia).disponivel, true, aba)
   for (const aba of ['home', 'painel', 'crm', 'atividades', 'whatsapp', 'disparo', 'trafego', 'inteligencia', 'comercial', 'equipe', 'relatorios', 'configuracoes']) {
     assert.equal(acessoAbaMuse(aba, socialMedia).disponivel, false, aba)
   }
   // Nível amplo gravado (crm/vendas/tráfego COMPLETO) é ignorado na ponte.
-  const amplo = niveisPonteSM({ analise: 'COMPLETO', producao: 'LEITURA', atendimento: 'SEM_ACESSO', estoque: 'COMPLETO', crm: 'COMPLETO', vendas: 'COMPLETO', trafego: 'COMPLETO', financeiro: 'COMPLETO', dashboard: 'COMPLETO', agenda: 'COMPLETO', reunioes: 'COMPLETO', anotacoes: 'COMPLETO' })
+  const amplo = niveisPonteSM({ analise: 'COMPLETO', producao: 'LEITURA', atendimento: 'SEM_ACESSO', conhecimento: 'LEITURA', aries: 'LEITURA', estoque: 'COMPLETO', crm: 'COMPLETO', vendas: 'COMPLETO', trafego: 'COMPLETO', trafegoPainel: 'LEITURA', financeiro: 'COMPLETO', dashboard: 'COMPLETO', agenda: 'COMPLETO', reunioes: 'COMPLETO', anotacoes: 'COMPLETO' })
   assert.equal(amplo.crm, 'SEM_ACESSO'); assert.equal(amplo.vendas, 'SEM_ACESSO')
   assert.equal(amplo.trafego, 'SEM_ACESSO'); assert.equal(amplo.financeiro, 'SEM_ACESSO')
   assert.equal(amplo.agenda, 'SEM_ACESSO'); assert.equal(amplo.estoque, 'LEITURA')
   assert.equal(amplo.producao, 'LEITURA'); assert.equal(amplo.atendimento, 'SEM_ACESSO')
+  assert.equal(amplo.conhecimento, 'LEITURA'); assert.equal(amplo.aries, 'LEITURA')
+  // Conhecimento fechado pelo gestor fecha a aba; aberto, sem limitação no papel.
+  assert.equal(acessoAbaMuse('conhecimento', socialMedia).disponivel, true)
+  assert.equal(acessoAbaMuse('conhecimento', { ...socialMedia, smNiveis: { ...socialMedia.smNiveis, conhecimento: 'SEM_ACESSO' } }).disponivel, false)
+  // Vendedor com copiloto também lê a base (mesma integração para todos).
+  assert.equal(acessoAbaMuse('conhecimento', vendedor).disponivel, true)
   // Baixar módulo fecha a seção; estoque sem acesso fecha a aba.
   const semProducao = { ...socialMedia, smNiveis: { analise: 'SEM_ACESSO', producao: 'SEM_ACESSO', atendimento: 'SEM_ACESSO', estoque: 'SEM_ACESSO' } }
   assert.equal(acessoAbaMuse('social-app', semProducao).disponivel, false)
@@ -227,7 +233,7 @@ test('v11 isolamento SM: só social + Central, mesmo com permissão ampla no ban
   assert.equal(acessoAbaMuse('central-ultron', semProducao).disponivel, true)
 })
 
-test('v11 isolamento SM × vendedor/dono: aplicativo SM não abre para vendedor', () => {
+test('v12 isolamento SM × vendedor/dono: aplicativo SM não abre para vendedor', () => {
   assert.equal(acessoAbaMuse('social-app', vendedor).disponivel, false)
   assert.equal(acessoAbaMuse('social-app', supervisor).disponivel, false)
   assert.equal(acessoAbaMuse('social-app', dono).disponivel, true)

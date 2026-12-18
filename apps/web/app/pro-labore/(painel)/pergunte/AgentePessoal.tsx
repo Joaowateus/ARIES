@@ -204,7 +204,9 @@ export function PonteMusePessoal() {
   const [instrucaoCopiada, setInstrucaoCopiada] = useState(false)
   const [erro, setErro] = useState('')
   const [gerando, setGerando] = useState(false)
-  const carregar = () => proLaboreApi.copiloto.museTokens().then(d => setTokens(d.tokens)).catch(e => setErro(e instanceof Error ? e.message : 'Não foi possível carregar suas chaves'))
+  const [superPrompt, setSuperPrompt] = useState('')
+  const [doutrinaVersao, setDoutrinaVersao] = useState<number | null>(null)
+  const carregar = () => proLaboreApi.copiloto.museTokens().then(d => { setTokens(d.tokens); if (d.superPrompt) setSuperPrompt(d.superPrompt); if (d.doutrinaVersao) setDoutrinaVersao(d.doutrinaVersao) }).catch(e => setErro(e instanceof Error ? e.message : 'Não foi possível carregar suas chaves'))
   useEffect(() => { void carregar() }, [])
   async function gerar() {
     if (gerando) return
@@ -247,11 +249,11 @@ export function PonteMusePessoal() {
       </div>}
 
       <div style={{ borderTop: '1px solid var(--pl-border, #ccc)', paddingTop: 12 }} data-consulta-automatica-diretivas>
-        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v9 — alvo de 1 minuto, 24h)</b>
+        <b style={{ color: 'var(--pl-ink-1)' }}>Consulta automática das diretivas (Doutrina ARIES v{doutrinaVersao ?? 12} — alvo de 1 minuto, 24h)</b>
         <p style={{ margin: '6px 0 0' }}>Para o seu agente não esperar você pedir: copie o super prompt abaixo e cole uma única vez no seu Muse. Ele registra a regra permanente, cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron ao iniciar a conversa, antes de qualquer resposta e com tarefa recorrente alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir, menor intervalo possível e declaração da cadência real, sem prometer loop contínuo ocioso. Achando diretiva, ele avisa você e confirma na Central.</p>
-        <textarea className="pl-input" readOnly rows={24} value={INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Super prompt permanente de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
+        <textarea className="pl-input" readOnly rows={24} value={superPrompt || INSTRUCAO_CONSULTA_AUTOMATICA} aria-label="Super prompt permanente de consulta automática para o seu agente" style={{ marginTop: 10, width: '100%', fontSize: 13, lineHeight: 1.55 }} />
         <div style={{ marginTop: 8 }}>
-          <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(INSTRUCAO_CONSULTA_AUTOMATICA).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
+          <button type="button" className="pl-btn pl-btn-primary" onClick={() => { void navigator.clipboard.writeText(superPrompt || INSTRUCAO_CONSULTA_AUTOMATICA).then(() => setInstrucaoCopiada(true)).catch(() => setInstrucaoCopiada(false)) }}>
             {instrucaoCopiada ? 'Super prompt copiado' : 'Copiar super prompt para meu agente'}
           </button>
         </div>

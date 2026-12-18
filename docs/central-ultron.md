@@ -340,3 +340,31 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
 - Vazamentos fechados: `requireModulo`/`requireAlgumModulo` não dão mais
   passe livre ao papel SOCIAL_MEDIA e `GET /parametros` para quem vem do
   papel social devolve só os parâmetros da agenda.
+
+## Doutrina v12 — Social Media conecta igual + base de conhecimento (18/12/2026)
+
+- O Social Media conecta o agente **igual às demais pessoas**: card
+  **Conectar meu Muse pessoal** em **Meu ARIES** (módulo ARIES liberado para o
+  papel) e nas **Preferências do aplicativo SM**, com gerar/revogar a própria
+  chave (nome e validade), passo a passo do conector e super prompt vigente
+  para copiar (a API de sessão devolve `superPrompt`/`doutrinaVersao`, então o
+  card nunca fica com texto velho). A guarda do papel libera
+  `GET/POST/DELETE /pro-labore/copiloto/pergunte/muse-tokens` para o SM com o
+  módulo ARIES; o handler resolve a pessoa SM no servidor.
+- **Base de conhecimento na ponte para todo agente conforme o papel**:
+  `GET /muse-pessoal/conhecimento`, `/conhecimento/busca?q=`,
+  `/conhecimento/indicadores`, `/conhecimento/indicadores/:chave` e
+  `/conhecimento/verbete/:id/versoes` — a mesma Central de Conhecimento das
+  telas (verbetes aprovados, dicionário de métricas, pautas/posts, estoque e
+  demais fontes do papel, regra fina de cada fonte; anotações nunca vão à IA).
+- Para a chave `SOCIAL_MEDIA`, sem limitação dentro do papel social:
+  aplicativo SM + informações sociais do sistema + base de conhecimento +
+  Central, conforme os módulos SM relidos a cada pedido (conhecimento exige o
+  módulo Conhecimento liberado). CRM, vendas/comercial, WhatsApp comercial,
+  disparo, tráfego, equipe, financeiro e configurações continuam 403 e nem
+  listam no catálogo/OpenAPI da chave social.
+- Catálogo, OpenAPI (`12.0.0`), super prompt (seção 11), livro de regras e
+  Doutrina base atualizados para a v12; quem confirmou a v11 fica
+  desatualizado até reler e confirmar a v12. Sem migration. Rollback: reverter
+  o merge (volta à v11; chaves já geradas continuam valendo no recorte v11) e,
+  se o João mandar, fechar os módulos Conhecimento/ARIES do papel.

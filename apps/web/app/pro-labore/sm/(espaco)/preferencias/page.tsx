@@ -196,26 +196,36 @@ function AvisosNoCelular() {
 }
 
 
-// Chave do agente pessoal (Doutrina v11): o responsável gera/revoga a própria
-// chave aqui. Ela lê só Social Media (aplicativo + informações do sistema) e
-// a Central Ultron; aparece uma única vez e revogar corta na hora.
+// Conectar meu Muse pessoal (Doutrina v12): o Social Media conecta o agente
+// igual às demais pessoas — mesmo card do Meu ARIES, aqui nas Preferências.
+// Gera/revoga a própria chave, copia o super prompt vigente (vindo da API) e
+// o agente lê, sem limitação dentro do papel social, o aplicativo SM, as
+// informações sociais do sistema e a base de conhecimento, mais a Central
+// Ultron. A chave aparece uma única vez; revogar corta na hora.
 function MeuAgentePessoal() {
   const toast = useToast()
   const [chaves, setChaves] = useState<CpMuseToken[] | null>(null)
   const [novaChave, setNovaChave] = useState('')
+  const [nome, setNome] = useState('Meu Muse')
+  const [dias, setDias] = useState(365)
+  const [superPrompt, setSuperPrompt] = useState('')
+  const [doutrinaVersao, setDoutrinaVersao] = useState<number | null>(null)
+  const [promptCopiado, setPromptCopiado] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const carregar = () => proLaboreApi.sm.agentePessoal.chaves()
-    .then(d => setChaves(d.tokens)).catch(() => setChaves([]))
+    .then(d => { setChaves(d.tokens); if (d.superPrompt) setSuperPrompt(d.superPrompt); if (d.doutrinaVersao) setDoutrinaVersao(d.doutrinaVersao) })
+    .catch(() => setChaves([]))
   useEffect(() => { carregar() }, [])
   async function gerar() {
     setOcupado(true)
     try {
-      const r = await proLaboreApi.sm.agentePessoal.gerarChave({ nome: 'Meu Muse', diasValidade: 365 })
+      const r = await proLaboreApi.sm.agentePessoal.gerarChave({ nome: nome.trim() || 'Meu Muse', diasValidade: dias })
       setNovaChave(r.token); await carregar()
       toast({ mensagem: 'Chave gerada. Copie agora: ela não aparece de novo.' })
     } catch (e) { toast({ mensagem: e instanceof Error ? e.message : 'Não foi possível gerar a chave', tom: 'bad' }) } finally { setOcupado(false) }
   }
   async function revogar(c: CpMuseToken) {
+    if (!window.confirm(`Revogar a chave ${c.prefixo} agora? Seu Muse perde o acesso na hora.`)) return
     setOcupado(true)
     try {
       await proLaboreApi.sm.agentePessoal.revogarChave(c.id)
@@ -224,35 +234,70 @@ function MeuAgentePessoal() {
     } catch (e) { toast({ mensagem: e instanceof Error ? e.message : 'Não foi possível revogar', tom: 'bad' }) } finally { setOcupado(false) }
   }
   return (
-    <Card titulo="Meu agente pessoal">
+    <Card titulo="Conectar meu Muse pessoal">
       <span className="sm-legenda">
-        Conecte seu Muse pessoal ao ARIES com esta chave. Ele lê só o Social Media — produção e pautas,
-        calendário, atendimento, desempenho, referências e as informações sociais do sistema (contas, mídias e alcance) —
-        e recebe as diretivas da Central Ultron. CRM, vendas, WhatsApp comercial e financeiro não fazem parte do seu acesso.
-        A chave aparece uma única vez; o sistema guarda só a impressão digital dela.
+        Conecte seu Muse pessoal ao ARIES com esta chave, igual ao resto da equipe (o mesmo card também está em Meu ARIES).
+        Sem escolher escopo: ele lê tudo que o seu papel Social Media acessa — produção e pautas, calendário, atendimento,
+        desempenho, referências, as informações sociais do sistema (contas, mídias e alcance) e a base de conhecimento
+        (Central de Conhecimento: verbetes, indicadores e busca) — e recebe as diretivas da Central Ultron.
+        CRM, vendas, WhatsApp comercial, tráfego e financeiro não fazem parte do seu acesso.
+        A chave aparece uma única vez; o sistema guarda só a impressão digital dela, e revogar corta o acesso na hora.
       </span>
+      <label className="sm-campo">Nome da chave
+        <input className="sm-input" value={nome} onChange={e => setNome(e.target.value)} maxLength={60} />
+      </label>
+      <label className="sm-campo">Validade
+        <select className="sm-input" value={dias} onChange={e => setDias(Number(e.target.value))}>
+          <option value={30}>Vale 30 dias</option><option value={90}>Vale 90 dias</option>
+          <option value={180}>Vale 180 dias</option><option value={365}>Vale 1 ano</option>
+        </select>
+      </label>
       {novaChave && (
-        <label className="sm-campo">Sua chave (copie agora)
-          <input className="sm-input" readOnly value={novaChave} onFocus={e => e.target.select()} />
-        </label>
+        <>
+          <label className="sm-campo">Sua chave (copie agora, ela não aparece de novo)
+            <input className="sm-input" readOnly value={novaChave} onFocus={e => e.target.select()} />
+          </label>
+          <span className="sm-legenda">
+            1. No seu Muse, crie um conector personalizado para o host api.ariessalessystems.app.
+            2. Autenticação por chave de API no cabeçalho Authorization, com o valor Bearer seguido da sua chave.
+            3. Monte o conector a partir do OpenAPI em GET /pro-labore/muse-pessoal/openapi.json e do catálogo em
+            GET /pro-labore/muse-pessoal/catalogo (dados são GET; a Central exige POST de confirmação — conector só GET está incompleto).
+            4. Teste com GET /pro-labore/muse-pessoal/eu, diretivas/pendentes, doutrina, mensagens e conhecimento.
+          </span>
+        </>
       )}
       <div className="sm-acoes-linha">
-        <Botao variante="pri" onClick={gerar} disabled={ocupado}>{ocupado ? 'Gerando…' : 'Gerar chave do meu agente'}</Botao>
+        <Botao variante="pri" onClick={gerar} disabled={ocupado}>{ocupado ? 'Gerando…' : 'Gerar minha chave'}</Botao>
         {novaChave && <Botao onClick={() => navigator.clipboard?.writeText(novaChave).then(() => toast({ mensagem: 'Chave copiada.' }))}>Copiar chave</Botao>}
       </div>
+      {superPrompt && (
+        <>
+          <span className="sm-legenda">
+            <b>Consulta automática das diretivas (Doutrina ARIES v{doutrinaVersao ?? 12} — alvo de 1 minuto, 24h).</b>{' '}
+            Copie o super prompt abaixo e cole uma única vez no seu Muse: ele registra a regra permanente,
+            cria a tarefa recorrente e passa a consultar as diretivas pendentes da Central Ultron sem esperar você pedir.
+          </span>
+          <label className="sm-campo">Super prompt para meu agente
+            <textarea className="sm-input" readOnly rows={14} value={superPrompt} onFocus={e => e.target.select()} />
+          </label>
+          <div className="sm-acoes-linha">
+            <Botao variante="pri" onClick={() => navigator.clipboard?.writeText(superPrompt).then(() => { setPromptCopiado(true); toast({ mensagem: 'Super prompt copiado.' }) })}>
+              {promptCopiado ? 'Super prompt copiado' : 'Copiar super prompt para meu agente'}
+            </Botao>
+          </div>
+        </>
+      )}
       {chaves === null && <span className="sm-legenda">Carregando suas chaves…</span>}
-      {chaves?.length === 0 && <span className="sm-legenda">Você ainda não tem chave. Gere a primeira acima.</span>}
+      {chaves?.length === 0 && <span className="sm-legenda">Você ainda não tem chave. Gere a primeira acima e conecte seu Muse.</span>}
       {chaves?.map(c => (
         <div key={c.id} className="sm-acoes-linha" style={{ justifyContent: 'space-between' }}>
-          <span className="sm-legenda">{c.nome ?? 'Meu Muse'} · {c.prefixo} · {c.ativo ? 'ativa' : 'revogada/expirada'}</span>
+          <span className="sm-legenda">
+            {c.nome ?? 'Meu Muse'} · {c.prefixo} · {c.ativo ? `ativa até ${new Date(c.expiraEm).toLocaleDateString('pt-BR')}` : 'revogada/expirada'}
+            {c.ultimoUsoEm ? ` · último uso ${new Date(c.ultimoUsoEm).toLocaleDateString('pt-BR')}` : ' · nunca usada'}
+          </span>
           {c.ativo && <Botao variante="fantasma" onClick={() => revogar(c)} disabled={ocupado}>Revogar</Botao>}
         </div>
       ))}
-      <span className="sm-legenda">
-        No seu Muse, monte o conector a partir de GET /pro-labore/muse-pessoal/openapi.json no host
-        api.ariessalessystems.app, com esta chave como Bearer, e cole o super prompt que o catálogo
-        (GET /pro-labore/muse-pessoal/catalogo) entrega em consultaAutomatica.
-      </span>
     </Card>
   )
 }

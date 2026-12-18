@@ -141,7 +141,7 @@ export async function lerCatalogo(ctx: CtxPonte) {
     versao: 3, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: escritasPonteMuse(ctx.papel), openapi: '/pro-labore/muse-pessoal/openapi.json', operacoes: operacoesPonteMuse(ctx.papel), escopos: social ? 'social_media_somente' : 'sem_escopos_le_tudo_do_papel',
     papel: ctx.papel, escopoDados: ctx.escopoDados,
     regra: social
-      ? 'Chave Social Media (Doutrina v11): lê só o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências) e as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos), mais Central Ultron/Doutrina/mensagens e busca filtrada social. CRM, comercial, WhatsApp, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados. Ações sociais só a pedido direto da dona (pedidoDona: true), módulo COMPLETO e auditoria; aprovação de pauta é do gestor. Conector somente GET está incompleto: monte/atualize pelo OpenAPI.'
+      ? 'Chave Social Media (Doutrina v12): conecta igual à das demais pessoas e lê, sem limitação dentro do papel social, o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências), as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos) e a base de conhecimento (Central de Conhecimento: verbetes aprovados, indicadores do papel, pautas/posts, busca com a regra fina de cada fonte), mais Central Ultron/Doutrina/mensagens e busca filtrada social. CRM, comercial/vendas, WhatsApp comercial, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados. Ações sociais só a pedido direto da dona (pedidoDona: true), módulo COMPLETO e auditoria; aprovação de pauta é do gestor. Conector somente GET está incompleto: monte/atualize pelo OpenAPI.'
       : 'A chave lê tudo que o papel acessa, aba por aba (GET). Na Central Ultron ela também escreve o mínimo necessário: POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes (criar diretiva só chave do dono). Conector somente GET está incompleto: monte/atualize pelo OpenAPI em /pro-labore/muse-pessoal/openapi.json. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
     hierarquia: HIERARQUIA_ULTRON,
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
@@ -152,14 +152,14 @@ export async function lerCatalogo(ctx: CtxPonte) {
     },
     // Social Media nem lista as abas fora do papel.
     abas: ABAS_MUSE.map(a => ({ ...a, ...acessoAbaMuse(a.chave, ctx) })).filter(a => !social || a.disponivel),
-    faltantesSemDados: FALTANTES_SEM_DADOS_MUSE.filter(x => !social || ['social-app', 'social', 'estoque'].includes(x.aba)),
+    faltantesSemDados: FALTANTES_SEM_DADOS_MUSE.filter(x => !social || ['social-app', 'social', 'conhecimento', 'estoque'].includes(x.aba)),
   }
 }
 
 export function lerDefinicoes(p: ParamsPonte, ctx?: CtxPonte) {
   const aba = p.filtros.aba
   const social = ctx?.papel === 'SOCIAL_MEDIA'
-  const itens = DEFINICOES_MUSE.filter(d => (!social || ['central-ultron', 'social-app', 'social', 'estoque', 'busca'].includes(d.aba))
+  const itens = DEFINICOES_MUSE.filter(d => (!social || ['central-ultron', 'social-app', 'social', 'conhecimento', 'estoque', 'busca'].includes(d.aba))
     && (!aba || d.aba === aba) && (!p.q || `${d.chave} ${d.rotulo}`.toLowerCase().includes(p.q.toLowerCase())))
   return {
     definicoes: itens,
