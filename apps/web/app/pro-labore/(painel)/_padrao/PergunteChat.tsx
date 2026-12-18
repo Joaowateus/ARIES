@@ -203,7 +203,7 @@ export function AtalhoAries() {
         <div className="ar-gaveta" role="dialog" aria-label="Pergunte ao ARIES" data-gaveta-pergunte>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderBottom: '1px solid var(--pl-border)' }}>
             <b>Pergunte ao ARIES</b>
-            <div style={{ display: 'flex', gap: 6 }}><Link className="pl-btn" href="/pro-labore/pergunte" onClick={() => setAberto(false)}>Abrir a aba</Link><button type="button" className="pl-btn" onClick={() => setAberto(false)} aria-label="Fechar">Fechar</button></div>
+            <div style={{ display: 'flex', gap: 6 }}><Link className="pl-btn" href="/pro-labore/pergunte" onClick={() => setAberto(false)}>Abrir a aba</Link><button type="button" className="pl-btn ar-gaveta-recolher" onClick={() => setAberto(false)} aria-label="Recolher" title="Recolher (Esc)" data-recolher-gaveta><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>Recolher</button></div>
           </div>
           <div className="ar-gaveta-corpo"><PergunteChat key={pronta?.n ?? 0} compacto inicial={pronta?.texto} /></div>
         </div>

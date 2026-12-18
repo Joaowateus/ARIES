@@ -300,3 +300,7 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ma-coluna { max-width: 980px; }
 @media (max-width: 760px) { .ar-cockpit .ar-ck-orbita:not(.ar-ck-ramos) { height: 400px; } .ar-cockpit .ar-ck-ramos { height: auto; } }
 .ar-ma-grade .ar-ma-painel { grid-row: auto; grid-column: auto; }
+
+/* Gaveta do Pergunte (18/12): fica acima do topo, para o cabeçalho com "Recolher" aparecer */
+.ar-gaveta { z-index: 95; top: 64px !important; }
+.ar-gaveta-recolher { display: inline-flex; align-items: center; gap: 4px; }
