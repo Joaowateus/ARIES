@@ -558,7 +558,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 {nova ? 'Voltar às telas atuais' : 'Ver as telas novas'}
               </button>
             )}
-            {paginasVisiveis.some(p => p.href === '/pro-labore/pergunte') && (
+            {paginasVisiveis.some(p => p.href === '/pro-labore/pergunte') && !pathname.startsWith('/pro-labore/pergunte') && (
               <Link href="/pro-labore/pergunte" className="pl-topo-agente" data-topo-pergunte>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>
                 <span>Pergunte ao ARIES</span>

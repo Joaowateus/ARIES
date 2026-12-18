@@ -244,3 +244,12 @@ button.ar-ck-nome:hover { color: var(--pl-ink-1); }
   .ar-ck-galhos { position: static; display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
   .ar-ck-hub { position: static; transform: none; }
 }
+
+/* ----- Ajustes finos (18/12): botão Nova, títulos longos das anotações ----- */
+button.ar-ck-nova { background: transparent; font: inherit; font-size: 12.5px; cursor: pointer; }
+button.ar-ck-nova:disabled { opacity: .6; cursor: progress; }
+.ar-ck-nota { min-width: 0; }
+.ar-ck-nota-t { min-width: 0; }
+.ar-ck-nota-t b { min-width: 0; flex: 1 1 auto; }
+.ar-ck-painel { min-width: 0; }
+.ar-ck-item span { min-width: 0; }
