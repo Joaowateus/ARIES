@@ -1,7 +1,7 @@
 // OpenAPI da ponte ARIES <-> Muse pessoal.
 // O conector personalizado de cada pessoa deve ser montado a partir daqui:
-// dados do ARIES são GET; a Central Ultron também tem POST de confirmação e
-// mensagens. Sem este contrato, um helper gerado só com GETs não consegue
+// dados do ARIES são GET; a Central Ultron tem POST de confirmação e
+// mensagens e as ações comerciais (v8) têm POST de envio a pedido da dona. Sem este contrato, um helper gerado só com GETs não consegue
 // confirmar diretiva/Doutrina/mensagem.
 import { ABAS_MUSE } from './musePessoalCatalogo'
 
@@ -31,7 +31,7 @@ const corpoMensagem = {
 }
 
 export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
-  { metodo: 'GET', caminho: `${B}/diretivas/pendentes`, resumo: 'Consultar diretivas pendentes da própria pessoa (Doutrina v7: alvo de 1 minuto, 24h todos os dias, sem janela comercial; proximaConsultaEm = consulta + 1 minuto)' },
+  { metodo: 'GET', caminho: `${B}/diretivas/pendentes`, resumo: 'Consultar diretivas pendentes da própria pessoa (Doutrina v8: alvo de 1 minuto, 24h todos os dias, sem janela comercial; proximaConsultaEm = consulta + 1 minuto)' },
   { metodo: 'GET', caminho: `${B}/diretivas`, resumo: 'Ler detalhe das diretivas abertas da própria pessoa' },
   { metodo: 'POST', caminho: `${B}/diretivas/{id}/confirmar`, resumo: 'Confirmar recebimento ou conclusão da própria diretiva', corpo: corpoAcao },
   { metodo: 'POST', caminho: `${B}/diretivas`, resumo: 'Criar diretiva (somente chave do dono/Ultron)', somenteDono: true, corpo: {
@@ -53,6 +53,42 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
   { metodo: 'GET', caminho: `${B}/mensagens`, resumo: 'Ler mensagens entre agentes da própria pessoa' },
   { metodo: 'POST', caminho: `${B}/mensagens`, resumo: 'Enviar mensagem ao agente de outra pessoa pela Central', corpo: corpoMensagem },
   { metodo: 'POST', caminho: `${B}/mensagens/{id}/confirmar`, resumo: 'Confirmar recebimento ou tratamento de mensagem', corpo: corpoAcao },
+  { metodo: 'GET', caminho: `${B}/acoes/midias`, resumo: 'Listar biblioteca comercial (imagem, vídeo, áudio, documento) para enviar' },
+  { metodo: 'POST', caminho: `${B}/acoes/whatsapp`, resumo: 'Enviar WhatsApp comercial a lead/conversa da própria carteira, a pedido direto da dona (texto e/ou mídia da biblioteca)', corpo: {
+    type: 'object', required: ['pedidoDona'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true },
+      leadId: { type: ['string', 'null'] }, conversaId: { type: ['string', 'null'] },
+      texto: { type: ['string', 'null'], maxLength: 4000 },
+      midiaId: { type: ['string', 'null'] }, legenda: { type: ['string', 'null'], maxLength: 1000 },
+    },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/cadencia`, resumo: 'Ligar cadência de follow em leads da própria carteira, a pedido direto da dona', corpo: {
+    type: 'object', required: ['pedidoDona', 'leadIds'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true },
+      leadIds: { type: 'array', items: { type: 'string' }, maxItems: 200 },
+      cadenciaId: { type: 'string' },
+    },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/disparo`, resumo: 'Criar, preparar e iniciar disparo WhatsApp no escopo do papel, a pedido direto da dona (opt-out, anti-ban e aprovação do motor valem)', corpo: {
+    type: 'object', required: ['pedidoDona', 'nome', 'publico', 'conteudo'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true },
+      nome: { type: 'string', minLength: 2, maxLength: 120 },
+      finalidade: { type: 'string', enum: ['MARKETING', 'OPERACIONAL', 'RELACIONAMENTO'] },
+      assistenteId: { type: ['string', 'null'] },
+      publico: { type: 'object', additionalProperties: true },
+      conteudo: { type: 'object', additionalProperties: true },
+      config: { type: 'object', additionalProperties: true },
+      agendadaPara: { type: ['string', 'null'], format: 'date-time' },
+      iniciar: { type: 'boolean' },
+    },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/disparo/{id}/controlar`, resumo: 'Pausar ou cancelar a própria campanha', corpo: {
+    type: 'object', required: ['acao'], additionalProperties: false,
+    properties: { acao: { type: 'string', enum: ['pausar', 'cancelar'] } },
+  } },
 ]
 
 const operacoesLeitura = (): OperacaoPonte[] => {
@@ -107,8 +143,8 @@ export function openApiPonteMuse() {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '7.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron também exige POST para confirmar diretiva, Doutrina e mensagem, e para enviar mensagem entre agentes. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Doutrina ARIES v7: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
+      version: '8.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v8 destrava o WhatsApp comercial: a pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],
