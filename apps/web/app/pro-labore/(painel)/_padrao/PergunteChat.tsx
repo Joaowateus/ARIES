@@ -12,6 +12,7 @@ import { telasApi, type RespostaAries } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { StatusChip, useTelas } from './Padrao'
 import { EsferaAries } from './EsferaAries'
+import { CockpitAries } from './CockpitAries'
 
 // Redesign 01/12: as sugestões vêm em dois grupos, como na proposta.
 const SUGESTOES = [
@@ -39,8 +40,15 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
   }
   useEffect(() => { if (inicial && !enviado.current) { enviado.current = true; void perguntar(inicial) } })
   useEffect(() => { if (conversa.length) fim.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [conversa.length])
-  return (
+  // Tela de entrada (aba cheia, conversa vazia): a visão geral com a esfera, as áreas e a barra de pergunta.
+  if (!compacto && conversa.length === 0 && !carregando) return (
     <div data-pergunte>
+      <CockpitAries saudacao={`${ola}${primeiroNome ? `, ${primeiroNome}` : ''}`} perguntar={q => void perguntar(q)} texto={texto} setTexto={setTexto} carregando={carregando} />
+      {erro && <p className="pl-hint" role="alert" style={{ textAlign: 'center' }}>{erro}</p>}
+    </div>
+  )
+  return (
+    <div data-pergunte className={compacto ? undefined : 'ar-pg-coluna'}>
       {conversa.length === 0 && !carregando && (
         <div className="ar-pg-vazio" style={{ marginBottom: 12 }} data-pergunte-vazio>
           {!compacto && <div className="ar-pg-orbe"><EsferaAries tamanho={300} /></div>}
