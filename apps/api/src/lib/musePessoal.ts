@@ -70,12 +70,22 @@ export function pessoaSolicitadaConfere(pessoaDaChave: string, solicitada: unkno
   return solicitada === undefined || solicitada === null || solicitada === '' || solicitada === pessoaDaChave
 }
 
+/**
+ * Links de prévia temporários emitidos pela própria ponte para a dona da
+ * chave: a máscara P1 (telefone/CPF/e-mail) mutilaria a assinatura e o
+ * link morreria. Só estes dois campos passam intactos — são temporários
+ * (15 min), de uma mídia só, e nunca carregam segredo nem dado de cliente.
+ */
+const CAMPOS_LINK_PREVIA = new Set(['previaUrl', 'capaPreviaUrl'])
+
 /** Mascara P1 em toda string da resposta, em qualquer profundidade. */
 export function mascararProfundo<T>(valor: T): T {
   if (typeof valor === 'string') return mascararTextoP1(valor) as T
   if (Array.isArray(valor)) return valor.map(v => mascararProfundo(v)) as T
   if (valor && typeof valor === 'object' && !(valor instanceof Date)) {
-    return Object.fromEntries(Object.entries(valor as Record<string, unknown>).map(([k, v]) => [k, mascararProfundo(v)])) as T
+    return Object.fromEntries(Object.entries(valor as Record<string, unknown>).map(
+      ([k, v]) => [k, CAMPOS_LINK_PREVIA.has(k) && typeof v === 'string' ? v : mascararProfundo(v)],
+    )) as T
   }
   return valor
 }

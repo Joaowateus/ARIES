@@ -1,4 +1,4 @@
-// Ações comerciais do agente pessoal (Doutrina ARIES v8, decisão do João,
+// Ações comerciais do agente pessoal (Doutrina ARIES v8/v9, decisão do João,
 // 18/12/2026): a trava de envio caiu. A pedido direto da dona, o agente
 // manda WhatsApp comercial (texto, imagem, vídeo, áudio, documento da
 // biblioteca), liga cadência e cria/inicia disparo — sempre pelos serviços
@@ -8,7 +8,7 @@
 // a pessoa, na conversa com o agente dela (campo pedidoDona).
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { nivelAtende } from './acessos'
+import { nivelAtende, permissoesEfetivas } from './acessos'
 import { enviarMidia, enviarTexto } from './whatsappEvolution'
 import { situacaoDe } from './disparo/autorizacao'
 import { arquivoParaEnvio, listarMidias } from './disparo/midias'
@@ -18,6 +18,11 @@ import { FINALIDADES, TIPOS_PASSO, normalizarTelefone, renderizar, type Conteudo
 import { aplicarCadencia } from './assistenteCadenciaCrm'
 import type { CtxPonte } from './musePessoalLeituras'
 import { pedidoDaDona, validarWhatsappAgente } from './centralUltron'
+import { lerDoBlob, linkTemporario } from './armazenamento'
+import {
+  PREVIA_MIDIA_SEGUNDOS, previaMidiaDisponivel, segundosRestantesPrevia,
+  tokenPreviaMidia, verificarTokenPreviaMidia,
+} from './musePessoalPreviaMidia'
 
 export interface ResultadoAcao { ok: boolean; status: number; erro?: string; dados?: Record<string, unknown> }
 const erro = (status: number, msg: string): ResultadoAcao => ({ ok: false, status, erro: msg })
@@ -119,14 +124,115 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
   return { ok: true, status: 201, dados: { enviado: true, conversaId: conversa.id, leadId: conversa.leadId, mensagemId: registro.id, tipo: midia ? midia.tipo : 'TEXTO' } }
 }
 
-/** Biblioteca comercial para o agente escolher imagem/vídeo/áudio/documento. */
-export async function listarMidiasAgente(ctx: CtxPonte): Promise<ResultadoAcao> {
+/**
+ * Biblioteca comercial para o agente escolher imagem/vídeo/áudio/documento
+ * e MOSTRAR a prévia à dona antes de enviar (Doutrina v9): cada mídia traz
+ * `previaUrl` (e `capaPreviaUrl` no vídeo com capa), link temporário de
+ * 15 minutos, de uma mídia só, amarrado à pessoa da chave — sem chave
+ * pessoal, sem endereço do armazenamento, sem segredo. Vencido o prazo,
+ * listar de novo emite outro. O link é para a dona ver, nunca para o
+ * cliente: ao cliente vai o arquivo pelo envio (midiaId), não o link.
+ * Sem segredo de assinatura no servidor, a prévia cai para o link
+ * assinado do Supabase Storage com o mesmo prazo curto.
+ */
+export async function listarMidiasAgente(ctx: CtxPonte, origem = ''): Promise<ResultadoAcao> {
   if (!podeAgir(ctx, 'disparo') && !podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso não inclui a biblioteca comercial.')
-  const midias = await listarMidias(ctx.usuarioId)
+  const comToken = previaMidiaDisponivel()
+  const midias = await listarMidias(ctx.usuarioId, comToken ? null : PREVIA_MIDIA_SEGUNDOS)
+  const base = origem.replace(/\/+$/, '')
+  let previaExpiraEm: Date | null = null
+  const lista = midias.map(m => {
+    let previaUrl: string | null = comToken ? null : m.arquivoUrl
+    let capaPreviaUrl: string | null = comToken ? null : m.capaUrl
+    if (comToken) {
+      const t = tokenPreviaMidia({ usuarioId: ctx.usuarioId, midiaId: m.id, pessoa: ctx.pessoaChave })
+      if (t) {
+        previaUrl = `${base}/pro-labore/muse-pessoal/acoes/midias/${m.id}/previa?token=${t.token}`
+        previaExpiraEm = t.expiraEm
+      }
+      if (m.temCapa) {
+        const tc = tokenPreviaMidia({ usuarioId: ctx.usuarioId, midiaId: m.id, pessoa: ctx.pessoaChave, capa: true })
+        if (tc) capaPreviaUrl = `${base}/pro-labore/muse-pessoal/acoes/midias/${m.id}/previa?token=${tc.token}`
+      }
+    }
+    return {
+      id: m.id, nome: m.nome, tipo: m.tipo, mime: m.mime, tamanho: m.tamanho, legenda: m.legenda,
+      largura: m.largura, altura: m.altura, duracaoSeg: m.duracaoSeg,
+      previaUrl, capaPreviaUrl,
+    }
+  })
+  if (!comToken && lista.some(m => m.previaUrl)) {
+    previaExpiraEm = new Date(Date.now() + PREVIA_MIDIA_SEGUNDOS * 1000)
+  }
   return {
     ok: true, status: 200,
-    dados: { midias: midias.map(m => ({ id: m.id, nome: m.nome, tipo: m.tipo, mime: m.mime, tamanho: m.tamanho, legenda: m.legenda })) },
+    dados: {
+      midias: lista,
+      previaExpiraEm: previaExpiraEm?.toISOString() ?? null,
+      previaValidadeSegundos: PREVIA_MIDIA_SEGUNDOS,
+      comoUsarPrevia: 'Mostre previaUrl (e capaPreviaUrl, se houver) à dona para ela ver o arquivo antes de aprovar o envio. O link vence em 15 minutos; vencido, liste a biblioteca de novo. Nunca mande o link de prévia ao cliente: ao cliente vai o arquivo pelo envio com midiaId.',
+    },
   }
+}
+
+export type ResultadoPrevia =
+  | { ok: true; tipo: 'redirecionar'; url: string; pessoa: string }
+  | { ok: true; tipo: 'arquivo'; mime: string; nome: string; dados: Buffer; pessoa: string }
+  | { ok: false; status: number; erro: string }
+
+/**
+ * Abre a prévia pelo token temporário (a dona toca no link, sem chave).
+ * Recheck completo a cada abertura: assinatura e prazo do token, mídia
+ * pronta e não arquivada na loja do token, pessoa ainda ativa e com
+ * EDITAR em disparo/assistente (dono = EQUIPE). Arquivo no Supabase
+ * redireciona para link assinado com o tempo que resta do token; Blob
+ * (privado ou público) e banco são servidos pela API, sem expor o
+ * endereço permanente do armazenamento.
+ */
+export async function abrirPreviaMidia(midiaId: string, token: unknown): Promise<ResultadoPrevia> {
+  const carga = verificarTokenPreviaMidia(token, midiaId)
+  if (!carga) return { ok: false, status: 404, erro: 'Prévia não encontrada ou vencida. Peça ao agente para listar a biblioteca de novo.' }
+  if (carga.p !== 'EQUIPE') {
+    const v = await prisma.vendedor.findFirst({
+      where: { id: carga.p, usuarioId: carga.u },
+      select: { ativo: true, papel: true, permissoes: true },
+    }).catch(() => null)
+    const papel = v?.papel === 'SUPERVISOR' ? 'SUPERVISOR' : 'VENDEDOR'
+    const permissoes = v ? permissoesEfetivas(papel, v.permissoes) : {}
+    if (!v?.ativo || (!nivelAtende(permissoes.disparo, 'EDITAR') && !nivelAtende(permissoes.assistente, 'EDITAR'))) {
+      return { ok: false, status: 404, erro: 'Prévia não encontrada ou vencida. Peça ao agente para listar a biblioteca de novo.' }
+    }
+  }
+  const m = await prisma.disparoMidia.findFirst({
+    where: { id: midiaId, usuarioId: carga.u, arquivadoEm: null, status: 'PRONTA' },
+    select: {
+      nome: true, mime: true, blobUrl: true, blobAcesso: true,
+      capaMime: true, capaBlobUrl: true, capaBlobAcesso: true,
+    },
+  }).catch(() => null)
+  if (!m) return { ok: false, status: 404, erro: 'Prévia não encontrada ou vencida. Peça ao agente para listar a biblioteca de novo.' }
+  const capa = carga.c === 1
+  const mime = capa ? m.capaMime : m.mime
+  const blobUrl = capa ? m.capaBlobUrl : m.blobUrl
+  const blobAcesso = capa ? m.capaBlobAcesso : m.blobAcesso
+  if (!mime) return { ok: false, status: 404, erro: 'Esta mídia não tem capa.' }
+  if (blobUrl && (blobAcesso === 'supabase' || blobUrl.startsWith('supabase://'))) {
+    const url = await linkTemporario(blobUrl, segundosRestantesPrevia(carga)).catch(() => null)
+    if (url) return { ok: true, tipo: 'redirecionar', url, pessoa: carga.p }
+    // Storage recusou assinar: tenta servir os bytes pela API abaixo.
+  }
+  let dados: Buffer | null = null
+  if (blobUrl) dados = await lerDoBlob(blobUrl, blobAcesso).catch(() => null)
+  if (!dados) {
+    const linha = await prisma.disparoMidia.findUnique({
+      where: { id: midiaId },
+      select: capa ? { capaDados: true } : { dados: true },
+    }).catch(() => null) as { dados?: Buffer | Uint8Array | null; capaDados?: Buffer | Uint8Array | null } | null
+    const bruto = capa ? linha?.capaDados : linha?.dados
+    dados = bruto ? Buffer.from(bruto) : null
+  }
+  if (!dados?.length) return { ok: false, status: 502, erro: 'Não consegui ler o arquivo agora. Tente de novo em instantes.' }
+  return { ok: true, tipo: 'arquivo', mime, nome: capa ? `capa-${m.nome}` : m.nome, dados, pessoa: carga.p }
 }
 
 /** Cadência de follow nos leads da própria carteira, a pedido da dona. */
