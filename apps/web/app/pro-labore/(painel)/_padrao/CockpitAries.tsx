@@ -28,6 +28,7 @@ const AREAS: Record<string, { cor: string; pergunta: string }> = {
   produtos: { cor: '#a78bfa', pergunta: 'Quais modelos estão vendendo mais este mês?' },
   equipe: { cor: '#38bdf8', pergunta: 'Como está a equipe em relação à meta do mês?' },
   relatorios: { cor: '#d6c48a', pergunta: 'Faça um resumo do mês até agora.' },
+  sistema: { cor: '#9aa4b2', pergunta: 'Como o sistema está configurado?' },
 }
 
 const RAPIDAS: Array<{ texto: string; area: string }> = [
@@ -46,7 +47,8 @@ const DOCK: Array<{ chave: string; icone: string }> = [
   { chave: 'central-ultron', icone: 'conversa' },
 ]
 
-const grupoDe = (chave: string) => MODULOS.find(x => x.chave === chave)?.grupo ?? ''
+const grupoDe = (chave: string) => chave === 'sistema' ? 'Sistema' : MODULOS.find(x => x.chave === chave)?.grupo ?? ''
+const icoDe = (chave: string) => chave === 'sistema' ? 'engrenagem' : chave
 
 export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando }: {
   saudacao: string
@@ -60,11 +62,13 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
   // Ramificações = as abas do menu lateral, com as permissões e os pendentes de quem vê.
   const abasDe = (chave: string) => abasCtx
     ? abasCtx.find(g => g.grupo === grupoDe(chave))?.itens ?? []
-    : ABAS.filter(a => a.grupo === grupoDe(chave)).map(a => ({ href: a.href, nome: a.nome, icone: 'file', pendentes: 0 }))
-  const areas = visiveis.filter(m => AREAS[m.chave] && m.chave !== 'inteligencia')
+    : ABAS.filter(a => a.grupo === grupoDe(chave)).map(a => ({ href: a.href, nome: a.nome, icone: 'file', pendentes: 0, subs: [] as Array<{ href: string; nome: string; pendentes: number }> }))
+  // Sistema (Configurações) não é um módulo da tela inicial, mas entra na órbita para toda aba ter caminho.
+  const sistema = abasCtx?.find(g => g.grupo === 'Sistema')?.itens[0]
+  const areas = [...visiveis.filter(m => AREAS[m.chave] && m.chave !== 'inteligencia'), ...(sistema ? [{ chave: 'sistema', nome: 'Sistema', href: sistema.href, rota: 'Configurações' }] : [])]
   const temInteligencia = visiveis.some(m => m.chave === 'inteligencia')
   const navegaveis = [...(temInteligencia ? ['inteligencia'] : []), ...areas.map(a => a.chave)]
-  const totalTelas = navegaveis.reduce((n, c) => n + abasDe(c).length, 0)
+  const totalTelas = navegaveis.reduce((n, c) => n + abasDe(c).reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0), 0)
   // A área aberta fica no endereço (?area=crm): voltar de uma aba ou recarregar reabre a mesma área.
   const router = useRouter()
   const params = useSearchParams()
@@ -93,7 +97,7 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
     const tecla = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; const url = new URL(window.location.href); url.searchParams.delete('area'); window.history.replaceState(null, '', url.pathname + url.search); setFocoEstado(null) }
     window.addEventListener('keydown', tecla); return () => window.removeEventListener('keydown', tecla)
   }, [foco])
-  const nomeArea = (chave: string) => chave === 'inteligencia' ? 'Inteligência' : visiveis.find(m => m.chave === chave)?.nome
+  const nomeArea = (chave: string) => chave === 'inteligencia' ? 'Inteligência' : areas.find(m => m.chave === chave)?.nome
   const andar = (passo: number) => setFoco(f => { const i = navegaveis.indexOf(f ?? ''); return navegaveis[(i + passo + navegaveis.length) % navegaveis.length] })
 
   // Posições na elipse: começa no alto e segue no sentido do relógio.
@@ -104,7 +108,8 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
   })
 
   const ramos = foco ? abasDe(foco) : []
-  const pendentesFoco = ramos.reduce((t, r) => t + r.pendentes, 0)
+  const pendentesFoco = ramos.reduce((t, r) => t + r.pendentes + (r.subs ?? []).reduce((x, sp) => x + sp.pendentes, 0), 0)
+  const telasFoco = ramos.reduce((t, r) => t + 1 + (r.subs?.length ?? 0), 0)
   const corFoco = foco ? AREAS[foco].cor : ''
 
   return (
@@ -119,7 +124,7 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
               <h2>{nomeArea(foco)}</h2>
               <button type="button" className="ar-ck-seta" onClick={() => andar(1)} aria-label="Próxima área"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M9 6l6 6-6 6" /></svg></button>
             </div>
-            <p><span className="ar-ck-ponto" style={{ background: corFoco }} />{ramos.length} {ramos.length === 1 ? 'tela' : 'telas'}{pendentesFoco > 0 && <><span className="ar-ck-ponto" style={{ background: '#f5c542' }} />{pendentesFoco} {pendentesFoco === 1 ? 'pendência' : 'pendências'} para hoje ou atrasadas</>}</p>
+            <p><span className="ar-ck-ponto" style={{ background: corFoco }} />{telasFoco} {telasFoco === 1 ? 'tela' : 'telas'}{pendentesFoco > 0 && <><span className="ar-ck-ponto" style={{ background: '#f5c542' }} />{pendentesFoco} {pendentesFoco === 1 ? 'pendência' : 'pendências'} para hoje ou atrasadas</>}</p>
           </>
         ) : (
           <>
@@ -137,15 +142,26 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
           </svg>
           <div className="ar-ck-galhos">
             {ramos.map((r, i) => (
-              <Link key={r.href} href={r.href} className="ar-ck-galho" style={{ animationDelay: `${i * 40}ms` }} data-ramo={r.nome}>
-                <span className="ar-ck-galho-icone"><NavIcon name={r.icone as NavIconName} /></span>
-                <b>{r.nome}</b>
-                {r.pendentes > 0 && <small>{r.pendentes} {r.pendentes === 1 ? 'pendência' : 'pendências'}</small>}
-              </Link>
+              <div key={r.href} className="ar-ck-galho" style={{ animationDelay: `${i * 40}ms` }}>
+                <Link href={r.href} className="ar-ck-galho-alvo" data-ramo={r.nome}>
+                  <span className="ar-ck-galho-icone"><NavIcon name={r.icone as NavIconName} /></span>
+                  <b>{r.nome}</b>
+                  {r.pendentes > 0 && <small>{r.pendentes} {r.pendentes === 1 ? 'pendência' : 'pendências'}</small>}
+                </Link>
+                {!!r.subs?.length && (
+                  <span className="ar-ck-subs">
+                    {r.subs.map(sp => (
+                      <Link key={sp.href} href={sp.href} className="ar-ck-sub-ramo" data-subramo={sp.nome}>
+                        {sp.nome}{sp.pendentes > 0 && <em>{sp.pendentes}</em>}
+                      </Link>
+                    ))}
+                  </span>
+                )}
+              </div>
             ))}
           </div>
           <div className="ar-ck-hub">
-            <span className="ar-ck-hub-icone">{foco === 'inteligencia' ? <Ico n="inteligencia" className="ar-ck-svg" /> : <Ico n={foco} className="ar-ck-svg" />}</span>
+            <span className="ar-ck-hub-icone">{foco === 'inteligencia' ? <Ico n="inteligencia" className="ar-ck-svg" /> : <Ico n={icoDe(foco)} className="ar-ck-svg" />}</span>
             <span className="ar-ck-nome">{nomeArea(foco)}</span>
             <button type="button" className="ar-ck-perguntar" onClick={() => perguntar(AREAS[foco].pergunta)} disabled={carregando} title={AREAS[foco].pergunta}>
               <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES
@@ -175,7 +191,7 @@ export function CockpitAries({ saudacao, perguntar, texto, setTexto, carregando 
                   {Array.from({ length: pontos }, (_, i) => <i key={i} style={{ left: (Math.sin(p.ang) > 0.3 ? 64 : 34) + i * 7, opacity: 1 - i * 0.09 }} />)}
                 </span>
                 <button type="button" className="ar-ck-icone" onClick={() => setFoco(p.m.chave)} title={`${p.m.nome}: ${ab.length} ${ab.length === 1 ? 'tela' : 'telas'}${pend ? ` · ${pend} ${pend === 1 ? 'pendência' : 'pendências'}` : ''}`} aria-label={`Abrir ${p.m.nome}`} data-area={p.m.chave}>
-                  <Ico n={p.m.chave} className="ar-ck-svg" />
+                  <Ico n={icoDe(p.m.chave)} className="ar-ck-svg" />
                   {pend > 0 && <span className="ar-ck-selo">{pend > 99 ? '99+' : pend}</span>}
                 </button>
                 <button type="button" className="ar-ck-nome" onClick={() => setFoco(p.m.chave)} tabIndex={-1}>{p.m.nome}</button>

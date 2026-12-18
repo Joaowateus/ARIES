@@ -57,7 +57,7 @@ export const moduloDoGrupo = (grupo: string | null | undefined) => MODULOS.find(
 
 /** Os módulos que a pessoa vê, já com o endereço da primeira aba liberada (o menu e a tela inicial usam o mesmo). */
 /** As abas que a pessoa vê, por grupo do menu (a visão geral do Pergunte usa como ramificações). */
-export const NavAbasContext = createContext<Array<{ grupo: string; itens: Array<{ href: string; nome: string; icone: string; pendentes: number }> }> | null>(null)
+export const NavAbasContext = createContext<Array<{ grupo: string; itens: Array<{ href: string; nome: string; icone: string; pendentes: number; subs?: Array<{ href: string; nome: string; pendentes: number }> }> }> | null>(null)
 
 export const NavModulosContext = createContext<Array<{ chave: string; nome: string; href: string; rota: string }> | null>(null)
 

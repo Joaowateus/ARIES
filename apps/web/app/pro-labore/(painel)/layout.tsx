@@ -91,6 +91,15 @@ const NAV_GROUPS: NavGroup[] = [
     { href: '/pro-labore/configuracoes', label: 'Configurações', icon: 'gear', modulo: 'configuracoes', donoOnly: true },
   ] },
 ]
+// Telas que ficam dentro de uma aba (não têm aba própria no menu novo). Sem o menu lateral, a visão
+// geral do Pergunte mostra cada uma como ramificação da aba de cima, para nenhuma tela ficar sem caminho.
+const SUBPAGINAS: Record<string, Array<{ href: string; nome: string }>> = {
+  '/pro-labore/atividades': [{ href: '/pro-labore/agenda', nome: 'Agenda' }, { href: '/pro-labore/ligacoes', nome: 'Ligações' }],
+  '/pro-labore/aba/origem-vendas': [{ href: '/pro-labore/indicadores', nome: 'Indicadores' }],
+  '/pro-labore/aba/central-conhecimento': [{ href: '/pro-labore/aba/base-conhecimento', nome: 'Base de conhecimento' }],
+  '/pro-labore/configuracoes': [{ href: '/pro-labore/equipe/acessos', nome: 'Acessos e permissões' }],
+}
+
 // Nomes antigos que a busca (Ctrl+K) continua achando.
 const APELIDOS: Record<string, string[]> = {
   '/pro-labore/whatsapp': ['Conversas'],
@@ -359,6 +368,12 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const grupoAtual = nova ? abaAtual?.grupo ?? null : grupos.find(g => g.items.includes(itemDoMenuAtual as NavItem))?.label ?? null
   const abasDoTopo = !nova && itemDoMenuAtual?.abas && itemDoMenuAtual.abas.length > 1 ? itemDoMenuAtual.abas : null
   const semLateral = nova && !menuFixo
+  // Subpáginas liberadas para a pessoa (mesma regra do menu antigo; sem regra própria, vale a aba de cima).
+  const paginasPermitidas = new Set(NAV_GROUPS.flatMap(g => g.items.flatMap(paginasDo)).filter(podeVerItem).map(p => p.href))
+  const paginasConhecidas = new Set(NAV_GROUPS.flatMap(g => g.items.flatMap(paginasDo)).map(p => p.href))
+  const subpaginasDe = (href: string) => (SUBPAGINAS[href] ?? [])
+    .filter(sp => !paginasConhecidas.has(sp.href) || paginasPermitidas.has(sp.href))
+    .map(sp => ({ ...sp, pendentes: contagem({ href: sp.href, label: sp.nome, icon: 'file' } as NavItem) }))
   const chaveDoGrupo = grupoAtual === 'Inteligência' ? 'inteligencia' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
   // Sem o menu ao lado, as abas irmãs da área aparecem numa faixa no alto (o Pergunte já mostra a visão geral).
   const abasDoGrupo = semLateral && !pathname.startsWith('/pro-labore/pergunte') ? ((gruposNovos.find(g => g.label === grupoAtual)?.items.length ?? 0) > 1 ? gruposNovos.find(g => g.label === grupoAtual)!.items : null) : null
@@ -623,7 +638,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 </nav>
               )}
               <NavModulosContext.Provider value={modulosVisiveis}>
-              <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i) })) }))}>
+              <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i), subs: subpaginasDe(i.href) })) }))}>
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
               <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
                 <AriesUi>{nova && abaAtual && !abaAtual.proprio && !pathname.startsWith('/pro-labore/aba/') ? <TelaPadrao aba={abaAtual}>{children}</TelaPadrao> : children}</AriesUi>
