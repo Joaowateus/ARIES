@@ -91,7 +91,7 @@ export function validarCorrigirPendenciasAgente(body: unknown): { ok: true; dado
  * carteira, igual à leitura do CRM); gestão (EQUIPE) mexe na loja conforme
  * o papel. Lead/venda de outra carteira = não encontrado, nunca vazado.
  */
-export interface EscopoCarteira { escopoDados: 'PROPRIO' | 'EQUIPE'; vendedorId: string | null }
+export interface EscopoCarteira { escopoDados: 'PROPRIO' | 'EQUIPE' | 'SOCIAL'; vendedorId: string | null }
 export function leadNaCarteira(ctx: EscopoCarteira, lead: {
   vendedorId: string | null; responsavelFechamentoId?: string | null; responsavelQualificacaoId?: string | null
 }): boolean {

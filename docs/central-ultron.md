@@ -305,3 +305,38 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
   leads históricos e passagens já gravados permanecem — são dados do CRM,
   removê-los seria apagar histórico; snapshot prévio guardado fora do repo
   permite conferência/restauração manual se o João mandar).
+
+## Doutrina v11 — agente pessoal do Social Media (18/12/2026)
+
+- O responsável pelo Social Media gera/revoga a própria chave em
+  **Preferências do aplicativo SM → Meu agente pessoal**
+  (`GET/POST/DELETE /pro-labore/sm/agente-pessoal/muse-tokens`), com as mesmas
+  capacidades de Central das demais pessoas: diretivas (inclusive alvo
+  EQUIPE/TODOS, pelo cadastro dele na equipe que não vende), mensagens entre
+  agentes (só para uma pessoa), Doutrina e confirmações. A tela da Central
+  também responde em `/pro-labore/sm/central-ultron/*`.
+- A chave `SOCIAL_MEDIA` relê membro e permissões a cada pedido e lê só duas
+  abas sociais: **aplicativo SM** (`/muse-pessoal/social-app`: produção/pautas,
+  calendário, atendimento, desempenho, referências) e **informações SM do
+  sistema** (`/muse-pessoal/social`: contas da operação, mídias, alcance,
+  conteúdos), mais busca filtrada social e estoque somente leitura quando
+  liberado. CRM, comercial, WhatsApp, disparo, tráfego, equipe, financeiro e
+  configurações retornam 403 e não são listados no catálogo/OpenAPI da chave,
+  mesmo que exista nível amplo gravado em `SmPermissao` (a ponte força
+  SEM_ACESSO fora de análise/produção/atendimento/estoque e nunca mostra
+  valores).
+- Ações sociais a pedido direto da dona (`pedidoDona: true`), módulo COMPLETO
+  e auditoria: `POST /acoes/social/pautas`, `/acoes/social/pautas/:id/atualizar`, `/acoes/social/pautas/:id/mover`,
+  `/acoes/social/pautas/:id/agendar` e
+  `/acoes/social/conversas/:id/responder` (serviço existente do Atendimento,
+  janela de 24 h da Meta). Aprovação de pauta continua do gestor: agendar com
+  a regra ligada envia para APROVACAO; publicação imediata pelo agente não
+  existe (pauta completa e aprovada agenda e o job existente publica).
+- Permissões mínimas do papel: análise/produção/atendimento COMPLETO, estoque
+  LEITURA, demais módulos SEM_ACESSO, `mostrarValores: false`,
+  `aprovacaoGestor: true`.
+- Convite/redefinição de senha do membro: link de uso único atômico com
+  validade de 48 horas (antes 7 dias); a senha nunca passa pelo chat.
+- Vazamentos fechados: `requireModulo`/`requireAlgumModulo` não dão mais
+  passe livre ao papel SOCIAL_MEDIA e `GET /parametros` para quem vem do
+  papel social devolve só os parâmetros da agenda.

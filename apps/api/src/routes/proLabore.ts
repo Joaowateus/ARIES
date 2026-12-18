@@ -342,6 +342,13 @@ router.get('/parametros', requireProLaboreAuth, async (req: Request, res: Respon
     update: {},
     create: { usuarioId: req.proLaboreUser!.sub, tetoProLaborePorVenda: TETO_PRO_LABORE_PADRAO },
   })
+  // Social Media (ferramenta pessoal Agenda): só os parâmetros da agenda.
+  // Tetos, metas financeiras e custos da operação não vazam para o papel.
+  if (req.proLaboreUser!.smMembroId) {
+    const { agendaLimiarBomPct, agendaLimiarAtencaoPct, agendaLimiarEfetividadeAltaPct, agendaLimiarOscilacaoPct, agendaAlertaAderenciaPct, agendaAlertaDiasConsecutivos, agendaAlertaQuedaEfetividadePct, agendaReconhecimentoSemanas, metaPostagensSemanais, fraseMotivacional } = parametro as Record<string, unknown>
+    res.json({ agendaLimiarBomPct, agendaLimiarAtencaoPct, agendaLimiarEfetividadeAltaPct, agendaLimiarOscilacaoPct, agendaAlertaAderenciaPct, agendaAlertaDiasConsecutivos, agendaAlertaQuedaEfetividadePct, agendaReconhecimentoSemanas, metaPostagensSemanais, fraseMotivacional })
+    return
+  }
   res.json(parametro)
 })
 

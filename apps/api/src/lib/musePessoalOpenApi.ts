@@ -115,6 +115,35 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
       pessoaId: { type: ['string', 'null'] },
     },
   } },
+  { metodo: 'POST', caminho: `${B}/acoes/social/pautas`, resumo: 'Social Media: criar pauta no aplicativo SM, somente a pedido direto da dona e módulo Produção COMPLETO', corpo: {
+    type: 'object', required: ['pedidoDona', 'titulo', 'pilar', 'formato'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true }, titulo: { type: 'string', minLength: 3, maxLength: 120 },
+      pilar: { type: 'string', enum: ['ESTOQUE', 'PROVA', 'EDUCACAO', 'BASTIDORES'] },
+      formato: { type: 'string', enum: ['REELS', 'CARROSSEL', 'FOTO', 'STORY'] },
+      status: { type: 'string', enum: ['IDEIA', 'ROTEIRO', 'GRAVACAO', 'EDICAO'] },
+      prazo: { type: ['string', 'null'], format: 'date-time' }, motoId: { type: ['string', 'null'] },
+      gancho: { type: ['string', 'null'], maxLength: 500 }, legenda: { type: ['string', 'null'], maxLength: 2200 },
+      agendadoPara: { type: ['string', 'null'], format: 'date-time' }, trial: { type: 'boolean' },
+    },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/social/pautas/{id}/atualizar`, resumo: 'Social Media: editar conteúdo da pauta a pedido da dona (mexeu depois de aprovada, volta para aprovação do gestor)', corpo: {
+    pedidoDona: { type: 'boolean', const: true }, titulo: { type: 'string' }, gancho: { type: ['string', 'null'] },
+    retencao: { type: ['string', 'null'] }, recompensa: { type: ['string', 'null'] }, cta: { type: ['string', 'null'] },
+    legenda: { type: ['string', 'null'] }, prazo: { type: ['string', 'null'] }, agendadoPara: { type: ['string', 'null'] },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/social/pautas/{id}/mover`, resumo: 'Social Media: mover pauta de coluna (APROVACAO envia ao gestor; AGENDADO exige completa e aprovada quando a regra vale), a pedido da dona', corpo: {
+    type: 'object', required: ['pedidoDona', 'status'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, status: { type: 'string', enum: ['IDEIA', 'ROTEIRO', 'GRAVACAO', 'EDICAO', 'APROVACAO', 'AGENDADO'] } },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/social/pautas/{id}/agendar`, resumo: 'Social Media: definir data/hora e enviar para aprovação do gestor (ou Agendado se já aprovada/sem regra), a pedido da dona', corpo: {
+    type: 'object', required: ['pedidoDona', 'agendadoPara'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, agendadoPara: { type: 'string', format: 'date-time' } },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/social/conversas/{id}/responder`, resumo: 'Social Media: responder conversa social (Direct/comentário) pelo serviço existente, janela de 24 h da Meta, a pedido da dona e Atendimento COMPLETO', corpo: {
+    type: 'object', required: ['pedidoDona', 'texto'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, texto: { type: 'string', minLength: 1, maxLength: 1000 } },
+  } },
 ]
 
 const operacoesLeitura = (): OperacaoPonte[] => {
@@ -135,11 +164,23 @@ const operacoesLeitura = (): OperacaoPonte[] => {
   return ops
 }
 
-export const operacoesPonteMuse = (): OperacaoPonte[] => {
+const CAMINHOS_SOCIAL_MEDIA = [
+  `${B}/eu`, `${B}/catalogo`, `${B}/capacidades`, `${B}/definicoes`, `${B}/openapi.json`, `${B}/busca`,
+  `${B}/social-app`, `${B}/social`, `${B}/estoque`,
+  `${B}/diretivas`, `${B}/doutrina`, `${B}/mensagens`, `${B}/acoes/social`,
+]
+const operacaoDoSocialMedia = (op: OperacaoPonte) =>
+  CAMINHOS_SOCIAL_MEDIA.some(c => op.caminho === c || op.caminho.startsWith(`${c}/`))
+
+/** Operações da ponte; para SOCIAL_MEDIA, só social + Central (nem lista o resto). */
+export const operacoesPonteMuse = (papel?: string): OperacaoPonte[] => {
   const porChave = new Map<string, OperacaoPonte>()
   for (const op of [...operacoesLeitura(), ...OPERACOES_CENTRAL_ULTRON]) porChave.set(`${op.metodo} ${op.caminho}`, op)
-  return [...porChave.values()]
+  const todas = [...porChave.values()]
+  return papel === 'SOCIAL_MEDIA' ? todas.filter(operacaoDoSocialMedia) : todas
 }
+export const escritasPonteMuse = (papel?: string): OperacaoPonte[] =>
+  operacoesPonteMuse(papel).filter(o => o.metodo === 'POST')
 
 const parametros = (caminho: string) => [
   ...(caminho.includes('{id}') ? [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] : []),
@@ -151,9 +192,9 @@ const parametros = (caminho: string) => [
   { name: 'ano', in: 'query', required: false, schema: { type: 'integer', minimum: 2000, maximum: 2100 } },
 ]
 
-export function openApiPonteMuse() {
+export function openApiPonteMuse(papel?: string) {
   const paths: Record<string, Record<string, unknown>> = {}
-  for (const op of operacoesPonteMuse()) {
+  for (const op of operacoesPonteMuse(papel)) {
     paths[op.caminho] ??= {}
     paths[op.caminho][op.metodo.toLowerCase()] = {
       operationId: `${op.metodo.toLowerCase()}_${op.caminho.replace(/[^a-zA-Z0-9]+/g, '_')}`,
@@ -174,14 +215,14 @@ export function openApiPonteMuse() {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '10.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v10 mantém a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
+      version: '11.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v11 adiciona o agente pessoal do Social Media (chave própria nas Preferências do SM; só aplicativo SM + informações sociais do sistema + Central, ações sociais a pedido da dona com módulo COMPLETO e auditoria, aprovação do gestor preservada) e mantém a v10: a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],
     components: {
       securitySchemes: {
-        chavePessoal: { type: 'http', scheme: 'bearer', description: 'Chave pessoal gerada em Pergunte ao ARIES → Conectar meu Muse pessoal. Enviar como Authorization: Bearer <chave>.' },
+        chavePessoal: { type: 'http', scheme: 'bearer', description: 'Chave pessoal gerada em Pergunte ao ARIES → Conectar meu Muse pessoal (Social Media: Preferências do aplicativo SM → Meu agente pessoal). Enviar como Authorization: Bearer <chave>.' },
       },
     },
     paths,

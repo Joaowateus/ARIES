@@ -1308,6 +1308,11 @@ export const proLaboreApi = {
       simular: (q: { momento: SmMomento; genero: SmGenero | null; para: 'SOCIAL_MEDIA' | 'GESTOR'; frase?: string | null }) =>
         request<SmSimulacaoRecepcao>(`/pro-labore/sm/gestor/recepcao?momento=${q.momento}&para=${q.para}${q.genero ? `&genero=${q.genero}` : ''}${q.frase ? `&frase=${encodeURIComponent(q.frase)}` : ''}`),
     },
+    agentePessoal: {
+      chaves: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/sm/agente-pessoal/muse-tokens'),
+      gerarChave: (data: { nome?: string; diasValidade: number }) => request<CpMuseTokenGerado>('/pro-labore/sm/agente-pessoal/muse-tokens', { method: 'POST', body: JSON.stringify(data) }),
+      revogarChave: (id: string) => request<{ ok: boolean; revogado: boolean }>(`/pro-labore/sm/agente-pessoal/muse-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
     preferencias: {
       ver: () => request<SmPreferencias>('/pro-labore/sm/preferencias'),
       salvar: (data: Partial<Pick<SmPreferencias, 'genero' | 'focoHora' | 'avisos' | 'tema'>> & { tratamento?: string }) => request<{ ok: boolean }>('/pro-labore/sm/preferencias', { method: 'PUT', body: JSON.stringify(data) }),

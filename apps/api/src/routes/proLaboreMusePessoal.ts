@@ -51,6 +51,12 @@ import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
 import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
+import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
+import {
+  agendarPautaSocialAgente, criarPautaSocialAgente, lerAtendimentoSocial, lerCalendarioSocial,
+  lerConversaSocial, lerDesempenhoSocial, lerPautaSocial, lerPautasSocial, lerReferenciasSocial,
+  lerSocialApp, atualizarPautaSocialAgente, moverPautaSocialAgente, niveisPonteSM, responderConversaSocialAgente,
+} from '../lib/musePessoalSocial'
 import { intervaloPrevia } from '../lib/musePessoalPreviaMidia'
 
 const router = Router()
@@ -65,6 +71,21 @@ const semCache = (res: Response) => { res.set('Cache-Control', 'no-store'); res.
 
 async function contextoSessao(req: Request, res: Response, next: NextFunction): Promise<void> {
   const u = req.proLaboreUser!
+  // Social Media: a pessoa da chave é o cadastro dele na equipe (não vende),
+  // criado/vinculado na hora se ainda não existir; membro relido do banco.
+  if (u.papel === 'SOCIAL_MEDIA') {
+    if (!u.smMembroId) { res.status(401).json({ error: 'Não autorizado' }); return }
+    const membro = await prisma.smMembro.findUnique({
+      where: { id: u.smMembroId }, select: { usuarioId: true, ativo: true, senhaHash: true },
+    })
+    if (!membro || !membro.ativo || !membro.senhaHash || membro.usuarioId !== u.sub) {
+      res.status(401).json({ error: 'Acesso do Social Media suspenso. Fale com o gestor.' }); return
+    }
+    const pessoa = await vendedorDoMembro(u.smMembroId)
+    if (!pessoa) { res.status(403).json({ error: 'Seu acesso não tem uma pessoa vinculada para gerar a chave pessoal.' }); return }
+    req.museSessao = { usuarioId: u.sub, pessoa, papel: 'SOCIAL_MEDIA' }
+    next(); return
+  }
   const pessoa = pessoaDaSessaoMuse(u)
   if (!pessoa) { res.status(403).json({ error: 'Seu acesso não tem uma pessoa vinculada para gerar a chave pessoal.' }); return }
   if (pessoa === 'EQUIPE') {
@@ -87,20 +108,24 @@ const dtoToken = (t: { id: string; nome: string | null; prefixoVisivel: string; 
 })
 const selectToken = { id: true, nome: true, prefixoVisivel: true, papel: true, expiraEm: true, revogadoEm: true, ultimoUsoEm: true, criadoEm: true } as const
 
-router.get('/copiloto/pergunte/muse-tokens', ...baseSessao, async (req: Request, res: Response) => {
+router.get(['/copiloto/pergunte/muse-tokens', '/sm/agente-pessoal/muse-tokens'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const tokens = await prisma.musePessoalToken.findMany({
     where: { usuarioId: c.usuarioId, pessoa: c.pessoa }, orderBy: { criadoEm: 'desc' }, take: 20, select: selectToken,
   })
+  const social = c.papel === 'SOCIAL_MEDIA'
   const permissoes = c.papel === 'DONO' ? TUDO : (req.acessos ?? permissoesEfetivas(c.papel, null))
-  const escopoDados = c.papel === 'DONO' || c.papel === 'SUPERVISOR' ? 'EQUIPE' as const : 'PROPRIO' as const
+  const escopoDados = c.papel === 'DONO' || c.papel === 'SUPERVISOR' ? 'EQUIPE' as const : social ? 'SOCIAL' as const : 'PROPRIO' as const
+  const smNiveis = social ? niveisPonteSM((await carregarPermissoes(c.usuarioId)).niveis) : undefined
   res.json({
     tokens: tokens.map(dtoToken), maxAtivos: MAX_TOKENS_ATIVOS_MUSE, host: 'api.ariessalessystems.app',
-    acesso: 'TUDO_QUE_O_PAPEL_ACESSA',
-    abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, { papel: c.papel, escopoDados, permissoes }).disponivel)
+    acesso: social ? 'SOCIAL_MEDIA_SOMENTE' : 'TUDO_QUE_O_PAPEL_ACESSA',
+    abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, { papel: c.papel, escopoDados, permissoes, smNiveis }).disponivel)
       .map(a => ({ chave: a.chave, rotulo: a.rotulo })),
-    modulos: MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: permissoes[m.chave] ?? 'NENHUM' })),
+    modulos: social
+      ? Object.entries(smNiveis ?? {}).map(([chave, nivel]) => ({ chave, rotulo: chave, nivel }))
+      : MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: permissoes[m.chave] ?? 'NENHUM' })),
   })
 })
 
@@ -110,7 +135,7 @@ const gerarSchema = z.object({
   escopos: z.array(z.string()).max(64).optional(),
   diasValidade: z.number().int().optional(),
 })
-router.post('/copiloto/pergunte/muse-tokens', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/copiloto/pergunte/muse-tokens', '/sm/agente-pessoal/muse-tokens'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const p = gerarSchema.safeParse(req.body ?? {})
@@ -138,7 +163,7 @@ router.post('/copiloto/pergunte/muse-tokens', ...baseSessao, async (req: Request
   res.status(201).json({ ...dtoToken(criado), token, aviso: 'Copie agora: esta chave não será mostrada de novo.' })
 })
 
-router.delete('/copiloto/pergunte/muse-tokens/:id', ...baseSessao, async (req: Request, res: Response) => {
+router.delete(['/copiloto/pergunte/muse-tokens/:id', '/sm/agente-pessoal/muse-tokens/:id'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const r = await prisma.musePessoalToken.updateMany({
@@ -243,7 +268,7 @@ async function confirmarDiretivaCentral(usuarioId: string, pessoa: string, diret
   }
 }
 
-router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response) => {
+router.get(['/central-ultron', '/sm/central-ultron'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const inteira = veCentralInteira(c.papel)
@@ -317,7 +342,7 @@ router.get('/central-ultron', ...baseSessao, async (req: Request, res: Response)
   })
 })
 
-router.post('/central-ultron/diretivas', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/diretivas', '/sm/central-ultron/diretivas'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   if (!podeCriarDiretiva(c.papel)) { res.status(403).json({ error: 'Só o dono ou o supervisor cria diretiva na Central Ultron.' }); return }
@@ -327,7 +352,7 @@ router.post('/central-ultron/diretivas', ...baseSessao, async (req: Request, res
   res.status(201).json(dtoDiretivaSessao(r.diretiva, new Map(pessoas.map(p => [p.id, p.nome])), c.pessoa, c.papel))
 })
 
-router.post('/central-ultron/diretivas/:id/cancelar', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/diretivas/:id/cancelar', '/sm/central-ultron/diretivas/:id/cancelar'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const d = await prisma.ultronDiretiva.findFirst({
@@ -347,7 +372,7 @@ router.post('/central-ultron/diretivas/:id/cancelar', ...baseSessao, async (req:
   res.json({ ok: true, id: d.id, status: 'CANCELADA' })
 })
 
-router.post('/central-ultron/diretivas/:id/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/diretivas/:id/confirmar', '/sm/central-ultron/diretivas/:id/confirmar'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const r = await confirmarDiretivaCentral(c.usuarioId, c.pessoa, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
@@ -427,7 +452,7 @@ async function confirmarMensagemAgente(usuarioId: string, pessoa: string, mensag
 
 // Sessão: enviar ao agente de pessoa/equipe e confirmar as recebidas. A
 // lista/auditoria vai no GET /central-ultron (dono vê todas; demais, as suas).
-router.post('/central-ultron/mensagens', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/mensagens', '/sm/central-ultron/mensagens'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const r = await enviarMensagemAgente(c.usuarioId, c.pessoa, c.papel, req.body ?? {})
@@ -437,7 +462,7 @@ router.post('/central-ultron/mensagens', ...baseSessao, async (req: Request, res
   res.status(201).json({ grupoId: r.grupoId, mensagens: r.mensagens.map(m => dtoMensagem(m, nomes)) })
 })
 
-router.post('/central-ultron/mensagens/:id/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/mensagens/:id/confirmar', '/sm/central-ultron/mensagens/:id/confirmar'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const r = await confirmarMensagemAgente(c.usuarioId, c.pessoa, String(req.params.id), (req.body as { acao?: unknown } | undefined)?.acao)
@@ -469,7 +494,7 @@ async function confirmarDoutrina(usuarioId: string, pessoa: string, versaoBruta:
   return { ok: true as const, resultado: { pessoa, versaoConfirmada: versao, versaoAtual: atual.versao, desatualizado: false, confirmadaEm: agora } }
 }
 
-router.post('/central-ultron/doutrina', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/doutrina', '/sm/central-ultron/doutrina'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono publica nova versão da Doutrina ARIES.' }); return }
@@ -490,7 +515,7 @@ router.post('/central-ultron/doutrina', ...baseSessao, async (req: Request, res:
   res.status(201).json(await lerDoutrinaAtual(c.usuarioId, c.pessoa))
 })
 
-router.post('/central-ultron/doutrina/confirmar', ...baseSessao, async (req: Request, res: Response) => {
+router.post(['/central-ultron/doutrina/confirmar', '/sm/central-ultron/doutrina/confirmar'], ...baseSessao, async (req: Request, res: Response) => {
   semCache(res)
   const c = req.museSessao!
   const r = await confirmarDoutrina(c.usuarioId, c.pessoa, (req.body as { versao?: unknown } | undefined)?.versao)
@@ -535,7 +560,27 @@ async function authMusePessoal(req: Request, res: Response, next: NextFunction):
   // dia da criação nem por escopo gravado na chave (ignorado): desativar o
   // login ou tirar um módulo desliga aquela aba na requisição seguinte.
   let ctx: CtxPonte
-  if (registro.pessoa === 'EQUIPE') {
+  if (registro.papel === 'SOCIAL_MEDIA') {
+    // Membro e permissões relidos a cada pedido: suspender o membro, tirar a
+    // senha ou baixar um módulo fecha a aba na requisição seguinte.
+    const membro = await prisma.smMembro.findFirst({
+      where: { usuarioId: registro.usuarioId, vendedorId: registro.pessoa },
+      select: { id: true, ativo: true, senhaHash: true },
+    })
+    if (!membro || !membro.ativo || !membro.senhaHash) {
+      await auditar({ tokenId: registro.id, usuarioId: registro.usuarioId, pessoa: registro.pessoa, rota, resultado: 'NEGADO_ACESSO' }).catch(() => undefined)
+      res.status(401).json({ error: 'Chave pessoal inválida, expirada ou revogada.' }); return
+    }
+    const permissoesSM = await carregarPermissoes(registro.usuarioId)
+    ctx = {
+      tokenId: registro.id, usuarioId: registro.usuarioId, pessoaChave: registro.pessoa, vendedorId: registro.pessoa,
+      papel: 'SOCIAL_MEDIA', sdr: false, funcao: null, escopoDados: 'SOCIAL',
+      permissoes: Object.fromEntries(MODULOS.map(m => [m.chave, 'NENHUM'])) as CtxPonte['permissoes'],
+      smMembroId: membro.id, smNiveis: niveisPonteSM(permissoesSM.niveis),
+      smRegras: { aprovacaoGestor: permissoesSM.regras.aprovacaoGestor, mostrarValores: false },
+      expiraEm: registro.expiraEm,
+    }
+  } else if (registro.pessoa === 'EQUIPE') {
     const dono = registro.papel === 'DONO' ? await prisma.proLaboreUsuario.findUnique({ where: { id: registro.usuarioId }, select: { id: true } }) : null
     if (!dono) { res.status(401).json({ error: 'Chave pessoal inválida, expirada ou revogada.' }); return }
     ctx = {
@@ -611,7 +656,7 @@ function paramsPonte(req: Request, res: Response, periodoPadrao = '30d'): Params
   if (cursor === 'invalido') { res.status(400).json({ error: 'cursor inválido; use o proximoCursor da página anterior.' }); return null }
   const qBruto = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : ''
   const filtros: Record<string, string | undefined> = {}
-  for (const chave of ['etapa', 'estagio', 'origem', 'temperatura', 'modelo', 'status', 'situacao', 'competencia', 'aba']) {
+  for (const chave of ['etapa', 'estagio', 'origem', 'temperatura', 'modelo', 'status', 'situacao', 'competencia', 'aba', 'mes', 'inicio', 'fim']) {
     if (typeof req.query[chave] === 'string') filtros[chave] = (req.query[chave] as string).slice(0, 60)
   }
   return { periodo, limite, cursor, q: qBruto.length >= 2 ? qBruto : null, filtros }
@@ -626,6 +671,9 @@ const pessoaIdDe = (req: Request) => {
 function responderAba(res: Response, aba: string, ctx: CtxPonte, p: ParamsPonte, dados: unknown) {
   if (dados && typeof dados === 'object' && (dados as { erro?: string }).erro === 'NAO_ENCONTRADO') {
     res.status(404).json({ error: 'Não encontrado no seu acesso.' }); return
+  }
+  if (dados && typeof dados === 'object' && (dados as { erro?: string }).erro === 'SEM_MODULO') {
+    res.status(403).json({ error: 'Seu acesso Social Media não inclui este módulo.', aba, catalogo: '/pro-labore/muse-pessoal/catalogo' }); return
   }
   res.json(mascararProfundo({
     versao: 3, aba, geradoEm: new Date(), somenteLeitura: false, dadosSomenteLeitura: true, openapi: '/pro-labore/muse-pessoal/openapi.json',
@@ -652,11 +700,11 @@ router.get('/muse-pessoal/eu', ...basePonte, exigeAba('eu'), async (req: Request
     leituras: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).flatMap(a => a.endpoints),
   }))
 })
-router.get('/muse-pessoal/openapi.json', ...basePonte, exigeAba('catalogo'), async (_req: Request, res: Response) => { res.json(openApiPonteMuse()) })
-router.get('/muse-pessoal/openapi', ...basePonte, exigeAba('catalogo'), async (_req: Request, res: Response) => { res.json(openApiPonteMuse()) })
+router.get('/muse-pessoal/openapi.json', ...basePonte, exigeAba('catalogo'), async (req: Request, res: Response) => { res.json(openApiPonteMuse(req.musePessoal!.papel)) })
+router.get('/muse-pessoal/openapi', ...basePonte, exigeAba('catalogo'), async (req: Request, res: Response) => { res.json(openApiPonteMuse(req.musePessoal!.papel)) })
 rotaAba('catalogo', 'catalogo', async ctx => lerCatalogo(ctx))
 rotaAba('capacidades', 'catalogo', async ctx => lerCatalogo(ctx))
-rotaAba('definicoes', 'catalogo', async (_ctx, p) => lerDefinicoes(p))
+rotaAba('definicoes', 'catalogo', async (ctx, p) => lerDefinicoes(p, ctx))
 router.get('/muse-pessoal/busca', ...basePonte, exigeAba('busca'), async (req: Request, res: Response) => {
   const p = paramsPonte(req, res)
   if (!p) return
@@ -685,6 +733,23 @@ router.get('/muse-pessoal/whatsapp/conversas/:id', ...basePonte, exigeAba('whats
 rotaAba('disparo', 'disparo', lerDisparo)
 rotaAba('trafego', 'trafego', (ctx, p) => lerTrafego(ctx, p))
 rotaAba('social', 'social', lerSocial)
+// Aplicativo Social Media (v11): só chave SOCIAL_MEDIA/dono (gate da aba).
+rotaAba('social-app', 'social-app', (ctx, p) => lerSocialApp(ctx, p))
+rotaAba('social-app/pautas', 'social-app', (ctx, p) => lerPautasSocial(ctx, p))
+router.get('/muse-pessoal/social-app/pautas/:id', ...basePonte, exigeAba('social-app'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res)
+  if (!p) return
+  responderAba(res, 'social-app', req.musePessoal!, p, await lerPautaSocial(req.musePessoal!, String(req.params.id)))
+})
+rotaAba('social-app/calendario', 'social-app', (ctx, p) => lerCalendarioSocial(ctx, p.filtros.mes))
+rotaAba('social-app/atendimento', 'social-app', (ctx, p) => lerAtendimentoSocial(ctx, p), '7d')
+router.get('/muse-pessoal/social-app/conversas/:id', ...basePonte, exigeAba('social-app'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res)
+  if (!p) return
+  responderAba(res, 'social-app', req.musePessoal!, p, await lerConversaSocial(req.musePessoal!, String(req.params.id)))
+})
+rotaAba('social-app/desempenho', 'social-app', (ctx, p) => lerDesempenhoSocial(ctx, p), 'mes')
+rotaAba('social-app/referencias', 'social-app', (ctx, p) => lerReferenciasSocial(ctx, p))
 rotaAba('inteligencia', 'inteligencia', lerInteligencia)
 rotaAba('comercial', 'comercial', lerComercial, 'mes')
 // Base de vendas do ano inteiro isolada (Doutrina v10): vendedor só as
@@ -805,7 +870,7 @@ router.get('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'), 
   if (limite === null) { res.status(400).json({ error: 'limite deve ser de 1 a 100.' }); return }
   const todas = req.query.status === 'todas' || req.query.incluirConcluidas === '1'
   const pessoaPedida = pessoaIdDe(req)
-  const pessoaFiltro = ctx.escopoDados === 'PROPRIO' ? ctx.vendedorId : (pessoaPedida && pessoaPedida !== 'EQUIPE' ? pessoaPedida : pessoaPedida === 'EQUIPE' ? 'EQUIPE' : null)
+  const pessoaFiltro = ctx.escopoDados !== 'EQUIPE' ? ctx.vendedorId : (pessoaPedida && pessoaPedida !== 'EQUIPE' ? pessoaPedida : pessoaPedida === 'EQUIPE' ? 'EQUIPE' : null)
   const linhas = await prisma.ultronDiretivaDestinatario.findMany({
     where: {
       usuarioId: ctx.usuarioId,
@@ -1039,6 +1104,23 @@ router.post('/muse-pessoal/acoes/crm/lead-historico', ...basePonte, exigeAba('cr
 })
 router.post('/muse-pessoal/acoes/crm/corrigir-pendencias', ...basePonte, exigeAba('crm'), async (req, res) => {
   await responderAcao(req, res, 'acoes/crm/corrigir-pendencias', () => corrigirPendenciasCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+
+// Ações sociais do agente SM (v11): pedidoDona + módulo COMPLETO + auditoria.
+router.post('/muse-pessoal/acoes/social/pautas', ...basePonte, exigeAba('social-app'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/social/pautas', () => criarPautaSocialAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/social/pautas/:id/atualizar', ...basePonte, exigeAba('social-app'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/social/pautas/atualizar', () => atualizarPautaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/social/pautas/:id/mover', ...basePonte, exigeAba('social-app'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/social/pautas/mover', () => moverPautaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/social/pautas/:id/agendar', ...basePonte, exigeAba('social-app'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/social/pautas/agendar', () => agendarPautaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/social/conversas/:id/responder', ...basePonte, exigeAba('social-app'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/social/conversas/responder', () => responderConversaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
 })
 
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {

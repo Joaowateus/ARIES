@@ -18,7 +18,8 @@ import {
   filtroCursorMuse, mascararEmail, mascararNome, mascararTelefone, paginarMuse, percentual,
   type CursorMuse, type PeriodoMuse,
 } from './musePessoalCatalogo'
-import { OPERACOES_CENTRAL_ULTRON, operacoesPonteMuse } from './musePessoalOpenApi'
+import { escritasPonteMuse, operacoesPonteMuse } from './musePessoalOpenApi'
+import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSocial'
 import { pendenciaDaVenda } from './musePessoalCrm'
 
 export interface CtxPonte {
@@ -27,10 +28,14 @@ export interface CtxPonte {
   /** Pessoa da chave: 'EQUIPE' (dono) ou vendedorId. */
   pessoaChave: string
   vendedorId: string | null
-  papel: string // DONO | SUPERVISOR | VENDEDOR (atual, do banco)
+  papel: string // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA (atual, do banco)
   sdr: boolean
   funcao: string | null
-  escopoDados: 'PROPRIO' | 'EQUIPE'
+  escopoDados: 'PROPRIO' | 'EQUIPE' | 'SOCIAL'
+  /** Só SOCIAL_MEDIA: membro e permissões relidos a cada pedido. */
+  smMembroId?: string | null
+  smNiveis?: Record<string, string | undefined>
+  smRegras?: { aprovacaoGestor: boolean; mostrarValores: boolean }
   permissoes: Permissoes
   expiraEm: Date
 }
@@ -111,11 +116,14 @@ export async function lerDoutrinaAtual(usuarioId: string, pessoa?: string | null
 
 
 export async function lerEu(ctx: CtxPonte) {
+  const social = ctx.papel === 'SOCIAL_MEDIA'
   return {
     papel: ctx.papel, sdr: ctx.sdr, funcao: ctx.funcao,
-    escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', escopos: 'sem_escopos_le_tudo_do_papel',
+    escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: escritasPonteMuse(ctx.papel), openapi: '/pro-labore/muse-pessoal/openapi.json', escopos: social ? 'social_media_somente' : 'sem_escopos_le_tudo_do_papel',
     expiraEm: ctx.expiraEm, fuso: 'America/Belem',
-    modulos: MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: ctx.permissoes[m.chave] ?? 'NENHUM' })),
+    modulos: social
+      ? Object.entries(niveisPonteSM(ctx.smNiveis ?? {})).map(([chave, nivel]) => ({ chave, rotulo: chave, nivel }))
+      : MODULOS.map(m => ({ chave: m.chave, rotulo: m.rotulo, nivel: ctx.permissoes[m.chave] ?? 'NENHUM' })),
     abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, ctx).disponivel).map(a => a.chave),
     catalogo: '/pro-labore/muse-pessoal/catalogo',
     hierarquia: HIERARQUIA_ULTRON,
@@ -128,10 +136,13 @@ export async function lerEu(ctx: CtxPonte) {
 }
 
 export async function lerCatalogo(ctx: CtxPonte) {
+  const social = ctx.papel === 'SOCIAL_MEDIA'
   return {
-    versao: 3, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', operacoes: operacoesPonteMuse(), escopos: 'sem_escopos_le_tudo_do_papel',
+    versao: 3, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: escritasPonteMuse(ctx.papel), openapi: '/pro-labore/muse-pessoal/openapi.json', operacoes: operacoesPonteMuse(ctx.papel), escopos: social ? 'social_media_somente' : 'sem_escopos_le_tudo_do_papel',
     papel: ctx.papel, escopoDados: ctx.escopoDados,
-    regra: 'A chave lê tudo que o papel acessa, aba por aba (GET). Na Central Ultron ela também escreve o mínimo necessário: POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes (criar diretiva só chave do dono). Conector somente GET está incompleto: monte/atualize pelo OpenAPI em /pro-labore/muse-pessoal/openapi.json. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
+    regra: social
+      ? 'Chave Social Media (Doutrina v11): lê só o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências) e as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos), mais Central Ultron/Doutrina/mensagens e busca filtrada social. CRM, comercial, WhatsApp, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados. Ações sociais só a pedido direto da dona (pedidoDona: true), módulo COMPLETO e auditoria; aprovação de pauta é do gestor. Conector somente GET está incompleto: monte/atualize pelo OpenAPI.'
+      : 'A chave lê tudo que o papel acessa, aba por aba (GET). Na Central Ultron ela também escreve o mínimo necessário: POST confirmar diretiva/Doutrina/mensagem e enviar mensagem entre agentes (criar diretiva só chave do dono). Conector somente GET está incompleto: monte/atualize pelo OpenAPI em /pro-labore/muse-pessoal/openapi.json. Limite é permissão de módulo, escopo de dados e P1 (máscara/faixa); segredo nunca sai.',
     hierarquia: HIERARQUIA_ULTRON,
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
@@ -139,17 +150,20 @@ export async function lerCatalogo(ctx: CtxPonte) {
       periodo: 'hoje|ontem|7d|30d|90d|mes|mes_anterior', pessoaId: 'id da pessoa ou EQUIPE (só quem tem escopo de equipe)',
       q: 'busca textual (nunca CPF/telefone/e-mail)', limite: '1–100, padrão 25', cursor: 'proximoCursor da página anterior',
     },
-    abas: ABAS_MUSE.map(a => ({ ...a, ...acessoAbaMuse(a.chave, ctx) })),
-    faltantesSemDados: FALTANTES_SEM_DADOS_MUSE,
+    // Social Media nem lista as abas fora do papel.
+    abas: ABAS_MUSE.map(a => ({ ...a, ...acessoAbaMuse(a.chave, ctx) })).filter(a => !social || a.disponivel),
+    faltantesSemDados: FALTANTES_SEM_DADOS_MUSE.filter(x => !social || ['social-app', 'social', 'estoque'].includes(x.aba)),
   }
 }
 
-export function lerDefinicoes(p: ParamsPonte) {
+export function lerDefinicoes(p: ParamsPonte, ctx?: CtxPonte) {
   const aba = p.filtros.aba
-  const itens = DEFINICOES_MUSE.filter(d => (!aba || d.aba === aba) && (!p.q || `${d.chave} ${d.rotulo}`.toLowerCase().includes(p.q.toLowerCase())))
+  const social = ctx?.papel === 'SOCIAL_MEDIA'
+  const itens = DEFINICOES_MUSE.filter(d => (!social || ['central-ultron', 'social-app', 'social', 'estoque', 'busca'].includes(d.aba))
+    && (!aba || d.aba === aba) && (!p.q || `${d.chave} ${d.rotulo}`.toLowerCase().includes(p.q.toLowerCase())))
   return {
     definicoes: itens,
-    formulasMetas: {
+    formulasMetas: social ? { dinheiro: 'valores não saem para a chave Social Media', aprovacaoGestor: 'pauta só agenda com aprovação do gestor quando a regra vale' } : {
       scoreFaixas: { excelente: 85, bom: 70, atencao: 50 }, scoreEsperado: 75, scoreEsperadoRampa30d: 60,
       pesosEixos: { conversao: 25, atividade: 20, follow_up: 20, resposta: 15, organizacao: 10, constancia: 10 },
       slaRespostaMinutos: 5, slaJanela: 'seg–sáb 8h–18h America/Belem, relógio pausa fora',
@@ -160,6 +174,7 @@ export function lerDefinicoes(p: ParamsPonte) {
 
 export async function lerBusca(ctx: CtxPonte, p: ParamsPonte) {
   const q = p.q!
+  if (ctx.papel === 'SOCIAL_MEDIA') return lerBuscaSocial(ctx, q)
   const contem = { contains: q, mode: 'insensitive' as const }
   const limite = Math.min(p.limite, 20)
   const resultados: Array<Record<string, unknown>> = []
@@ -601,6 +616,7 @@ export async function lerTrafego(ctx: CtxPonte, p: ParamsPonte) {
 // ---------- Aba 7: Social (agregados, sem token) ----------
 
 export async function lerSocial(ctx: CtxPonte, p: ParamsPonte, pessoaId: string | null) {
+  if (ctx.papel === 'SOCIAL_MEDIA') return lerSocialSistema(ctx, p)
   const alvo = await resolverAlvo(ctx, pessoaId, 'EQUIPE')
   if ('erro' in alvo) return alvo
   const contas = await prisma.socialMediaConta.findMany({
@@ -1021,7 +1037,7 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
     motos: {
       itens: pagina.itens.map(m => ({
         id: m.id, modelo: m.modelo, marca: m.marca, ano: m.ano, cor: m.cor, versao: m.versao, km: m.km,
-        cilindrada: m.cilindrada, precoFaixa: faixaMonetaria(m.preco), situacao: m.situacao,
+        cilindrada: m.cilindrada, precoFaixa: ctx.papel === 'SOCIAL_MEDIA' ? null : faixaMonetaria(m.preco), situacao: m.situacao,
         diasParada: diasEntre(m.entradaEm), destaques: m.destaques, enviosWhatsapp: m.enviosWhatsapp,
       })),
       temMais: pagina.temMais, proximoCursor: pagina.proximoCursor,
@@ -1095,6 +1111,13 @@ export async function lerResumo(ctx: CtxPonte, p: ParamsPonte, pessoaId: string 
     if (!acessoAbaMuse(chave, ctx).disponivel) { secoes[chave] = { disponivel: false, motivo: acessoAbaMuse(chave, ctx).motivo }; return }
     try { secoes[chave] = await fn() } catch { secoes[chave] = semDados('Leitura indisponível agora; tente a aba separada.') }
   }
+  if (ctx.papel === 'SOCIAL_MEDIA') {
+    const { lerSocialApp } = await import('./musePessoalSocial')
+    await tentar('social-app', () => lerSocialApp(ctx, { ...p, limite: Math.min(p.limite, 10) }))
+    await tentar('social', () => lerSocial(ctx, { ...p, limite: Math.min(p.limite, 10) }, pessoaId))
+    await tentar('estoque', () => lerEstoque(ctx, { ...p, limite: Math.min(p.limite, 10) }))
+    return { papel: ctx.papel, escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: escritasPonteMuse(ctx.papel), openapi: '/pro-labore/muse-pessoal/openapi.json', geradoEm: new Date(), catalogo: '/pro-labore/muse-pessoal/catalogo', secoes }
+  }
   await tentar('home', () => lerHome(ctx, p, pessoaId))
   await tentar('painel', () => lerPainel(ctx, p, pessoaId))
   await tentar('crm', () => lerCrm(ctx, { ...p, limite: Math.min(p.limite, 10) }, pessoaId))
@@ -1109,5 +1132,5 @@ export async function lerResumo(ctx: CtxPonte, p: ParamsPonte, pessoaId: string 
   await tentar('estoque', () => lerEstoque(ctx, { ...p, limite: Math.min(p.limite, 10) }))
   await tentar('relatorios', () => lerRelatorios(ctx, p))
   await tentar('configuracoes', () => lerConfiguracoes(ctx))
-  return { papel: ctx.papel, escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: OPERACOES_CENTRAL_ULTRON.filter(o => o.metodo === 'POST'), openapi: '/pro-labore/muse-pessoal/openapi.json', geradoEm: new Date(), catalogo: '/pro-labore/muse-pessoal/catalogo', secoes }
+  return { papel: ctx.papel, escopoDados: ctx.escopoDados, somenteLeitura: false, dadosSomenteLeitura: true, escritasPermitidas: escritasPonteMuse(ctx.papel), openapi: '/pro-labore/muse-pessoal/openapi.json', geradoEm: new Date(), catalogo: '/pro-labore/muse-pessoal/catalogo', secoes }
 }
