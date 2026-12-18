@@ -144,10 +144,10 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 9)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 10)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v9/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v10/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /WhatsApp comercial destravado/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /24h todos os dias, sem janela comercial/)
   assert.doesNotMatch(DOUTRINA_ARIES_BASE.leituraObrigatoria, /8h|horário comercial(?!.*sem)/)
@@ -157,10 +157,10 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 10)
-  assert.equal(proximaVersaoDoutrina(2), 10)
-  assert.equal(proximaVersaoDoutrina(3), 10)
-  assert.equal(proximaVersaoDoutrina(9), 10)
+  assert.equal(proximaVersaoDoutrina(null), 11)
+  assert.equal(proximaVersaoDoutrina(2), 11)
+  assert.equal(proximaVersaoDoutrina(3), 11)
+  assert.equal(proximaVersaoDoutrina(9), 11)
   const ok = validarPublicacaoDoutrina({
     titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
     diretrizes: 'Diretrizes vigentes da operação.', informacoes: 'Informações corporativas do ecossistema.',
@@ -207,7 +207,7 @@ test('consulta automática v8: alvo 1 minuto 24h sem janela comercial, limite ho
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 9)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 10)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
@@ -242,8 +242,8 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
-  assert.equal(api.info.version, '9.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v9/)
+  assert.equal(api.info.version, '10.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v10/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
@@ -321,4 +321,73 @@ test('prévia da mídia v9: super prompt, catálogo e OpenAPI mandam mostrar à 
     const aba = ABAS_MUSE.find(a => a.chave === chave)
     assert.match(aba?.descricao ?? '', /previaUrl/, chave)
   }
+})
+
+import {
+  MAPA_ETAPA_CRM, anoVendasValido, codigoLeadHistorico, leadNaCarteira,
+  pendenciaDaVenda, validarCorrigirPendenciasAgente, validarLeadHistoricoAgente,
+  validarMoverEtapaAgente, validarVincularVendaAgente, vendaNaCarteira,
+} from '../src/lib/musePessoalCrm'
+
+test('vendas do ano v10: ano válido, código numérico e pendência explícita', () => {
+  assert.equal(anoVendasValido('2026'), 2026)
+  assert.equal(anoVendasValido('abc'), null)
+  assert.equal(anoVendasValido(1999), null)
+  assert.equal(codigoLeadHistorico(2026, 7), 'VENDA-2026-0007')
+  assert.equal(pendenciaDaVenda({ situacao: 'CONFIRMADA' }, null), 'SEM_LEAD')
+  assert.equal(pendenciaDaVenda({ situacao: 'CONFIRMADA' }, { etapa: 'ABORDADO', estagio: 'ABORDADO' }), 'FORA_DE_VENDA')
+  assert.equal(pendenciaDaVenda({ situacao: 'CONFIRMADA' }, { etapa: 'VENDA', estagio: 'FECHADO' }), null)
+  assert.equal(pendenciaDaVenda({ situacao: 'CANCELADA' }, null), null)
+  assert.deepEqual(MAPA_ETAPA_CRM.VENDA, { estagio: 'FECHADO', fase: 'FECHAMENTO' })
+})
+
+test('CRM v10: só a pedido direto da dona, validação das quatro ações', () => {
+  assert.equal(validarMoverEtapaAgente({ leadId: 'l1', etapa: 'PROPOSTA' }).ok, false)
+  assert.equal(validarMoverEtapaAgente({ pedidoDona: true, leadId: 'l1', etapa: 'X' }).ok, false)
+  const mover = validarMoverEtapaAgente({ pedidoDona: true, leadId: 'l1', etapa: 'proposta', motivo: 'pediu' })
+  assert.equal(mover.ok, true)
+  if (mover.ok) assert.equal(mover.dados.etapa, 'PROPOSTA')
+  assert.equal(validarVincularVendaAgente({ leadId: 'l1', vendaId: 'v1' }).ok, false)
+  assert.equal(validarVincularVendaAgente({ pedidoDona: true, leadId: 'l1', vendaId: 'v1' }).ok, true)
+  assert.equal(validarLeadHistoricoAgente({ vendaId: 'v1' }).ok, false)
+  assert.equal(validarLeadHistoricoAgente({ pedidoDona: true, vendaId: 'v1' }).ok, true)
+  assert.equal(validarCorrigirPendenciasAgente({ ano: 2026 }).ok, false)
+  const corrigir = validarCorrigirPendenciasAgente({ pedidoDona: true, ano: 2026 })
+  assert.equal(corrigir.ok, true)
+  if (corrigir.ok) assert.equal(corrigir.dados.ano, 2026)
+})
+
+test('CRM v10: isolamento — vendedor só a própria carteira, gestão a equipe', () => {
+  const ellen = { escopoDados: 'PROPRIO' as const, vendedorId: 'ellen' }
+  const gestao = { escopoDados: 'EQUIPE' as const, vendedorId: null }
+  assert.equal(leadNaCarteira(ellen, { vendedorId: 'ellen' }), true)
+  assert.equal(leadNaCarteira(ellen, { vendedorId: 'naiza' }), false)
+  assert.equal(leadNaCarteira(ellen, { vendedorId: 'naiza', responsavelFechamentoId: 'ellen' }), true)
+  assert.equal(leadNaCarteira(ellen, { vendedorId: null }), false)
+  assert.equal(vendaNaCarteira(ellen, { vendedorId: 'ellen' }), true)
+  assert.equal(vendaNaCarteira(ellen, { vendedorId: 'naiza' }), false)
+  assert.equal(vendaNaCarteira(ellen, { vendedorId: null }), false)
+  assert.equal(leadNaCarteira(gestao, { vendedorId: 'naiza' }), true)
+  assert.equal(vendaNaCarteira(gestao, { vendedorId: 'naiza' }), true)
+})
+
+test('v10: super prompt, catálogo e OpenAPI expõem vendas-ano e CRM a pedido da dona', () => {
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v10/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /vendas-ano\?ano=2026/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /acoes\/crm\/mover-etapa/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem inventar nome\/telefone/)
+  const api = openApiPonteMuse() as any
+  assert.ok(api.paths['/pro-labore/muse-pessoal/vendas-ano'].get)
+  assert.ok(api.paths['/pro-labore/muse-pessoal/crm/pendencias-vendas'].get)
+  for (const rota of ['mover-etapa', 'vincular-venda', 'lead-historico', 'corrigir-pendencias']) {
+    const op = api.paths[`/pro-labore/muse-pessoal/acoes/crm/${rota}`].post
+    assert.ok(op, rota)
+    assert.deepEqual(op.requestBody.content['application/json'].schema.properties.pedidoDona, { type: 'boolean', const: true })
+  }
+  const comercial = ABAS_MUSE.find(a => a.chave === 'comercial')
+  assert.ok(comercial?.endpoints.some(e => e.endsWith('/vendas-ano')))
+  assert.match(comercial?.descricao ?? '', /só as próprias vendas/)
+  const crm = ABAS_MUSE.find(a => a.chave === 'crm')
+  assert.ok(crm?.endpoints.some(e => e.includes('/acoes/crm/mover-etapa')))
+  assert.match(crm?.descricao ?? '', /pedidoDona/)
 })

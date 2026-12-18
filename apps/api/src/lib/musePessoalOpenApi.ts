@@ -89,6 +89,32 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
     type: 'object', required: ['acao'], additionalProperties: false,
     properties: { acao: { type: 'string', enum: ['pausar', 'cancelar'] } },
   } },
+  { metodo: 'GET', caminho: `${B}/vendas-ano`, resumo: 'Base de vendas do ano inteiro isolada: vendedor só as próprias vendas, gestão equipe/pessoa conforme o papel (?ano=2026); lead vinculado etapa/origem ou pendência, valores em faixa P1' },
+  { metodo: 'GET', caminho: `${B}/crm/pendencias-vendas`, resumo: 'Pendências da base do ano na própria carteira (?ano=2026): venda confirmada sem lead ou lead fora de VENDA/FECHADO' },
+  { metodo: 'POST', caminho: `${B}/acoes/crm/mover-etapa`, resumo: 'Mover lead da própria carteira de etapa, somente a pedido direto da dona, com histórico e auditoria', corpo: {
+    type: 'object', required: ['pedidoDona', 'leadId', 'etapa'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true }, leadId: { type: 'string' },
+      etapa: { type: 'string', enum: ['LEAD', 'ABORDADO', 'LEVANTAMENTO', 'MQL', 'SQL', 'NEGOCIACAO', 'PROPOSTA', 'AGENDAMENTO', 'VISITA', 'VENDA', 'PERDIDO'] },
+      motivo: { type: ['string', 'null'], maxLength: 500 },
+    },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/crm/vincular-venda`, resumo: 'Vincular venda confirmada própria ao lead próprio e fechar em VENDA/FECHADO, somente a pedido direto da dona', corpo: {
+    type: 'object', required: ['pedidoDona', 'leadId', 'vendaId'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, leadId: { type: 'string' }, vendaId: { type: 'string' } },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/crm/lead-historico`, resumo: 'Criar lead histórico numérico VENDA-ANO-#### para venda confirmada própria sem lead, sem inventar nome/telefone, somente a pedido direto da dona', corpo: {
+    type: 'object', required: ['pedidoDona', 'vendaId'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, vendaId: { type: 'string' } },
+  } },
+  { metodo: 'POST', caminho: `${B}/acoes/crm/corrigir-pendencias`, resumo: 'Corrigir pendências da base do ano na própria carteira (cria lead histórico, leva vinculado a VENDA), idempotente, somente a pedido direto da dona, sem apagar nada', corpo: {
+    type: 'object', required: ['pedidoDona'], additionalProperties: false,
+    properties: {
+      pedidoDona: { type: 'boolean', const: true },
+      ano: { type: 'integer', minimum: 2000, maximum: 2100 },
+      pessoaId: { type: ['string', 'null'] },
+    },
+  } },
 ]
 
 const operacoesLeitura = (): OperacaoPonte[] => {
@@ -109,7 +135,11 @@ const operacoesLeitura = (): OperacaoPonte[] => {
   return ops
 }
 
-export const operacoesPonteMuse = (): OperacaoPonte[] => [...operacoesLeitura(), ...OPERACOES_CENTRAL_ULTRON]
+export const operacoesPonteMuse = (): OperacaoPonte[] => {
+  const porChave = new Map<string, OperacaoPonte>()
+  for (const op of [...operacoesLeitura(), ...OPERACOES_CENTRAL_ULTRON]) porChave.set(`${op.metodo} ${op.caminho}`, op)
+  return [...porChave.values()]
+}
 
 const parametros = (caminho: string) => [
   ...(caminho.includes('{id}') ? [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] : []),
@@ -118,6 +148,7 @@ const parametros = (caminho: string) => [
   { name: 'limite', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100 } },
   { name: 'cursor', in: 'query', required: false, schema: { type: 'string' } },
   { name: 'q', in: 'query', required: false, schema: { type: 'string' } },
+  { name: 'ano', in: 'query', required: false, schema: { type: 'integer', minimum: 2000, maximum: 2100 } },
 ]
 
 export function openApiPonteMuse() {
@@ -143,8 +174,8 @@ export function openApiPonteMuse() {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '9.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v9 mantém o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
+      version: '10.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v10 mantém a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],

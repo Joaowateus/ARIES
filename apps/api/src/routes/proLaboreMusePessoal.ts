@@ -37,7 +37,7 @@ import {
   lerAnotacoes, lerAtividades, lerBriefing, lerBusca, lerCatalogo, lerComercial, lerConfiguracoes,
   lerConversaDetalhe, lerCrm, lerDefinicoes, lerDisparo, lerEquipe, lerEstoque, lerEstudos,
   lerDoutrinaAtual, lerEu, lerEvolucao, lerFunil, lerGargalos, lerHome, lerIndicadores, lerInteligencia, lerLeadDetalhe,
-  lerPainel, lerPlaybook, lerRelatorios, lerResumo, lerSocial, lerTrafego, lerWhatsapp,
+  lerPainel, lerPendenciasVendasAno, lerPlaybook, lerRelatorios, lerResumo, lerSocial, lerTrafego, lerVendasAno, lerWhatsapp,
   type CtxPonte, type ParamsPonte,
 } from '../lib/musePessoalLeituras'
 import {
@@ -49,7 +49,8 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, criarDisparoAgente, enviarWhatsappAgente, listarMidiasAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { anoVendasValido } from '../lib/musePessoalCrm'
 import { intervaloPrevia } from '../lib/musePessoalPreviaMidia'
 
 const router = Router()
@@ -686,6 +687,24 @@ rotaAba('trafego', 'trafego', (ctx, p) => lerTrafego(ctx, p))
 rotaAba('social', 'social', lerSocial)
 rotaAba('inteligencia', 'inteligencia', lerInteligencia)
 rotaAba('comercial', 'comercial', lerComercial, 'mes')
+// Base de vendas do ano inteiro isolada (Doutrina v10): vendedor só as
+// próprias; gestão equipe/pessoa conforme o papel (pessoaId já gateado).
+router.get('/muse-pessoal/vendas-ano', ...basePonte, exigeAba('comercial'), async (req: Request, res: Response) => {
+  const ano = anoVendasValido(req.query.ano)
+  if (ano === null) { res.status(400).json({ error: 'ano deve ser um ano válido (2000–2100), ex.: ?ano=2026.' }); return }
+  const p = paramsPonte(req, res, 'mes')
+  if (!p) return
+  responderAba(res, 'comercial', req.musePessoal!, p,
+    await lerVendasAno(req.musePessoal!, ano, pessoaIdDe(req), p.filtros.situacao ?? null))
+})
+router.get('/muse-pessoal/crm/pendencias-vendas', ...basePonte, exigeAba('crm'), async (req: Request, res: Response) => {
+  const ano = anoVendasValido(req.query.ano)
+  if (ano === null) { res.status(400).json({ error: 'ano deve ser um ano válido (2000–2100), ex.: ?ano=2026.' }); return }
+  const p = paramsPonte(req, res)
+  if (!p) return
+  responderAba(res, 'crm', req.musePessoal!, p,
+    await lerPendenciasVendasAno(req.musePessoal!, ano, pessoaIdDe(req)))
+})
 rotaAba('equipe', 'equipe', (ctx, p) => lerEquipe(ctx, p), 'mes')
 rotaAba('estoque', 'estoque', (ctx, p) => lerEstoque(ctx, p))
 rotaAba('relatorios', 'relatorios', (ctx, p) => lerRelatorios(ctx, p))
@@ -1007,8 +1026,23 @@ router.post('/muse-pessoal/acoes/disparo/:id/controlar', ...basePonte, exigeAba(
   await responderAcao(req, res, 'acoes/disparo/controlar', () => controlarDisparoAgente(req.musePessoal!, String(req.params.id), String((req.body as { acao?: unknown } | undefined)?.acao ?? '')))
 })
 
+// CRM/funil do agente (Doutrina v10): somente a pedido direto da dona
+// (pedidoDona), própria carteira conforme o papel, histórico + auditoria.
+router.post('/muse-pessoal/acoes/crm/mover-etapa', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/mover-etapa', () => moverEtapaCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/crm/vincular-venda', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/vincular-venda', () => vincularVendaCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/crm/lead-historico', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/lead-historico', () => criarLeadHistoricoCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/crm/corrigir-pendencias', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/corrigir-pendencias', () => corrigirPendenciasCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio (Doutrina v9).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10).' })
 })
 
 export default router
