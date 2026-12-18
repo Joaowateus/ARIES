@@ -19,6 +19,7 @@ import {
   type CursorMuse, type PeriodoMuse,
 } from './musePessoalCatalogo'
 import { OPERACOES_CENTRAL_ULTRON, operacoesPonteMuse } from './musePessoalOpenApi'
+import { pendenciaDaVenda } from './musePessoalCrm'
 
 export interface CtxPonte {
   tokenId: string
@@ -846,6 +847,119 @@ export async function lerComercial(ctx: CtxPonte, p: ParamsPonte, pessoaId: stri
       : semDados('Caixa é do dono/financeiro com escopo de equipe.'),
     posVenda: semDados('Pós-venda/revisões ainda não têm entidade própria.'),
   })
+}
+
+/**
+ * Base de vendas do ano inteiro (Doutrina v10): cada venda com o lead
+ * vinculado (etapa/estágio/origem) ou a pendência explícita. Isolamento:
+ * vendedor/SDR só as próprias vendas; gestão (dono/supervisor) a equipe ou
+ * a pessoa pedida, conforme o papel. Valores em faixa (P1), nome mascarado.
+ */
+export async function lerVendasAno(ctx: CtxPonte, ano: number, pessoaId: string | null, situacao?: string | null) {
+  const alvo = await resolverAlvo(ctx, pessoaId, ctx.escopoDados === 'PROPRIO' ? 'PROPRIO' : 'EQUIPE')
+  if ('erro' in alvo) return alvo
+  const pessoaAlvo = ctx.escopoDados === 'PROPRIO' ? ctx.vendedorId : alvo.pessoaId
+  const comValores = !ctx.sdr
+  const vendas = await prisma.venda.findMany({
+    where: {
+      usuarioId: ctx.usuarioId,
+      data: { gte: new Date(Date.UTC(ano, 0, 1)), lt: new Date(Date.UTC(ano + 1, 0, 1)) },
+      ...(pessoaAlvo ? { vendedorId: pessoaAlvo } : {}),
+      ...(situacao ? { situacao } : {}),
+    },
+    orderBy: [{ data: 'asc' }, { id: 'asc' }], take: 2001,
+    select: {
+      id: true, data: true, valorVenda: true, valorComissao: true, situacao: true,
+      origem: true, canalEntrada: true, vendedorId: true, pagamentoComissaoId: true,
+      confirmadaEm: true, criadoEm: true,
+      lead: {
+        select: {
+          id: true, nomeCliente: true, modeloInteresse: true, etapa: true, estagio: true, fase: true,
+          origemTipo: true, origem: true, origemCadastro: true, vendedorId: true, fechadoEm: true, criadoEm: true,
+        },
+      },
+      moto: { select: { modelo: true, marca: true, ano: true } },
+    },
+  })
+  const temMais = vendas.length > 2000
+  const itensBrutos = temMais ? vendas.slice(0, 2000) : vendas
+  const confirmadas = itensBrutos.filter(v => v.situacao === 'CONFIRMADA')
+  const nomes = await nomeEquipe(ctx.usuarioId)
+  const porMes = Array.from({ length: 12 }, (_, i) => ({
+    mes: i + 1,
+    confirmadas: confirmadas.filter(v => v.data.getUTCMonth() === i).length,
+  }))
+  const porOrigem = new Map<string, number>()
+  for (const v of confirmadas) {
+    const o = v.lead?.origemTipo ?? v.origem ?? 'DESCONHECIDA'
+    porOrigem.set(o, (porOrigem.get(o) ?? 0) + 1)
+  }
+  const porVendedor = ctx.escopoDados === 'EQUIPE' && !pessoaAlvo
+    ? [...new Set(confirmadas.map(v => v.vendedorId))].map(id => ({
+        vendedorId: id, vendedor: id ? nomes.get(id) ?? null : null,
+        confirmadas: confirmadas.filter(v => v.vendedorId === id).length,
+        comLead: confirmadas.filter(v => v.vendedorId === id && v.lead).length,
+        semLead: confirmadas.filter(v => v.vendedorId === id && !v.lead).length,
+      }))
+    : null
+  return mascararProfundo({
+    ano, pessoaId: pessoaAlvo ?? 'EQUIPE',
+    escopo: ctx.escopoDados === 'PROPRIO' ? 'SOMENTE_VENDAS_PROPRIAS' : pessoaAlvo ? 'PESSOA_PEDIDA' : 'EQUIPE',
+    resumo: {
+      total: itensBrutos.length,
+      confirmadas: confirmadas.length,
+      canceladas: itensBrutos.filter(v => v.situacao === 'CANCELADA').length,
+      aguardandoConfirmacao: itensBrutos.filter(v => v.situacao === 'AGUARDANDO_CONFIRMACAO').length,
+      comLead: confirmadas.filter(v => v.lead).length,
+      semLead: confirmadas.filter(v => !v.lead).length,
+      leadEmVenda: confirmadas.filter(v => v.lead?.etapa === 'VENDA' && v.lead?.estagio === 'FECHADO').length,
+      leadForaDeVenda: confirmadas.filter(v => pendenciaDaVenda(v, v.lead) === 'FORA_DE_VENDA').length,
+      vendasComLead: percentual(confirmadas.filter(v => v.lead).length, confirmadas.length),
+      vendidoFaixa: comValores ? faixaMonetaria(confirmadas.reduce((s, v) => s + v.valorVenda, 0)) : semDados('SDR não vê valores de venda.'),
+      comissaoGeradaFaixa: comValores ? faixaMonetaria(confirmadas.reduce((s, v) => s + (v.valorComissao ?? 0), 0)) : semDados('SDR não vê comissão.'),
+      porMes,
+      porOrigem: [...porOrigem.entries()].map(([origem, quantidade]) => ({ origem, quantidade })),
+      porVendedor,
+    },
+    vendas: {
+      itens: itensBrutos.map(v => ({
+        id: v.id, data: v.data, situacao: v.situacao, confirmadaEm: v.confirmadaEm, criadoEm: v.criadoEm,
+        vendedorId: v.vendedorId, vendedor: v.vendedorId ? nomes.get(v.vendedorId) ?? null : null,
+        modelo: v.moto ? [v.moto.marca, v.moto.modelo, v.moto.ano].filter(Boolean).join(' ') : v.lead?.modeloInteresse ?? null,
+        origem: v.lead?.origemTipo ?? v.origem ?? 'DESCONHECIDA', canalEntrada: v.canalEntrada,
+        valorFaixa: comValores ? faixaMonetaria(v.valorVenda) : null,
+        comissaoFaixa: comValores ? faixaMonetaria(v.valorComissao) : null,
+        comissaoPaga: !!v.pagamentoComissaoId,
+        pendencia: pendenciaDaVenda(v, v.lead),
+        lead: v.lead ? {
+          id: v.lead.id, nome: mascararNome(v.lead.nomeCliente),
+          etapa: v.lead.etapa, estagio: v.lead.estagio, fase: v.lead.fase,
+          origemTipo: v.lead.origemTipo, origem: v.lead.origem, origemCadastro: v.lead.origemCadastro,
+          vendedorId: v.lead.vendedorId, fechadoEm: v.lead.fechadoEm, criadoEm: v.lead.criadoEm,
+          historicoNumerico: /^VENDA-\d{4}-\d{4}$/.test(v.lead.nomeCliente),
+        } : null,
+      })),
+      temMais,
+    },
+  })
+}
+
+/** Pendências da base do ano na própria carteira (ou equipe, gestão). */
+export async function lerPendenciasVendasAno(ctx: CtxPonte, ano: number, pessoaId: string | null) {
+  const base = await lerVendasAno(ctx, ano, pessoaId, 'CONFIRMADA')
+  if ('erro' in base) return base
+  const b = base as { resumo: Record<string, unknown>; vendas: { itens: Array<Record<string, unknown>> } }
+  const pendentes = b.vendas.itens.filter(v => v.pendencia)
+  return {
+    ano, pessoaId: (base as { pessoaId: string }).pessoaId,
+    resumo: {
+      confirmadas: b.resumo.confirmadas, comLead: b.resumo.comLead, semLead: b.resumo.semLead,
+      leadEmVenda: b.resumo.leadEmVenda, leadForaDeVenda: b.resumo.leadForaDeVenda,
+      pendencias: pendentes.length,
+    },
+    pendencias: pendentes,
+    comoCorrigir: 'A pedido direto da dona: POST /pro-labore/muse-pessoal/acoes/crm/corrigir-pendencias com {pedidoDona:true, ano} cria lead histórico numérico para venda sem lead e leva lead vinculado para VENDA/FECHADO, com histórico e auditoria, sem apagar nada.',
+  }
 }
 
 // ---------- Aba 10: Equipe ----------

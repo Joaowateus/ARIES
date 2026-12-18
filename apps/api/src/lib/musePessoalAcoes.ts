@@ -365,3 +365,250 @@ export async function controlarDisparoAgente(ctx: CtxPonte, campanhaId: string, 
   }
   return erro(400, 'Ação deve ser pausar ou cancelar.')
 }
+
+// ---------- CRM/funil do agente pessoal (Doutrina v10) ----------
+// Mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona),
+// só na carteira dela conforme o papel (vendedor = própria; gestão =
+// equipe), módulo CRM EDITAR, histórico de etapa + auditoria da ponte.
+// Nada é apagado: mover/vincular/criar histórico preserva o passado.
+
+import {
+  MAPA_ETAPA_CRM, codigoLeadHistorico, leadNaCarteira, pendenciaDaVenda, vendaNaCarteira,
+  validarCorrigirPendenciasAgente, validarLeadHistoricoAgente, validarMoverEtapaAgente,
+  validarVincularVendaAgente, type EtapaCrmAgente,
+} from './musePessoalCrm'
+
+const SELECT_LEAD_CRM = {
+  id: true, usuarioId: true, vendedorId: true, responsavelFechamentoId: true,
+  responsavelQualificacaoId: true, nomeCliente: true, etapa: true, estagio: true,
+  fase: true, vendaId: true, fechadoEm: true,
+} as const
+const SELECT_VENDA_CRM = {
+  id: true, usuarioId: true, vendedorId: true, data: true, valorVenda: true,
+  situacao: true, lead: { select: { id: true, etapa: true, estagio: true, vendedorId: true } },
+} as const
+
+type Tx = Prisma.TransactionClient
+
+async function nomeAutor(ctx: CtxPonte): Promise<string> {
+  if (!ctx.vendedorId) return 'Agente pessoal do dono (Ultron)'
+  const v = await prisma.vendedor.findFirst({ where: { id: ctx.vendedorId, usuarioId: ctx.usuarioId }, select: { nome: true } })
+  return v ? `Agente pessoal de ${v.nome}` : 'Agente pessoal'
+}
+
+/** Fecha o histórico aberto e registra a passagem (nunca apaga o anterior). */
+async function registrarPassagem(tx: Tx, leadId: string, de: string | null, para: string,
+  motivo: string, autor: { id: string | null; nome: string }, quando = new Date()) {
+  await tx.leadEstagioHistorico.updateMany({
+    where: { leadId, saiuEm: null }, data: { saiuEm: quando },
+  })
+  await tx.leadEstagioHistorico.create({
+    data: {
+      leadId, estagioAnterior: de, estagioNovo: para, criadoEm: quando,
+      origem: 'AGENTE_PESSOAL', motivo, autorOrigem: 'USUARIO',
+      autorId: autor.id, autorNome: autor.nome,
+    },
+  })
+}
+
+async function aplicarEtapa(tx: Tx, lead: { id: string; etapa: string | null; estagio: string },
+  etapa: EtapaCrmAgente, motivo: string, autor: { id: string | null; nome: string },
+  extra: Record<string, unknown> = {}, quando = new Date()) {
+  const mapa = MAPA_ETAPA_CRM[etapa]
+  await tx.lead.update({
+    where: { id: lead.id },
+    data: {
+      etapa, estagio: mapa.estagio, fase: mapa.fase, entrouNaEtapaEm: quando,
+      pendenciasEtapa: [], revisarEtapa: false,
+      auditoriaAutor: autor.nome,
+      ...(etapa === 'VENDA' ? { fechadoEm: (extra.fechadoEm as Date | undefined) ?? quando } : {}),
+      ...(etapa === 'PERDIDO' ? { perdidoEm: quando, estagioPerda: lead.etapa ?? lead.estagio } : {}),
+      ...extra,
+    } as never,
+  })
+  await registrarPassagem(tx, lead.id, lead.etapa ?? lead.estagio, etapa, motivo, autor, quando)
+}
+
+const podeCrm = (ctx: CtxPonte) => podeAgir(ctx, 'crm')
+const ERRO_CRM_EDITAR = 'Seu acesso ao CRM é só para ver. Peça ao gestor para liberar a edição.'
+
+/** Mover lead da própria carteira de etapa, a pedido da dona. */
+export async function moverEtapaCrmAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeCrm(ctx)) return erro(403, ERRO_CRM_EDITAR)
+  const v = validarMoverEtapaAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  const lead = await prisma.lead.findFirst({ where: { id: v.dados.leadId, usuarioId: ctx.usuarioId }, select: SELECT_LEAD_CRM })
+  if (!lead || !leadNaCarteira(ctx, lead)) return erro(404, 'Lead não encontrado na sua carteira.')
+  if (lead.vendaId && v.dados.etapa !== 'VENDA') {
+    return erro(409, 'Lead com venda vinculada fica em VENDA/FECHADO; não movo para trás para não quebrar a base de vendas.')
+  }
+  if (v.dados.etapa === 'VENDA' && !lead.vendaId) {
+    return erro(409, 'VENDA exige venda vinculada: use vincular-venda com a venda confirmada, ou lead-historico se a venda está sem lead.')
+  }
+  const autor = { id: ctx.vendedorId, nome: await nomeAutor(ctx) }
+  const motivo = `Movido pelo agente pessoal a pedido direto da dona${v.dados.motivo ? `: ${v.dados.motivo}` : ''}`
+  await prisma.$transaction(async tx => {
+    await aplicarEtapa(tx, lead, v.dados.etapa, motivo, autor)
+  })
+  return { ok: true, status: 200, dados: { leadId: lead.id, de: lead.etapa ?? lead.estagio, para: v.dados.etapa, estagio: MAPA_ETAPA_CRM[v.dados.etapa].estagio } }
+}
+
+/** Vincular venda confirmada própria ao lead próprio e fechar em VENDA. */
+export async function vincularVendaCrmAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeCrm(ctx)) return erro(403, ERRO_CRM_EDITAR)
+  const v = validarVincularVendaAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  const [lead, venda] = await Promise.all([
+    prisma.lead.findFirst({ where: { id: v.dados.leadId, usuarioId: ctx.usuarioId }, select: SELECT_LEAD_CRM }),
+    prisma.venda.findFirst({ where: { id: v.dados.vendaId, usuarioId: ctx.usuarioId }, select: SELECT_VENDA_CRM }),
+  ])
+  if (!lead || !leadNaCarteira(ctx, lead)) return erro(404, 'Lead não encontrado na sua carteira.')
+  if (!venda || !vendaNaCarteira(ctx, venda)) return erro(404, 'Venda não encontrada na sua carteira.')
+  if (venda.situacao !== 'CONFIRMADA') return erro(409, 'Só venda CONFIRMADA vincula e fecha o lead em VENDA.')
+  if (lead.vendaId && lead.vendaId !== venda.id) return erro(409, 'Este lead já está vinculado a outra venda; não quebro o vínculo existente.')
+  if (venda.lead && venda.lead.id !== lead.id) return erro(409, 'Esta venda já está vinculada a outro lead; não quebro o vínculo existente.')
+  if (lead.vendedorId && venda.vendedorId && lead.vendedorId !== venda.vendedorId) {
+    return erro(409, 'Vínculo cruzado: lead e venda são de vendedores diferentes. Não vinculo sem decisão da gestão (exceção para revisar).')
+  }
+  const autor = { id: ctx.vendedorId, nome: await nomeAutor(ctx) }
+  const jaEstava = lead.vendaId === venda.id && lead.etapa === 'VENDA' && lead.estagio === 'FECHADO'
+  if (!jaEstava) {
+    await prisma.$transaction(async tx => {
+      await aplicarEtapa(tx, lead, 'VENDA',
+        'Venda confirmada vinculada pelo agente pessoal a pedido direto da dona; lead fechado em VENDA/FECHADO.',
+        autor, { vendaId: venda.id, fechadoEm: venda.data, responsavelFechamentoId: venda.vendedorId ?? lead.responsavelFechamentoId })
+    })
+  }
+  return { ok: true, status: 200, dados: { leadId: lead.id, vendaId: venda.id, etapa: 'VENDA', estagio: 'FECHADO', idempotente: jaEstava } }
+}
+
+/** Sequencial estável do ano na loja (posição da venda entre as confirmadas). */
+async function sequencialVendaAno(usuarioId: string, venda: { id: string; data: Date }): Promise<number> {
+  const ano = venda.data.getUTCFullYear()
+  const antes = await prisma.venda.count({
+    where: {
+      usuarioId, situacao: 'CONFIRMADA',
+      data: { gte: new Date(Date.UTC(ano, 0, 1)), lt: new Date(Date.UTC(ano + 1, 0, 1)) },
+      OR: [{ data: { lt: venda.data } }, { data: venda.data, id: { lt: venda.id } }],
+    },
+  })
+  return antes + 1
+}
+
+async function criarLeadHistoricoTx(tx: Tx, ctx: CtxPonte,
+  venda: { id: string; vendedorId: string | null; data: Date; valorVenda: number },
+  autor: { id: string | null; nome: string }, sequencial: number) {
+  const ano = venda.data.getUTCFullYear()
+  const codigo = codigoLeadHistorico(ano, sequencial)
+  const lead = await tx.lead.create({
+    data: {
+      usuarioId: ctx.usuarioId, vendedorId: venda.vendedorId,
+      responsavelFechamentoId: venda.vendedorId,
+      nomeCliente: codigo, telefone: null, email: null, cpf: null,
+      observacao: 'Lead histórico criado a partir de venda confirmada sem lead no CRM. Nome e telefone não inventados; origem histórica não identificada.',
+      estagio: 'FECHADO', etapa: 'VENDA', fase: 'FECHAMENTO', vendaId: venda.id,
+      valorNegociacao: venda.valorVenda,
+      origemTipo: 'DESCONHECIDA', origemConfiabilidade: 'INCOMPLETO',
+      origemCadastro: 'VENDA_HISTORICA',
+      criadoEm: venda.data, entrouNaEtapaEm: venda.data, fechadoEm: venda.data,
+      pendenciasEtapa: [], revisarEtapa: false, auditoriaAutor: autor.nome,
+    },
+    select: { id: true, nomeCliente: true },
+  })
+  await tx.leadEstagioHistorico.create({
+    data: {
+      leadId: lead.id, estagioAnterior: null, estagioNovo: 'VENDA', criadoEm: venda.data,
+      origem: 'AGENTE_PESSOAL',
+      motivo: 'Lead histórico numérico criado para venda confirmada sem lead no CRM (sem inventar nome/telefone), a pedido direto da dona.',
+      autorOrigem: 'USUARIO', autorId: autor.id, autorNome: autor.nome,
+    },
+  })
+  return lead
+}
+
+/** Criar lead histórico numérico para venda confirmada própria sem lead. */
+export async function criarLeadHistoricoCrmAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeCrm(ctx)) return erro(403, ERRO_CRM_EDITAR)
+  const v = validarLeadHistoricoAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  const venda = await prisma.venda.findFirst({ where: { id: v.dados.vendaId, usuarioId: ctx.usuarioId }, select: SELECT_VENDA_CRM })
+  if (!venda || !vendaNaCarteira(ctx, venda)) return erro(404, 'Venda não encontrada na sua carteira.')
+  if (venda.situacao !== 'CONFIRMADA') return erro(409, 'Lead histórico só para venda CONFIRMADA.')
+  if (venda.lead) {
+    return { ok: true, status: 200, dados: { leadId: venda.lead.id, vendaId: venda.id, etapa: venda.lead.etapa, idempotente: true } }
+  }
+  const autor = { id: ctx.vendedorId, nome: await nomeAutor(ctx) }
+  const sequencial = await sequencialVendaAno(ctx.usuarioId, venda)
+  const lead = await prisma.$transaction(tx => criarLeadHistoricoTx(tx, ctx, venda, autor, sequencial))
+  return { ok: true, status: 201, dados: { leadId: lead.id, codigo: lead.nomeCliente, vendaId: venda.id, etapa: 'VENDA', estagio: 'FECHADO', idempotente: false } }
+}
+
+/**
+ * Corrigir pendências da base do ano na própria carteira (gestão: equipe ou
+ * pessoa pedida), a pedido da dona, idempotente e transacional por venda:
+ * venda confirmada sem lead ganha lead histórico numérico; lead vinculado
+ * fora de VENDA é levado a VENDA/FECHADO registrando a passagem. Vínculo
+ * cruzado vira exceção reportada, nunca é quebrado. Nada é apagado.
+ */
+export async function corrigirPendenciasCrmAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeCrm(ctx)) return erro(403, ERRO_CRM_EDITAR)
+  const v = validarCorrigirPendenciasAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  if (ctx.escopoDados === 'PROPRIO' && v.dados.pessoaId && v.dados.pessoaId !== ctx.vendedorId) {
+    return erro(403, 'Esta chave só corrige as pendências da própria carteira.')
+  }
+  const pessoaAlvo = ctx.escopoDados === 'PROPRIO' ? ctx.vendedorId : v.dados.pessoaId
+  if (pessoaAlvo && ctx.escopoDados === 'EQUIPE') {
+    const existe = await prisma.vendedor.findFirst({ where: { id: pessoaAlvo, usuarioId: ctx.usuarioId }, select: { id: true } })
+    if (!existe) return erro(404, 'Pessoa não encontrada nesta loja.')
+  }
+  const ano = v.dados.ano
+  const vendas = await prisma.venda.findMany({
+    where: {
+      usuarioId: ctx.usuarioId, situacao: 'CONFIRMADA',
+      data: { gte: new Date(Date.UTC(ano, 0, 1)), lt: new Date(Date.UTC(ano + 1, 0, 1)) },
+      ...(pessoaAlvo ? { vendedorId: pessoaAlvo } : {}),
+    },
+    orderBy: [{ data: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true, vendedorId: true, data: true, valorVenda: true, situacao: true,
+      lead: { select: SELECT_LEAD_CRM },
+    },
+  })
+  const autor = { id: ctx.vendedorId, nome: await nomeAutor(ctx) }
+  let criados = 0; let corrigidos = 0; let jaOk = 0
+  const excecoes: Array<{ vendaId: string; motivo: string }> = []
+  for (const venda of vendas) {
+    const pendencia = pendenciaDaVenda(venda, venda.lead)
+    if (!pendencia) { jaOk++; continue }
+    if (venda.lead && venda.lead.vendedorId && venda.vendedorId && venda.lead.vendedorId !== venda.vendedorId) {
+      excecoes.push({ vendaId: venda.id, motivo: 'Vínculo cruzado entre vendedores diferentes; revisar com a gestão, vínculo preservado.' })
+      continue
+    }
+    try {
+      if (pendencia === 'SEM_LEAD') {
+        const sequencial = await sequencialVendaAno(ctx.usuarioId, venda)
+        await prisma.$transaction(tx => criarLeadHistoricoTx(tx, ctx, venda, autor, sequencial))
+        criados++
+      } else if (venda.lead) {
+        const lead = venda.lead
+        await prisma.$transaction(async tx => {
+          await aplicarEtapa(tx, lead, 'VENDA',
+            'Correção de pendência da base de vendas do ano pelo agente pessoal a pedido direto da dona: lead com venda confirmada levado a VENDA/FECHADO.',
+            autor, { fechadoEm: venda.data })
+        })
+        corrigidos++
+      }
+    } catch (e) {
+      excecoes.push({ vendaId: venda.id, motivo: e instanceof Error ? e.message.slice(0, 200) : 'Falha ao corrigir.' })
+    }
+  }
+  return {
+    ok: true, status: 200,
+    dados: {
+      ano, pessoaId: pessoaAlvo ?? 'EQUIPE', confirmadas: vendas.length,
+      leadsHistoricosCriados: criados, leadsCorrigidosParaVenda: corrigidos,
+      jaEmVenda: jaOk, excecoes, apagado: 0,
+    },
+  }
+}

@@ -273,3 +273,35 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
   aceitar quem tem Assistente (não só Disparo), como o serviço já permitia.
 - Sem migration. Rollback: reverter o merge (volta à v8; a biblioteca
   volta a listar sem prévia e os links emitidos morrem com a rota).
+
+## Doutrina v10 — base de vendas do ano isolada + CRM/funil a pedido da dona (18/12/2026)
+
+- `GET /pro-labore/muse-pessoal/vendas-ano?ano=2026`: base do ano inteiro
+  isolada por pessoa — vendedor/SDR só as próprias vendas, gestão
+  (dono/supervisor) equipe ou pessoa pedida conforme o papel. Cada venda
+  traz situação, datas, origem, valores em faixa (P1) e o lead vinculado
+  (etapa/estágio/fase/origem) ou a pendência (`SEM_LEAD` /
+  `FORA_DE_VENDA`). Resumo com confirmadas, com/sem lead, em VENDA,
+  por mês/origem (e por vendedor para a gestão).
+- `GET /pro-labore/muse-pessoal/crm/pendencias-vendas?ano=2026`: só as
+  pendências da própria carteira (gestão: equipe/pessoa).
+- CRM/funil pelo agente, somente a pedido direto da dona
+  (`pedidoDona: true`), só na carteira dela conforme o papel, módulo CRM
+  EDITAR, histórico de etapa (`LeadEstagioHistorico`, origem
+  `AGENTE_PESSOAL`) e auditoria da ponte em toda ação:
+  `POST /acoes/crm/mover-etapa`, `POST /acoes/crm/vincular-venda`
+  (venda confirmada fecha o lead em VENDA/FECHADO),
+  `POST /acoes/crm/lead-historico` (lead numérico `VENDA-ANO-####` para
+  venda confirmada sem lead, sem inventar nome/telefone, origem
+  `DESCONHECIDA`) e `POST /acoes/crm/corrigir-pendencias` (idempotente,
+  transacional por venda, sem apagar nada; vínculo cruzado vira exceção
+  reportada, nunca é quebrado). Lead com venda vinculada não volta de
+  VENDA; VENDA exige venda vinculada.
+- Diretiva/mensagem da Central sozinha não autoriza mexer no funil: ela
+  avisa a pessoa, que decide e pede. Super prompt, livro de regras,
+  catálogo e OpenAPI (`10.0.0`) atualizados; quem confirmou a v9 fica
+  desatualizado até reler e confirmar a v10.
+- Sem migration. Rollback de código: reverter o merge (volta à v9; os
+  leads históricos e passagens já gravados permanecem — são dados do CRM,
+  removê-los seria apagar histórico; snapshot prévio guardado fora do repo
+  permite conferência/restauração manual se o João mandar).
