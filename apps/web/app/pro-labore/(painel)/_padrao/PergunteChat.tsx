@@ -43,7 +43,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
   // Tela de entrada (aba cheia, conversa vazia): a visão geral com a esfera, as áreas e a barra de pergunta.
   if (!compacto && conversa.length === 0 && !carregando) return (
     <div data-pergunte>
-      <CockpitAries saudacao={`${ola}${primeiroNome ? `, ${primeiroNome}` : ''}`} perguntar={q => void perguntar(q)} texto={texto} setTexto={setTexto} carregando={carregando} />
+      <CockpitAries saudacao={`${ola}${primeiroNome ? `, ${primeiroNome}` : ''}`} perguntar={q => void perguntar(q)} carregando={carregando} />
       {erro && <p className="pl-hint" role="alert" style={{ textAlign: 'center' }}>{erro}</p>}
     </div>
   )

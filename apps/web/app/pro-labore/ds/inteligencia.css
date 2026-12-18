@@ -284,3 +284,19 @@ button.ar-ck-nova:disabled { opacity: .6; cursor: progress; }
   color: var(--pl-ink-2); background: var(--intel-vidro); border: 1px dashed color-mix(in srgb, var(--cor) 45%, transparent); }
 .ar-ck-sub-ramo:hover, .ar-ck-sub-ramo:focus-visible { color: var(--pl-ink-1); border-style: solid; border-color: color-mix(in srgb, var(--cor) 70%, transparent); outline: none; }
 .ar-ck-sub-ramo em { font-style: normal; font: 600 10px var(--font-geist-mono, ui-monospace, monospace); color: #f5c542; }
+
+/* ===== Visão geral limpa (18/12): só esfera e áreas; o resto foi para Configurações → Meu ARIES ===== */
+.ar-cockpit { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+.ar-cockpit .ar-ck-orbita:not(.ar-ck-ramos) { grid-column: 1; width: min(100%, 900px); height: clamp(440px, calc(100dvh - 250px), 680px); }
+.ar-cockpit .ar-ck-ramos { grid-column: 1; height: clamp(440px, calc(100dvh - 250px), 640px); }
+.ar-ck-perguntar-topo { margin-top: 12px; }
+.ar-ck-perguntar-topo kbd { font: 500 10.5px var(--font-geist-mono, ui-monospace, monospace); color: var(--pl-ink-muted); border: 1px solid var(--intel-borda); border-radius: 5px; padding: 1px 5px; margin-left: 4px; }
+body:has(.ar-pg-coluna) .ar-atalho-aries { display: none; }
+a.ar-ck-item { text-decoration: none; }
+/* Meu ARIES */
+.ar-ma-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 18px; align-items: start; }
+.ar-ma-painel { align-self: start; }
+.ar-ma-atalhos { display: grid; gap: 2px; }
+.ar-ma-coluna { max-width: 980px; }
+@media (max-width: 760px) { .ar-cockpit .ar-ck-orbita:not(.ar-ck-ramos) { height: 400px; } .ar-cockpit .ar-ck-ramos { height: auto; } }
+.ar-ma-grade .ar-ma-painel { grid-row: auto; grid-column: auto; }
