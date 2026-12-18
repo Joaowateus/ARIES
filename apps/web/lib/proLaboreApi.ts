@@ -1083,7 +1083,7 @@ export const proLaboreApi = {
     anotacoesPergunte: () => request<CpAnotacaoPergunte[]>('/pro-labore/copiloto/pergunte/anotacoes'),
     ensinarAnotacao: (id: string, ativa: boolean) => request<{ id: string; ensinando: boolean; memoriaId: string }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/ensinar`, { method: 'POST', body: JSON.stringify({ ativa }) }),
     apagarAprendizadoAnotacao: (id: string) => request<{ ok: boolean; apagado: boolean }>(`/pro-labore/copiloto/pergunte/anotacoes/${id}/aprendizado`, { method: 'DELETE' }),
-    museTokens: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/copiloto/pergunte/muse-tokens'),
+    museTokens: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; superPrompt?: string; doutrinaVersao?: number; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/copiloto/pergunte/muse-tokens'),
     gerarMuseToken: (data: { nome?: string; diasValidade: number }) => request<CpMuseTokenGerado>('/pro-labore/copiloto/pergunte/muse-tokens', { method: 'POST', body: JSON.stringify(data) }),
     revogarMuseToken: (id: string) => request<{ ok: boolean; revogado: boolean }>(`/pro-labore/copiloto/pergunte/muse-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     perfil: () => request<CpPerfil & { whatsappDisponivel: boolean }>('/pro-labore/copiloto/perfil'),
@@ -1309,7 +1309,7 @@ export const proLaboreApi = {
         request<SmSimulacaoRecepcao>(`/pro-labore/sm/gestor/recepcao?momento=${q.momento}&para=${q.para}${q.genero ? `&genero=${q.genero}` : ''}${q.frase ? `&frase=${encodeURIComponent(q.frase)}` : ''}`),
     },
     agentePessoal: {
-      chaves: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/sm/agente-pessoal/muse-tokens'),
+      chaves: () => request<{ tokens: CpMuseToken[]; maxAtivos: number; host: string; acesso: string; superPrompt?: string; doutrinaVersao?: number; abasDisponiveis: Array<{ chave: string; rotulo: string }> }>('/pro-labore/sm/agente-pessoal/muse-tokens'),
       gerarChave: (data: { nome?: string; diasValidade: number }) => request<CpMuseTokenGerado>('/pro-labore/sm/agente-pessoal/muse-tokens', { method: 'POST', body: JSON.stringify(data) }),
       revogarChave: (id: string) => request<{ ok: boolean; revogado: boolean }>(`/pro-labore/sm/agente-pessoal/muse-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     },

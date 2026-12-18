@@ -166,13 +166,13 @@ const operacoesLeitura = (): OperacaoPonte[] => {
 
 const CAMINHOS_SOCIAL_MEDIA = [
   `${B}/eu`, `${B}/catalogo`, `${B}/capacidades`, `${B}/definicoes`, `${B}/openapi.json`, `${B}/busca`,
-  `${B}/social-app`, `${B}/social`, `${B}/estoque`,
+  `${B}/social-app`, `${B}/social`, `${B}/conhecimento`, `${B}/estoque`,
   `${B}/diretivas`, `${B}/doutrina`, `${B}/mensagens`, `${B}/acoes/social`,
 ]
 const operacaoDoSocialMedia = (op: OperacaoPonte) =>
   CAMINHOS_SOCIAL_MEDIA.some(c => op.caminho === c || op.caminho.startsWith(`${c}/`))
 
-/** Operações da ponte; para SOCIAL_MEDIA, só social + Central (nem lista o resto). */
+/** Operações da ponte; para SOCIAL_MEDIA, só social + base de conhecimento + Central (nem lista o resto). */
 export const operacoesPonteMuse = (papel?: string): OperacaoPonte[] => {
   const porChave = new Map<string, OperacaoPonte>()
   for (const op of [...operacoesLeitura(), ...OPERACOES_CENTRAL_ULTRON]) porChave.set(`${op.metodo} ${op.caminho}`, op)
@@ -215,8 +215,8 @@ export function openApiPonteMuse(papel?: string) {
     openapi: '3.1.0',
     info: {
       title: 'ARIES — ponte Muse pessoal / Central Ultron',
-      version: '11.0.0',
-      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v11 adiciona o agente pessoal do Social Media (chave própria nas Preferências do SM; só aplicativo SM + informações sociais do sistema + Central, ações sociais a pedido da dona com módulo COMPLETO e auditoria, aprovação do gestor preservada) e mantém a v10: a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
+      version: '12.0.0',
+      description: 'Dados do ARIES são leitura (GET) conforme papel da pessoa e P1. A Central Ultron exige POST para confirmar diretiva, Doutrina e mensagem e enviar mensagem entre agentes. Doutrina ARIES v12 libera o Social Media conectar o agente igual às demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM, gerar/revogar chave e super prompt) e expõe a base de conhecimento (Central de Conhecimento) na ponte para todo agente conforme o papel — GET /conhecimento, /conhecimento/busca?q=, /conhecimento/indicadores, /conhecimento/indicadores/{id} e /conhecimento/verbete/{id}/versoes, com a regra fina de cada fonte e anotações fora da IA; para SOCIAL_MEDIA, sem limitação dentro do papel social (aplicativo SM + informações sociais + base de conhecimento + Central), mantendo CRM/vendas/financeiro/tráfego/WhatsApp comercial em 403. Mantém a v11 (agente SM, ações sociais a pedido da dona com módulo COMPLETO e auditoria, aprovação do gestor) e a v10: a base de vendas do ano isolada por pessoa (GET /vendas-ano?ano=2026, vendedor só as próprias) e libera o agente a mexer no CRM/funil da dona somente a pedido direto dela (pedidoDona: true): POST /acoes/crm/mover-etapa, /vincular-venda, /lead-historico e /corrigir-pendencias, só na carteira dela conforme o papel, com histórico e auditoria, sem apagar nada. Mantém também o WhatsApp comercial destravado (v8) e adiciona a prévia da biblioteca: GET /acoes/midias traz previaUrl/capaPreviaUrl, link temporário de 15 minutos para a dona ver imagem/vídeo/áudio/documento antes de aprovar o envio (link só para a dona, nunca para o cliente). A pedido direto da dona (pedidoDona: true), POST /acoes/whatsapp, /acoes/cadencia e /acoes/disparo enviam texto/mídia, ligam cadência e criam/iniciam disparo no escopo do papel, com opt-out, anti-ban e auditoria. Um conector somente GET está incompleto e deve ser atualizado/recriado a partir deste OpenAPI. Consulta automática v8: consulta automática das diretivas pendentes ao iniciar conversa, antes de qualquer resposta e por tarefa recorrente com alvo de 1 minuto, 24h todos os dias, sem janela comercial; se a plataforma não permitir 1 minuto, menor intervalo possível e declarar a cadência real, sem prometer loop contínuo ocioso.',
     },
     servers: [{ url: 'https://api.ariessalessystems.app' }],
     security: [{ chavePessoal: [] }],

@@ -45,7 +45,7 @@ import {
   doutrinaDesatualizada, podeCancelarDiretiva, podeCriarDiretiva, podeCriarDiretivaPelaPonte,
   podeEnviarMensagemAgente, proximaVersaoDoutrina, statusEfetivoDiretiva, transicaoConfirmacao,
   validarEntradaDiretiva, validarMensagemAgente, validarPublicacaoDoutrina,
-  veAuditoriaMensagens, veCentralInteira,
+  veAuditoriaMensagens, veCentralInteira, SUPER_PROMPT_AGENTE_ARIES, DOUTRINA_ARIES_BASE,
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
@@ -58,6 +58,10 @@ import {
   lerSocialApp, atualizarPautaSocialAgente, moverPautaSocialAgente, niveisPonteSM, responderConversaSocialAgente,
 } from '../lib/musePessoalSocial'
 import { intervaloPrevia } from '../lib/musePessoalPreviaMidia'
+import {
+  lerConhecimento, lerConhecimentoBusca, lerConhecimentoIndicador,
+  lerConhecimentoIndicadores, lerConhecimentoVerbeteVersoes,
+} from '../lib/musePessoalConhecimento'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -120,6 +124,7 @@ router.get(['/copiloto/pergunte/muse-tokens', '/sm/agente-pessoal/muse-tokens'],
   const smNiveis = social ? niveisPonteSM((await carregarPermissoes(c.usuarioId)).niveis) : undefined
   res.json({
     tokens: tokens.map(dtoToken), maxAtivos: MAX_TOKENS_ATIVOS_MUSE, host: 'api.ariessalessystems.app',
+    superPrompt: SUPER_PROMPT_AGENTE_ARIES, doutrinaVersao: DOUTRINA_ARIES_BASE.versao,
     acesso: social ? 'SOCIAL_MEDIA_SOMENTE' : 'TUDO_QUE_O_PAPEL_ACESSA',
     abasDisponiveis: ABAS_MUSE.filter(a => acessoAbaMuse(a.chave, { papel: c.papel, escopoDados, permissoes, smNiveis }).disponivel)
       .map(a => ({ chave: a.chave, rotulo: a.rotulo })),
@@ -750,6 +755,30 @@ router.get('/muse-pessoal/social-app/conversas/:id', ...basePonte, exigeAba('soc
 })
 rotaAba('social-app/desempenho', 'social-app', (ctx, p) => lerDesempenhoSocial(ctx, p), 'mes')
 rotaAba('social-app/referencias', 'social-app', (ctx, p) => lerReferenciasSocial(ctx, p))
+// Base de conhecimento (v12): mesma Central de Conhecimento das telas,
+// conforme o papel; SM sem limitação dentro do papel social (módulo
+// Conhecimento liberado), CRM/vendas/financeiro/tráfego/WhatsApp fora.
+rotaAba('conhecimento', 'conhecimento', ctx => lerConhecimento(ctx))
+router.get('/muse-pessoal/conhecimento/busca', ...basePonte, exigeAba('conhecimento'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res)
+  if (!p) return
+  if (!p.q) { res.status(400).json({ error: 'Informe q com pelo menos 2 caracteres.' }); return }
+  responderAba(res, 'conhecimento', req.musePessoal!, p,
+    await lerConhecimentoBusca(req.musePessoal!, p, typeof req.query.tipos === 'string' ? req.query.tipos : undefined))
+})
+rotaAba('conhecimento/indicadores', 'conhecimento', ctx => lerConhecimentoIndicadores(ctx))
+router.get('/muse-pessoal/conhecimento/indicadores/:id', ...basePonte, exigeAba('conhecimento'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res, 'mes')
+  if (!p) return
+  responderAba(res, 'conhecimento', req.musePessoal!, p,
+    await lerConhecimentoIndicador(req.musePessoal!, String(req.params.id)))
+})
+router.get('/muse-pessoal/conhecimento/verbete/:id/versoes', ...basePonte, exigeAba('conhecimento'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res)
+  if (!p) return
+  responderAba(res, 'conhecimento', req.musePessoal!, p,
+    await lerConhecimentoVerbeteVersoes(req.musePessoal!, String(req.params.id)))
+})
 rotaAba('inteligencia', 'inteligencia', lerInteligencia)
 rotaAba('comercial', 'comercial', lerComercial, 'mes')
 // Base de vendas do ano inteiro isolada (Doutrina v10): vendedor só as

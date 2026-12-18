@@ -33,6 +33,7 @@ export const ABAS_MUSE: AbaMuse[] = [
   { chave: 'trafego', rotulo: 'Tráfego', modulos: ['trafego'], endpoints: [`${B}/trafego`], descricao: 'Agregados Meta por campanha/conjunto/anúncio, gasto em faixa, sem token.' },
   { chave: 'social-app', rotulo: 'Social Media — aplicativo', modulos: ['socialMedia'], endpoints: [`${B}/social-app`, `${B}/social-app/pautas`, `${B}/social-app/pautas/:id`, `${B}/social-app/calendario`, `${B}/social-app/atendimento`, `${B}/social-app/conversas/:id`, `${B}/social-app/desempenho`, `${B}/social-app/referencias`, `POST ${B}/acoes/social/pautas`, `POST ${B}/acoes/social/pautas/:id/atualizar`, `POST ${B}/acoes/social/pautas/:id/mover`, `POST ${B}/acoes/social/pautas/:id/agendar`, `POST ${B}/acoes/social/conversas/:id/responder`], descricao: 'Aplicativo do Social Media (Doutrina v11): produção/pautas, calendário editorial, atendimento (Direct/comentários), análise de desempenho e referências, conforme os módulos SM (análise/produção/atendimento). A pedido direto da dona (pedidoDona: true) e módulo COMPLETO, o agente cria/edita/move/agenda pauta e responde conversa social pelo serviço existente, com auditoria; aprovação continua do gestor quando a regra está ligada. Só a chave SOCIAL_MEDIA (e a do dono) alcança esta aba.' },
   { chave: 'social', rotulo: 'Social Media — informações do sistema', modulos: ['socialMedia'], endpoints: [`${B}/social`], descricao: 'Informações Social Media do sistema: contas da operação, mídias publicadas, alcance/interações do período, conteúdos/pautas e conversas sociais agregadas, sem token. Para a chave SOCIAL_MEDIA, só a conta da operação (nunca contas pessoais da equipe).' },
+  { chave: 'conhecimento', rotulo: 'Base de conhecimento (Central de Conhecimento)', modulos: ['copiloto'], endpoints: [`${B}/conhecimento`, `${B}/conhecimento/busca`, `${B}/conhecimento/indicadores`, `${B}/conhecimento/indicadores/:id`, `${B}/conhecimento/verbete/:id/versoes`], descricao: 'Base de conhecimento do sistema (Doutrina v12), a mesma da Central de Conhecimento: topo/fontes, busca no índice (conhecimento comercial aprovado, dicionário de métricas, pautas/posts sociais, estoque e demais fontes que o papel já vê nas telas, com a regra fina de cada fonte; anotações nunca vão à IA), fichas de indicadores que o papel vê e histórico de versões de verbete ativo. Para a chave SOCIAL_MEDIA vale sem limitação dentro do papel social quando o módulo Conhecimento está liberado: verbetes aprovados, indicadores do papel, pautas e posts; CRM, vendas, financeiro, tráfego/Meta e WhatsApp comercial continuam fora (403 e nem listados).' },
   { chave: 'inteligencia', rotulo: 'Inteligência / Desenvolvimento', modulos: ['copiloto'], endpoints: [`${B}/inteligencia`, `${B}/briefing`, `${B}/indicadores`, `${B}/gargalos`, `${B}/playbook`, `${B}/anotacoes`, `${B}/evolucao`, `${B}/estudos`], descricao: 'Briefing, gargalos, playbook, evolução, estudos e anotações autorizadas.' },
   { chave: 'comercial', rotulo: 'Comercial / Vendas', modulos: ['vendas', 'financeiro'], endpoints: [`${B}/comercial`, `${B}/vendas-ano`], descricao: 'Vendas e comissões mascaradas, valores em faixa/percentual (P1). Base do ano inteiro em GET /vendas-ano?ano=2026: vendedor só as próprias vendas (nunca as da equipe), gestão a equipe/pessoa conforme o papel; cada venda traz lead vinculado (etapa/estágio/origem) ou pendência SEM_LEAD/FORA_DE_VENDA.' },
   { chave: 'equipe', rotulo: 'Equipe', modulos: ['vendedores'], endpoints: [`${B}/equipe`], descricao: 'Produção pessoa a pessoa para quem tem escopo de equipe.' },
@@ -52,21 +53,23 @@ export interface AcessoPonte {
   smNiveis?: Record<string, string | undefined>
 }
 
-/** Abas que a chave SOCIAL_MEDIA pode sequer listar (Doutrina v11). */
-export const ABAS_SOCIAL_MEDIA = ['eu', 'central-ultron', 'catalogo', 'busca', 'social-app', 'social', 'estoque'] as const
+/** Abas que a chave SOCIAL_MEDIA pode sequer listar (Doutrina v12: + base de conhecimento). */
+export const ABAS_SOCIAL_MEDIA = ['eu', 'central-ultron', 'catalogo', 'busca', 'social-app', 'social', 'conhecimento', 'estoque'] as const
 const nivelSMAtende = (tem: string | undefined, minimo: 'LEITURA' | 'COMPLETO') =>
   ({ SEM_ACESSO: 0, LEITURA: 1, COMPLETO: 2 }[tem ?? 'SEM_ACESSO'] ?? 0) >= ({ LEITURA: 1, COMPLETO: 2 }[minimo])
 
 /**
- * Níveis SM que valem NA PONTE (v11): análise/produção/atendimento conforme o
- * banco, estoque no máximo LEITURA e todo o resto forçado a SEM_ACESSO —
- * mesmo que exista nível amplo gravado, CRM/vendas/tráfego/financeiro/
- * dashboard/agenda/reuniões/anotações nunca abrem para a chave social.
+ * Níveis SM que valem NA PONTE (v12): análise/produção/atendimento e
+ * conhecimento conforme o banco, estoque no máximo LEITURA e todo o resto
+ * forçado a SEM_ACESSO — mesmo que exista nível amplo gravado, CRM/vendas/
+ * tráfego/financeiro/dashboard/agenda/reuniões/anotações nunca abrem para a
+ * chave social. Conhecimento liberado = base de conhecimento sem limitação
+ * dentro do papel social (a regra fina de cada fonte continua valendo).
  */
 export function niveisPonteSM(salvos: Record<string, string | undefined>): Record<string, 'COMPLETO' | 'LEITURA' | 'SEM_ACESSO'> {
   const vale = (m: string) => (salvos[m] === 'COMPLETO' || salvos[m] === 'LEITURA' ? salvos[m] as 'COMPLETO' | 'LEITURA' : 'SEM_ACESSO' as const)
   return {
-    analise: vale('analise'), producao: vale('producao'), atendimento: vale('atendimento'),
+    analise: vale('analise'), producao: vale('producao'), atendimento: vale('atendimento'), conhecimento: vale('conhecimento'), aries: vale('aries'),
     estoque: salvos.estoque === 'SEM_ACESSO' ? 'SEM_ACESSO' : 'LEITURA',
     crm: 'SEM_ACESSO', vendas: 'SEM_ACESSO', trafego: 'SEM_ACESSO', financeiro: 'SEM_ACESSO',
     dashboard: 'SEM_ACESSO', agenda: 'SEM_ACESSO', reunioes: 'SEM_ACESSO', anotacoes: 'SEM_ACESSO',
@@ -84,7 +87,7 @@ export function acessoAbaMuse(chave: string, a: AcessoPonte): ResultadoAcessoAba
   if (!aba) return { disponivel: false, motivo: 'Aba desconhecida.', restricao: null }
   if (a.papel === 'DONO') return { disponivel: true, motivo: null, restricao: null }
   if (a.papel === 'SOCIAL_MEDIA') {
-    // Isolamento duro (v11): só Social Media + Central, mesmo que uma
+    // Isolamento duro (v12): só Social Media + base de conhecimento + Central, mesmo que uma
     // permissão antiga/ampla exista no banco. CRM, comercial, WhatsApp,
     // disparo, tráfego, equipe, financeiro e configurações nem listam.
     const n = a.smNiveis ?? {}
@@ -93,6 +96,7 @@ export function acessoAbaMuse(chave: string, a: AcessoPonte): ResultadoAcessoAba
       ['eu', 'central-ultron', 'catalogo', 'busca'].includes(chave) ? true
       : chave === 'social-app' ? algumSocial
       : chave === 'social' ? nivelSMAtende(n.analise, 'LEITURA') || algumSocial
+      : chave === 'conhecimento' ? nivelSMAtende(n.conhecimento, 'LEITURA')
       : chave === 'estoque' ? nivelSMAtende(n.estoque, 'LEITURA')
       : false
     return disponivel
@@ -255,7 +259,8 @@ export const DEFINICOES_MUSE: DefinicaoMuse[] = [
   { chave: 'disparo_taxas', aba: 'disparo', rotulo: 'Taxas do disparo', definicao: 'Entrega, resposta, opt-out e falha por campanha, sempre com denominador.', formula: 'Destinatários por status ÷ destinatários da campanha.', fonte: 'DisparoDestinatario' },
   { chave: 'cpl_trafego', aba: 'trafego', rotulo: 'Custo por lead (faixa)', definicao: 'Gasto Meta em faixa dividido pelos leads do período; sem atribuição completa, declarar cobertura.', formula: 'Gasto do período (faixa P1) ÷ leads; CPL exato nunca sai para a IA.', fonte: 'TrafegoInsightDiario' },
   { chave: 'social_alcance', aba: 'social', rotulo: 'Alcance social', definicao: 'Alcance, interações e seguidores por dia sincronizado do Instagram.', formula: 'Soma dos snapshots diários do período.', fonte: 'SocialMediaSnapshotDiario' },
-  { chave: 'social_media_agente', aba: 'social-app', rotulo: 'Agente pessoal do Social Media (v11)', definicao: 'A chave SOCIAL_MEDIA lê só o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências) e as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos), mais Central Ultron/Doutrina/mensagens e busca filtrada social. CRM, comercial, WhatsApp, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados.', formula: 'Módulos SM relidos a cada pedido: análise/produção/atendimento conforme nível; estoque só leitura quando liberado; demais módulos SM são ignorados na ponte. Ações só a pedido direto da dona (pedidoDona: true) com módulo COMPLETO e auditoria.', fonte: 'SmMembro / SmPermissao / MusePessoalToken' },
+  { chave: 'social_media_agente', aba: 'social-app', rotulo: 'Agente pessoal do Social Media (v12)', definicao: 'A chave SOCIAL_MEDIA conecta igual à das demais pessoas (card Conectar meu Muse pessoal em Meu ARIES e nas Preferências do SM, gerar/revogar chave, super prompt) e lê o aplicativo SM (produção/pautas, calendário, atendimento, desempenho, referências), as informações sociais do sistema (contas da operação, mídias, alcance, conteúdos) e a base de conhecimento (Central de Conhecimento), mais Central Ultron/Doutrina/mensagens e busca filtrada social — sem limitação dentro do papel social. CRM, comercial/vendas, WhatsApp comercial, disparo, tráfego, equipe, financeiro e configurações retornam 403 e não são listados.', formula: 'Módulos SM relidos a cada pedido: análise/produção/atendimento/conhecimento conforme nível; estoque só leitura quando liberado; demais módulos SM são ignorados na ponte. Ações só a pedido direto da dona (pedidoDona: true) com módulo COMPLETO e auditoria.', fonte: 'SmMembro / SmPermissao / MusePessoalToken' },
+  { chave: 'base_conhecimento', aba: 'conhecimento', rotulo: 'Base de conhecimento (Central de Conhecimento)', definicao: 'A mesma base da tela Central de Conhecimento, pela ponte: topo/fontes, busca no índice com a regra fina de cada fonte (verbetes aprovados do conhecimento comercial, dicionário de métricas/indicadores que o papel vê, pautas e posts sociais, estoque e demais fontes do papel; anotações nunca vão à IA), fichas de indicadores e versões de verbete ativo. Sem limitação dentro do papel: o que a pessoa vê na Central, o agente dela lê aqui; fonte fora do papel nem aparece.', formula: 'GET /conhecimento, /conhecimento/busca?q=, /conhecimento/indicadores, /conhecimento/indicadores/:chave e /conhecimento/verbete/:id/versoes; Social Media exige módulo Conhecimento liberado (LEITURA+).', fonte: 'CentralDocumento / AssistenteConhecimento / fichas de métricas' },
   { chave: 'social_pauta_aprovacao', aba: 'social-app', rotulo: 'Pauta: agendar × aprovar', definicao: 'Mover para APROVACAO envia ao gestor quando a regra de aprovação está ligada; AGENDADO só com pauta completa e, com a regra ligada, aprovação prévia do gestor. O agente do Social Media nunca aprova a própria pauta.', formula: 'POST /acoes/social/pautas/:id/mover e /agendar com pedidoDona: true; pendências de publicação (data, legenda, mídia) retornam 409.', fonte: 'SmPauta / SmPermissao.aprovacaoGestor' },
   { chave: 'indice_inteligencia', aba: 'inteligencia', rotulo: 'Índice do dia', definicao: 'Índice de desenvolvimento do briefing diário, com gargalo e plano.', formula: 'Gerado pelo Copiloto a partir dos fatos do dia; a ponte só lê, não gera.', fonte: 'CopilotoDia' },
   { chave: 'vendido_pago', aba: 'comercial', rotulo: 'Vendido × pago', definicao: 'Vendido é venda confirmada; pago é comissão/pró-labore já pagos. Valores só em faixa (P1).', formula: 'Contagem e faixa das vendas CONFIRMADA no período; pago = com pagamento vinculado.', fonte: 'Venda / PagamentoComissao' },
