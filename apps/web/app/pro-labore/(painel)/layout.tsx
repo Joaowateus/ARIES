@@ -131,8 +131,13 @@ function itemDaPagina(pathname: string): NavPagina | undefined {
 
 // O Social Media abre no painel só a Agenda, as Reuniões e as Anotações liberadas.
 function smPodeAbrir(acessos: Record<string, string> | undefined, pathname: string) {
+  const liberado = (k: string) => !!acessos?.[k] && acessos[k] !== 'NENHUM'
+  // Telas do painel que o gestor abriu para o papel (18/12): Tráfego, Central de Conhecimento e o ARIES.
+  if (pathname === '/pro-labore/trafego' || pathname.startsWith('/pro-labore/trafego/')) return liberado('trafego')
+  if (pathname.startsWith('/pro-labore/aba/central-conhecimento')) return liberado('conhecimento')
+  if (pathname === '/pro-labore/pergunte' || pathname === '/pro-labore/meu-aries') return liberado('aries')
   const modulo = itemDaPagina(pathname)?.modulo
-  return !!modulo && ['agenda', 'reunioes', 'anotacoes'].includes(modulo) && !!acessos?.[modulo] && acessos[modulo] !== 'NENHUM'
+  return !!modulo && ['agenda', 'reunioes', 'anotacoes'].includes(modulo) && liberado(modulo)
 }
 
 const CHAVE_SIDEBAR_COLAPSADA = 'pl_sidebar_colapsada'
@@ -352,6 +357,8 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
       ...grupo,
       // Item com abas: aparece se alguma aba é liberada e abre na primeira liberada.
       items: grupo.items.flatMap((item): NavItem[] => {
+        // Social Media: só as telas que o gestor abriu para o papel.
+        if (usuario.papel === 'SOCIAL_MEDIA' && !item.abas) return smPodeAbrir(usuario.acessos, item.href) ? [item] : []
         if (!item.abas) return podeVerItem(item) ? [item] : []
         const abas = item.abas.filter(podeVerItem)
         return abas.length ? [{ ...item, href: abas[0].href, abas }] : []

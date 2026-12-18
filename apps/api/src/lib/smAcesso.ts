@@ -11,11 +11,12 @@ import { prisma } from './prisma'
 import { marcarAtividade } from './smAtividade'
 import { verifyProLaboreToken } from './jwtProLabore'
 
-export const MODULOS_SM = ['analise', 'producao', 'atendimento', 'estoque', 'crm', 'vendas', 'trafego', 'financeiro', 'dashboard', 'agenda', 'reunioes', 'anotacoes'] as const
+export const MODULOS_SM = ['analise', 'producao', 'atendimento', 'estoque', 'crm', 'vendas', 'trafego', 'financeiro', 'dashboard', 'agenda', 'reunioes', 'anotacoes', 'trafegoPainel', 'crmInstagram', 'conhecimento', 'aries'] as const
 // Ferramentas pessoais do painel que o gestor pode liberar para o papel: o
 // Social Media usa as telas de Agenda, Reuniões e Anotações com os dados
 // dele (um cadastro próprio na equipe, ver vendedorDoMembro).
 export const MODULOS_PESSOAIS_SM = ['agenda', 'reunioes', 'anotacoes'] as const
+export const MODULOS_PAINEL_SM = ['trafegoPainel', 'crmInstagram', 'conhecimento', 'aries'] as const
 export type ModuloSM = (typeof MODULOS_SM)[number]
 export const NIVEIS_SM = ['COMPLETO', 'LEITURA', 'SEM_ACESSO'] as const
 export type NivelSM = (typeof NIVEIS_SM)[number]
@@ -33,6 +34,11 @@ export const NIVEIS_PADRAO: Record<ModuloSM, NivelSM> = {
   agenda: 'SEM_ACESSO',
   reunioes: 'SEM_ACESSO',
   anotacoes: 'SEM_ACESSO',
+  // 18/12 (pedido do João): telas do painel que o gestor pode abrir para o papel, sempre só leitura.
+  trafegoPainel: 'SEM_ACESSO',
+  crmInstagram: 'SEM_ACESSO',
+  conhecimento: 'SEM_ACESSO',
+  aries: 'SEM_ACESSO',
 }
 
 export interface RegrasSM {
@@ -52,6 +58,8 @@ export function niveisCompletos(salvo: unknown): Record<ModuloSM, NivelSM> {
   const s = (salvo && typeof salvo === 'object' ? salvo : {}) as Record<string, unknown>
   const r = { ...NIVEIS_PADRAO }
   for (const m of MODULOS_SM) if (NIVEIS_SM.includes(s[m] as NivelSM)) r[m] = s[m] as NivelSM
+  // As telas do painel abertas para o papel são sempre só leitura.
+  for (const m of MODULOS_PAINEL_SM) if (r[m] === 'COMPLETO') r[m] = 'LEITURA'
   return r
 }
 
@@ -87,6 +95,16 @@ declare global {
 
 const ROTAS_PUBLICAS_SM = /^\/sm\/(cron|webhook|convite)\//
 const ROTAS_DO_GESTOR_SM = /^\/sm\/gestor(\/|$)/
+// Telas do painel liberadas para o papel (só leitura): Tráfego (com os valores, decisão do João),
+// Central de Conhecimento e o Pergunte ao ARIES. O CRM do Instagram fica dentro de /sm/ (rota própria).
+const ROTAS_PAINEL_SM: Array<{ re: RegExp; metodos: string[]; modulo: 'trafegoPainel' | 'conhecimento' | 'aries' }> = [
+  { re: /^\/trafego\/(conta|analise|publicos)$/, metodos: ['GET'], modulo: 'trafegoPainel' },
+  { re: /^\/central\/(topo|busca|responsaveis|indicadores(\/[^/]+)?|conhecimento\/[^/]+\/versoes)$/, metodos: ['GET'], modulo: 'conhecimento' },
+  { re: /^\/central\/sem-resposta$/, metodos: ['POST'], modulo: 'conhecimento' },
+  { re: /^\/pergunte\/historico$/, metodos: ['GET'], modulo: 'aries' },
+  { re: /^\/pergunte(\/[^/]+\/(acao|errada))?$/, metodos: ['POST'], modulo: 'aries' },
+]
+export const rotaPainelSM = (caminho: string, metodo: string) => ROTAS_PAINEL_SM.find(r => r.re.test(caminho) && r.metodos.includes(metodo))?.modulo ?? null
 const ROTAS_PESSOAIS_SM = /^\/(agenda-itens|agenda-conclusoes|agenda-inicios|agenda|reunioes|apresentacoes|reunioes-departamentos|reunioes-pastas|notas|pastas|anotacoes|mapas-mentais|imagens|preferencias)(\/|$)/
 // POST que só lê: perguntar ao assistente vale também no "ver como".
 // Páginas abertas (não as listas que se atualizam sozinhas) contam como uso.
@@ -110,13 +128,17 @@ export async function guardaPapelSocialMedia(req: Request, res: Response, next: 
   // de cada módulo é conferido na própria rota, pelos acessos).
   const permitido = caminho === '/auth/me' || (caminho.startsWith('/sm/') && !ROTAS_DO_GESTOR_SM.test(caminho))
     || ROTAS_PESSOAIS_SM.test(caminho) || (caminho === '/parametros' && req.method === 'GET')
-  if (!permitido) {
+  const doPainel = rotaPainelSM(caminho, req.method)
+  if (!permitido && !doPainel) {
     res.status(403).json({ error: 'Acesso restrito ao espaço do Social Media' })
     return
   }
   if (!payload.smMembroId) { res.status(401).json({ error: 'Token inválido ou expirado' }); return }
   // Ferramenta pessoal: o módulo dela precisa estar liberado na tela do papel.
-  if (!caminho.startsWith('/sm/') && caminho !== '/auth/me') {
+  if (doPainel) {
+    const { niveis } = await carregarPermissoes(payload.sub)
+    if (niveis[doPainel] === 'SEM_ACESSO') { res.status(403).json({ error: 'Acesso restrito ao espaço do Social Media' }); return }
+  } else if (!caminho.startsWith('/sm/') && caminho !== '/auth/me') {
     const acessos = await acessosPessoaisSM(payload.sub)
     const modulos = modulosDaRota(caminho)
     const liberado = (modulos ?? MODULOS_PESSOAIS_SM).some(m => acessos[m] !== 'NENHUM')
@@ -196,7 +218,14 @@ const NIVEL_DO_SM: Record<NivelSM, 'NENHUM' | 'VER' | 'EDITAR'> = { COMPLETO: 'E
 /** Agenda, Reuniões e Anotações liberadas para o papel, no formato dos acessos da equipe. */
 export async function acessosPessoaisSM(usuarioId: string): Promise<Record<string, 'NENHUM' | 'VER' | 'EDITAR'>> {
   const { niveis } = await carregarPermissoes(usuarioId)
-  return Object.fromEntries(MODULOS_PESSOAIS_SM.map(m => [m, NIVEL_DO_SM[niveis[m]]]))
+  return {
+    ...Object.fromEntries(MODULOS_PESSOAIS_SM.map(m => [m, NIVEL_DO_SM[niveis[m]]])),
+    // Tráfego do painel: só ver (sincronizar e configurar continuam com o gestor).
+    trafego: niveis.trafegoPainel === 'SEM_ACESSO' ? 'NENHUM' : 'VER',
+    // Para o front saber quais telas do painel abrir (não são módulos da equipe).
+    conhecimento: niveis.conhecimento === 'SEM_ACESSO' ? 'NENHUM' : 'VER',
+    aries: niveis.aries === 'SEM_ACESSO' ? 'NENHUM' : 'VER',
+  }
 }
 
 /**

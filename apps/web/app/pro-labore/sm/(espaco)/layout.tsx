@@ -10,7 +10,7 @@ import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { usePLTema } from '@/lib/proLaboreTheme'
 import { definirVerComoSocialMedia, proLaboreApi, verComoSocialMediaAtivo, type SmAbaAssistente, type SmAvisoPulso, type SmAvisosLista, type SmEu, type SmModulo, type SmNivel } from '@/lib/proLaboreApi'
 import {
-  Botao, CardEsqueleto, CartaoStatusConta, IcEngrenagem, EstadoVazio, IcAgenda, IcAnotacoes, IcAprovar, IcAtendimento, IcReunioes, IcEstoque, IcCalendario, IcDesempenho, IcCentral, IcHoje, IcMetodo, IcProducao, IcReferencias, IcVendasPorPost,
+  Botao, CardEsqueleto, CartaoStatusConta, IcBusca, IcEngrenagem, IcInsight, EstadoVazio, IcAgenda, IcAnotacoes, IcAprovar, IcAtendimento, IcReunioes, IcEstoque, IcCalendario, IcDesempenho, IcCentral, IcHoje, IcMetodo, IcProducao, IcReferencias, IcVendasPorPost,
   ListaAtalhos, PainelAvisos, telaDesligada, PaletaSM, SidebarSM, SmApp, haQuanto, registrarSW, type ComandoPaleta, type ItemMenu, type StatusConta,
 } from '../_ui'
 import { AreasSMCtx, EspacoSMCtx, atende } from './EspacoSM'
@@ -237,9 +237,14 @@ function Espaco({ papel, children }: { papel: 'DONO' | 'SOCIAL_MEDIA'; children:
       ...(ctx.pode('reunioes') ? [{ href: '/pro-labore/reunioes', rotulo: 'Reuniões', icone: <IcReunioes /> }] : []),
       ...(ctx.pode('anotacoes') ? [{ href: '/pro-labore/anotacoes', rotulo: 'Anotações', icone: <IcAnotacoes /> }] : []),
     ] : [] },
+    // Telas do painel abertas para o papel (18/12), só leitura. O CRM do Instagram é tela do próprio espaço.
+    { chave: 'trafego', cor: '#f0a04b', rotulo: 'Tráfego', itens: eu.visao === 'SOCIAL_MEDIA' && !verComo && ctx.pode('trafegoPainel') ? [{ href: '/pro-labore/trafego', rotulo: 'Campanhas e anúncios', icone: <IcDesempenho /> }] : [] },
+    { chave: 'crm', cor: '#f0605d', rotulo: 'CRM', itens: ctx.pode('crmInstagram') ? [{ href: '/pro-labore/sm/crm', rotulo: 'Leads do Instagram', icone: <IcAtendimento /> }] : [] },
+    { chave: 'conhecimento', cor: '#d6c48a', rotulo: 'Conhecimento', itens: eu.visao === 'SOCIAL_MEDIA' && !verComo && ctx.pode('conhecimento') ? [{ href: '/pro-labore/aba/central-conhecimento', rotulo: 'Central de Conhecimento', icone: <IcCentral /> }] : [] },
   ].filter(g => g.itens.length > 0)
+  const ariesLiberado = eu.visao === 'SOCIAL_MEDIA' && !verComo && ctx.pode('aries')
   // Visão geral (pedido do João, 18/12): as mesmas áreas do menu em órbita; Configurações entra para toda tela ter caminho.
-  const areasOrbita = [...grupos, ...(verComo ? [] : [{ chave: 'sistema', cor: '#9aa4b2', rotulo: 'Configurações', itens: [{ href: '/pro-labore/sm/preferencias', rotulo: 'Preferências', icone: <IcEngrenagem /> }] as ItemMenu[] }])]
+  const areasOrbita = [...grupos, ...(verComo ? [] : [{ chave: 'sistema', cor: '#9aa4b2', rotulo: 'Configurações', itens: [...(ariesLiberado ? [{ href: '/pro-labore/meu-aries', rotulo: 'Meu ARIES', icone: <IcInsight /> }, { href: '/pro-labore/pergunte', rotulo: 'Pergunte ao ARIES', icone: <IcBusca /> }] : []), { href: '/pro-labore/sm/preferencias', rotulo: 'Preferências', icone: <IcEngrenagem /> }] as ItemMenu[] }])]
   const areaAtual = areasOrbita.find(g => g.itens.some(i => caminho === i.href || caminho.startsWith(`${i.href}/`)))
 
   const conta = eu.conta
