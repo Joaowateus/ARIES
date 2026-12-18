@@ -140,6 +140,8 @@ function smPodeAbrir(acessos: Record<string, string> | undefined, pathname: stri
   return !!modulo && ['agenda', 'reunioes', 'anotacoes'].includes(modulo) && liberado(modulo)
 }
 
+// Área da órbita do Social Media para cada grupo do painel (o nome do grupo no topo volta para ela).
+const AREA_SM: Record<string, string> = { trafego: 'trafego', inteligencia: 'conhecimento', relatorios: 'conhecimento', sistema: 'sistema' }
 const CHAVE_SIDEBAR_COLAPSADA = 'pl_sidebar_colapsada'
 // Telas novas (18/12, pedido do João): o menu lateral fica escondido e a visão geral do Pergunte é a
 // navegação principal. O menu abre como gaveta pelo botão do topo e pode ser fixado de volta ao lado.
@@ -230,7 +232,9 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
     if (!usuario || usuario.papel === 'SOCIAL_MEDIA') return
     telasApi.versao().then(setTelas).catch(() => setTelas(null))
   }, [usuario])
-  const nova = telas?.versao === 'NOVA'
+  // Social Media (18/12): as telas do painel abertas para o papel usam sempre o visual novo.
+  const ehSM = usuario?.papel === 'SOCIAL_MEDIA'
+  const nova = telas?.versao === 'NOVA' || ehSM
   useEffect(() => {
     if (!usuario || usuario.papel === 'SOCIAL_MEDIA' || !telas) return
     const aba = abaDaRota(pathname)
@@ -344,6 +348,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   // PDF 04 · menu novo: 7 grupos com os nomes aprovados (versão do piloto e, depois da liberação, de todos).
   const papelHoje: PapelHoje | null = telas?.papel ?? null
   const podeAba = (a: AbaAries) => {
+    if (ehSM) return smPodeAbrir(usuario.acessos, a.href)
     if (isDono) return true
     if (a.papeis && (!papelHoje || !a.papeis.includes(papelHoje))) return false
     if (a.modulo && acessos) return (acessos[a.modulo] ?? 'NENHUM') !== 'NENHUM'
@@ -381,7 +386,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const subpaginasDe = (href: string) => (SUBPAGINAS[href] ?? [])
     .filter(sp => !paginasConhecidas.has(sp.href) || paginasPermitidas.has(sp.href))
     .map(sp => ({ ...sp, pendentes: contagem({ href: sp.href, label: sp.nome, icon: 'file' } as NavItem) }))
-  const chaveDoGrupo = grupoAtual === 'Inteligência' ? 'inteligencia' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
+  const chaveDoGrupo = grupoAtual === 'Inteligência' ? 'inteligencia' : ehSM && grupoAtual === 'Sistema' ? 'sistema' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
   // Sem o menu ao lado, as abas irmãs da área aparecem numa faixa no alto (o Pergunte já mostra a visão geral).
   const abasDoGrupo = semLateral && !pathname.startsWith('/pro-labore/pergunte') ? ((gruposNovos.find(g => g.label === grupoAtual)?.items.length ?? 0) > 1 ? gruposNovos.find(g => g.label === grupoAtual)!.items : null) : null
   const temPagina = (item: NavItem, href: string) => paginasDo(item).some(p => p.href === href)
@@ -575,13 +580,13 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
           {semLateral && (
-            <Link href="/pro-labore/pergunte" className="pl-topo-marca" title="Visão geral do ARIES" aria-label="Visão geral do ARIES" data-topo-visao>
+            <Link href={ehSM ? '/pro-labore/sm' : '/pro-labore/pergunte'} className="pl-topo-marca" title="Visão geral do ARIES" aria-label="Visão geral do ARIES" data-topo-visao>
               <AriesBrandMark size={24} />
             </Link>
           )}
           <div className="pl-breadcrumb">
             {semLateral && chaveDoGrupo && !pathname.startsWith('/pro-labore/pergunte')
-              ? <Link href={`/pro-labore/pergunte?area=${chaveDoGrupo}`} title={`Ver ${grupoAtual} na visão geral`} data-topo-area>{grupoAtual}</Link>
+              ? <Link href={ehSM ? `/pro-labore/sm?area=${AREA_SM[chaveDoGrupo] ?? ''}` : `/pro-labore/pergunte?area=${chaveDoGrupo}`} title={`Ver ${grupoAtual} na visão geral`} data-topo-area>{grupoAtual}</Link>
               : <span>{grupoAtual ?? 'ARIES'}</span>}
           </div>
           </div>
@@ -649,7 +654,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
               <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
                 <AriesUi>{nova && abaAtual && !abaAtual.proprio && !pathname.startsWith('/pro-labore/aba/') ? <TelaPadrao aba={abaAtual}>{children}</TelaPadrao> : children}</AriesUi>
-                {(nova || pathname.startsWith('/pro-labore/pergunte')) && <AtalhoAries /> /* no Pergunte é o jeito de perguntar na visão geral; some quando a conversa abre (CSS) */}
+                {(ehSM ? smPodeAbrir(usuario.acessos, '/pro-labore/pergunte') : nova || pathname.startsWith('/pro-labore/pergunte')) && <AtalhoAries /> /* no Pergunte é o jeito de perguntar na visão geral; some quando a conversa abre (CSS) */}
               </TelasContext.Provider>
               </ParaHojeContext.Provider>
               </NavAbasContext.Provider>
