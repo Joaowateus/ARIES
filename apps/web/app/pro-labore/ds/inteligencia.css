@@ -182,3 +182,65 @@
   .ar-ck-dock { flex-direction: column; align-items: stretch; }
   .ar-ck-atalhos { justify-content: center; }
 }
+
+/* ----- Visão geral v2 (18/12): anéis de painel, selos e a área em foco com as abas em ramificações ----- */
+.ar-ck-esfera { all: unset; cursor: pointer; border-radius: 50%; position: relative; display: block; }
+.ar-ck-esfera:focus-visible { box-shadow: 0 0 0 2px rgba(255, 154, 77, .6); }
+.ar-ck-hud { position: absolute; left: 50%; top: 105px; width: 330px; height: 330px; transform: translate(-50%, -50%); pointer-events: none; overflow: visible; }
+.ar-ck-hud .h-fino { fill: none; stroke: var(--pl-ink-1); stroke-opacity: .08; }
+.ar-ck-hud .h-marca { stroke: var(--pl-ink-1); stroke-opacity: .16; stroke-width: 1; }
+.ar-ck-hud .h-marca.forte { stroke: var(--intel-quente); stroke-opacity: .55; stroke-width: 1.4; }
+.ar-ck-hud .h-arco { fill: none; stroke: var(--intel-quente); stroke-opacity: .5; stroke-width: 2; stroke-linecap: round; }
+.ar-ck-hud .h-arco2 { fill: none; stroke: var(--intel-frio); stroke-opacity: .35; stroke-width: 1.2; }
+.ar-ck-hud g { transform-origin: 200px 200px; }
+.ar-ck-hud .h-gira { animation: ar-ck-gira 38s linear infinite; }
+.ar-ck-hud .h-gira-lento { animation: ar-ck-gira 120s linear infinite; }
+.ar-ck-hud .h-gira-volta { animation: ar-ck-gira 60s linear infinite reverse; }
+@keyframes ar-ck-gira { to { transform: rotate(360deg); } }
+.ar-ck-centro .ar-ck-rotulo { position: relative; }
+
+button.ar-ck-nome { all: unset; cursor: pointer; font-family: var(--font-geist-mono, ui-monospace, monospace); font-size: 11px; font-weight: 600; letter-spacing: .24em; padding-left: .24em; text-transform: uppercase; color: var(--pl-ink-2); white-space: nowrap; }
+button.ar-ck-nome:hover { color: var(--pl-ink-1); }
+.ar-ck-icone { position: relative; }
+.ar-ck-selo { position: absolute; top: -6px; right: -10px; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px; font: 600 10.5px/18px var(--font-geist-mono, ui-monospace, monospace); color: #111; background: var(--cor); box-shadow: 0 0 10px -2px var(--cor); }
+
+.ar-ck-topo .ar-ck-voltar { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--pl-ink-muted); margin-bottom: 6px; }
+.ar-ck-topo .ar-ck-voltar:hover { color: var(--pl-ink-1); }
+.ar-ck-titulo { display: flex; align-items: center; justify-content: center; gap: 22px; }
+.ar-ck-seta { all: unset; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--pl-ink-muted); }
+.ar-ck-seta:hover, .ar-ck-seta:focus-visible { color: var(--pl-ink-1); background: rgba(255, 255, 255, .06); }
+.ar-ck-topo p { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.ar-ck-ponto { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-left: 6px; }
+
+.ar-ck-ramos { grid-column: 1 / -1; width: min(100%, max(360px, calc(var(--n) * 175px))); }
+.ar-ck-ramos .ar-ck-linhas polyline { fill: none; stroke: var(--cor); stroke-opacity: .45; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 4; animation: ar-ck-aparece .5s ease both; }
+.ar-ck-galhos { position: absolute; left: 0; right: 0; top: 6%; display: flex; }
+.ar-ck-galho { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; text-decoration: none; color: var(--pl-ink-1); padding: 0 4px; animation: ar-ck-desce .45s cubic-bezier(.2, .8, .2, 1) both; }
+.ar-ck-galho-icone { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--cor); background: color-mix(in srgb, var(--cor) 10%, #0b0b0d); border: 1.5px solid color-mix(in srgb, var(--cor) 65%, transparent); box-shadow: 0 0 18px -6px var(--cor); transition: transform .18s, box-shadow .18s; }
+.pl-app[data-theme="light"] .ar-ck-galho-icone { background: color-mix(in srgb, var(--cor) 10%, #fff); }
+.ar-ck-galho-icone svg { width: 19px; height: 19px; }
+.ar-ck-galho:hover .ar-ck-galho-icone, .ar-ck-galho:focus-visible .ar-ck-galho-icone { transform: translateY(-2px) scale(1.06); box-shadow: 0 0 28px -4px var(--cor); }
+.ar-ck-galho:focus-visible { outline: none; }
+.ar-ck-galho b { font-size: 12.5px; font-weight: 600; text-align: center; line-height: 1.25; max-width: 120px; }
+.ar-ck-galho small { font: 500 10.5px var(--font-geist-mono, ui-monospace, monospace); color: #f5c542; margin-top: -3px; }
+.ar-ck-hub { position: absolute; left: 50%; top: 68%; transform: translate(-50%, -34px); display: flex; flex-direction: column; align-items: center; gap: 10px; animation: ar-ck-aparece .4s ease both; }
+.ar-ck-hub-icone { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; color: var(--cor);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--cor) 28%, #0b0b0d), #0b0b0d 75%);
+  border: 1.5px solid var(--cor); box-shadow: 0 0 0 8px color-mix(in srgb, var(--cor) 8%, transparent), 0 0 0 16px color-mix(in srgb, var(--cor) 4%, transparent), 0 0 50px -6px var(--cor); }
+.pl-app[data-theme="light"] .ar-ck-hub-icone { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--cor) 18%, #fff), #fff 75%); }
+.ar-ck-hub-icone .ar-ck-svg { width: 28px; height: 28px; }
+.ar-ck-hub .ar-ck-nome { color: var(--cor); }
+.ar-ck-perguntar { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--intel-borda); color: var(--pl-ink-1); background: var(--intel-vidro); }
+.ar-ck-perguntar:hover:not(:disabled), .ar-ck-perguntar:focus-visible { border-color: color-mix(in srgb, var(--cor) 60%, transparent); }
+@keyframes ar-ck-desce { from { opacity: 0; transform: translateY(14px); } }
+@keyframes ar-ck-aparece { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ar-ck-hud g, .ar-ck-galho, .ar-ck-hub, .ar-ck-ramos .ar-ck-linhas polyline { animation: none !important; }
+}
+@media (max-width: 1180px) { .ar-ck-ramos { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .ar-ck-ramos { height: auto; display: flex; flex-direction: column-reverse; gap: 20px; padding: 8px 0; }
+  .ar-ck-ramos .ar-ck-linhas { display: none; }
+  .ar-ck-galhos { position: static; display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
+  .ar-ck-hub { position: static; transform: none; }
+}

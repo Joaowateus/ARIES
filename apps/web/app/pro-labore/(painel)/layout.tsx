@@ -8,7 +8,7 @@ import { disparoApi, proLaboreApi } from '@/lib/proLaboreApi'
 import { PLThemeToggle } from '@/lib/proLaboreTheme'
 import { AriesBrandMark } from '../AriesBrandMark'
 import { NavIcon, NavIconName } from '../icons'
-import { Ico, MODULOS, NavModulosContext, ParaHojeContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
+import { Ico, MODULOS, NavAbasContext, NavModulosContext, ParaHojeContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
 import { PaisagemNoite } from './hoje/PaisagemNoite'
 import { AvisoBanco } from './_banco/AvisoBanco'
 import { PaletaComandos } from './_comando/PaletaComandos'
@@ -591,12 +591,14 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 </nav>
               )}
               <NavModulosContext.Provider value={modulosVisiveis}>
+              <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i) })) }))}>
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
               <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
                 <AriesUi>{nova && abaAtual && !abaAtual.proprio && !pathname.startsWith('/pro-labore/aba/') ? <TelaPadrao aba={abaAtual}>{children}</TelaPadrao> : children}</AriesUi>
                 {nova && !pathname.startsWith('/pro-labore/pergunte') && <AtalhoAries /> /* na própria aba Pergunte o atalho flutuante cobria o botão Perguntar */}
               </TelasContext.Provider>
               </ParaHojeContext.Provider>
+              </NavAbasContext.Provider>
               </NavModulosContext.Provider>
             </>
           )}
