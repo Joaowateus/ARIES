@@ -152,6 +152,10 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
   } },
   { metodo: 'GET', caminho: `${B}/vendas-ano`, resumo: 'Base de vendas do ano inteiro isolada: vendedor só as próprias vendas, gestão equipe/pessoa conforme o papel (?ano=2026); lead vinculado etapa/origem ou pendência, valores em faixa P1' },
   { metodo: 'GET', caminho: `${B}/crm/pendencias-vendas`, resumo: 'Pendências da base do ano na própria carteira (?ano=2026): venda confirmada sem lead ou lead fora de VENDA/FECHADO' },
+  { metodo: 'POST', caminho: `${B}/acoes/whatsapp/sanear`, resumo: 'Saneamento WhatsApp a pedido direto da dona: saúde real das sessões (stale/caída com ação humana), conversas sem lead e duplicidades; padrão dry-run, aplicar:true só vincula conversa→lead no match inequívoco DDD+8 na mesma carteira, sem enviar mensagem, sem reparear, sem fundir/apagar', corpo: {
+    type: 'object', required: ['pedidoDona'], additionalProperties: false,
+    properties: { pedidoDona: { type: 'boolean', const: true }, aplicar: { type: 'boolean' } },
+  } },
   { metodo: 'POST', caminho: `${B}/acoes/crm/mover-etapa`, resumo: 'Mover lead da própria carteira de etapa, somente a pedido direto da dona, com histórico e auditoria', corpo: {
     type: 'object', required: ['pedidoDona', 'leadId', 'etapa'], additionalProperties: false,
     properties: {
