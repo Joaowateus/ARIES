@@ -18,6 +18,7 @@ import { FINALIDADES, TIPOS_PASSO, normalizarTelefone, renderizar, type Conteudo
 import { aplicarCadencia } from './assistenteCadenciaCrm'
 import type { CtxPonte } from './musePessoalLeituras'
 import { pedidoDaDona, validarWhatsappAgente } from './centralUltron'
+import { avaliarSaudeSessao, decidirVinculoConversa, duplicidadesLeads, leadsDaEquipe, pessoasProvavelmenteDuplicadas } from './whatsappSaudeRegras'
 import {
   aprovacaoConfere, chaveDedupeEnvio, emitirTokenAprovacaoEnvio, hashConteudoEnvio,
   hashNumeroRemetente, identidadeEnvioValida, mascararNumeroRemetente,
@@ -715,6 +716,77 @@ export async function corrigirPendenciasCrmAgente(ctx: CtxPonte, body: unknown):
       ano, pessoaId: pessoaAlvo ?? 'EQUIPE', confirmadas: vendas.length,
       leadsHistoricosCriados: criados, leadsCorrigidosParaVenda: corrigidos,
       jaEmVenda: jaOk, excecoes, apagado: 0,
+    },
+  }
+}
+
+/**
+ * Saneamento WhatsApp (item 7 auditoria 19/12/2026), a pedido direto da
+ * dona: relatório de saúde das sessões (stale/caída com ação humana),
+ * conversas sem lead, duplicidades de lead/equipe — e, só com aplicar:true,
+ * vínculo conversa→lead no match inequívoco (DDD+8, lead aberto único na
+ * mesma carteira). Padrão é dry-run: nada muda sem aplicar. Nunca envia
+ * mensagem, nunca repareia, nunca funde/apaga lead ou pessoa: ambíguo,
+ * cruzado e duplicado viram exceção para a gestão decidir.
+ */
+export async function sanearWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeAgir(ctx, 'assistente') && !podeCrm(ctx)) return erro(403, 'Seu acesso ao WhatsApp/CRM é só para ver. Peça ao gestor para liberar a edição.')
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (!pedidoDaDona(b)) return erro(400, 'Saneamento só a pedido direto da dona: mande pedidoDona: true (aplicar: true só depois de ver o relatório).')
+  const aplicar = b.aplicar === true
+  const escopoVendedor = gestao(ctx) ? null : ctx.vendedorId ?? '__nenhum__'
+  const [assistentes, conversas, leads, pessoas] = await Promise.all([
+    prisma.assistenteComercial.findMany({
+      where: { vendedor: { usuarioId: ctx.usuarioId, ...(escopoVendedor ? { id: escopoVendedor } : {}) } },
+      select: { id: true, vendedorId: true, status: true, conectadoEm: true, ultimoEventoEm: true, numeroWhatsapp: true, vendedor: { select: { nome: true } } },
+    }),
+    prisma.assistenteConversa.findMany({
+      where: { tipo: 'LEAD', leadId: null, assistente: { vendedor: { usuarioId: ctx.usuarioId, ...(escopoVendedor ? { id: escopoVendedor } : {}) } } },
+      orderBy: [{ ultimaMensagemEm: 'desc' }],
+      select: { id: true, tipo: true, numeroContato: true, status: true, ultimaMensagemEm: true, assistente: { select: { vendedorId: true } } },
+    }),
+    prisma.lead.findMany({
+      where: { usuarioId: ctx.usuarioId },
+      select: { id: true, vendedorId: true, estagio: true, telefone: true },
+    }),
+    prisma.vendedor.findMany({ where: { usuarioId: ctx.usuarioId }, select: { id: true, nome: true, email: true } }),
+  ])
+  const numerosEquipe = assistentes.map(a => a.numeroWhatsapp)
+  const sessoes = assistentes.map(a => ({ responsavel: a.vendedor.nome, status: a.status, ...avaliarSaudeSessao(a) }))
+  const decisoes = conversas.map(c => ({
+    conversaId: c.id, status: c.status, ultimaMensagemEm: c.ultimaMensagemEm,
+    decisao: decidirVinculoConversa({ tipo: c.tipo, numeroContato: c.numeroContato, vendedorId: c.assistente.vendedorId }, leads, numerosEquipe),
+  }))
+  let vinculadas = 0
+  if (aplicar) {
+    for (const d of decisoes) {
+      if (d.decisao.acao !== 'VINCULAR') continue
+      // Idempotente e sem corrida: só vincula se continua sem lead.
+      const r = await prisma.assistenteConversa.updateMany({ where: { id: d.conversaId, leadId: null }, data: { leadId: d.decisao.leadId } })
+      vinculadas += r.count
+    }
+  }
+  const porCodigo: Record<string, number> = {}
+  for (const d of decisoes) {
+    const codigo = d.decisao.acao === 'VINCULAR' ? 'VINCULAR' : d.decisao.codigo
+    porCodigo[codigo] = (porCodigo[codigo] ?? 0) + 1
+  }
+  return {
+    ok: true, status: 200,
+    dados: {
+      aplicar, sessoes,
+      conversasSemLead: conversas.length, porCodigo,
+      vinculadas: aplicar ? vinculadas : 0,
+      vinculaveis: decisoes.filter(d => d.decisao.acao === 'VINCULAR').map(d => ({ conversaId: d.conversaId, leadId: (d.decisao as { leadId: string }).leadId })),
+      excecoes: decisoes.filter(d => d.decisao.acao === 'NAO_VINCULAR').map(d => ({
+        conversaId: d.conversaId, status: d.status, ultimaMensagemEm: d.ultimaMensagemEm,
+        codigo: (d.decisao as { codigo: string }).codigo, motivo: d.decisao.motivo,
+        candidatos: (d.decisao as { candidatos: string[] }).candidatos,
+      })),
+      duplicidadesLeads: duplicidadesLeads(leads).map(g => ({ ...g, chave: `***${g.chave.slice(-4)}` })),
+      leadsDaEquipe: leadsDaEquipe(leads, numerosEquipe),
+      pessoasProvavelmenteDuplicadas: pessoasProvavelmenteDuplicadas(pessoas),
+      apagado: 0, mensagensEnviadas: 0, repareado: 0,
     },
   }
 }

@@ -1769,6 +1769,9 @@ router.post('/muse-pessoal/acoes/whatsapp/aprovacao', ...basePonte, exigeAba('wh
 router.post('/muse-pessoal/acoes/whatsapp', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp', () => enviarWhatsappAgente(req.musePessoal!, req.body ?? {}))
 })
+router.post('/muse-pessoal/acoes/whatsapp/sanear', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp/sanear', () => sanearWhatsappAgente(req.musePessoal!, req.body ?? {}))
+})
 router.post('/muse-pessoal/acoes/cadencia', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/cadencia', () => aplicarCadenciaAgente(req.musePessoal!, req.body ?? {}))
 })

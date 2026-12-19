@@ -20,6 +20,7 @@ import { atualizarStatusDoProvedor, destinatarioRecente, ehEcoDoDisparo, registr
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { registrarEventoConexao } from './whatsappConexao'
+import { chaveTelefone } from './whatsappSaudeRegras'
 import { avancarPorFatos } from './jornadaRegras'
 import { sincronizarLevantamento, linhasDaFicha, criarAtividadeDoBastao } from './assistentePreVendaCrm'
 import { lerCadenciaDaConversa, quandoDoPasso, rotuloCadencia, type CadenciaDaConversa } from './assistenteCadencia'
@@ -232,6 +233,9 @@ export async function processarWebhookAssistente(segredo: string, corpo: unknown
   if (deOnde && assistente.instancia && deOnde !== assistente.instancia) return 200
 
   if (evento === 'connection.update') {
+    // Item 7: evento de conexão é prova de vida — sem isto o ultimoEventoEm
+    // ficava anterior à conexão (Ellen) e o status parecia velho/mentiroso.
+    await prisma.assistenteComercial.update({ where: { id: assistente.id }, data: { ultimoEventoEm: new Date() } }).catch(() => {})
     await tratarConexao(assistente, obj(c.data))
     return 200
   }
@@ -239,6 +243,7 @@ export async function processarWebhookAssistente(segredo: string, corpo: unknown
   // ACEITA/ENTREGUE/LIDA/REPRODUZIDA monotônicos na mensagem, com evento
   // no outbox da ponte para o agente pessoal saber na hora.
   if (evento === 'messages.update') {
+    await prisma.assistenteComercial.update({ where: { id: assistente.id }, data: { ultimoEventoEm: new Date() } }).catch(() => {})
     const atualizacoes = lerAtualizacoes(c.data)
     await atualizarStatusDoProvedor(atualizacoes).catch(e => logger.warn({ err: e }, 'disparo: falha ao ler entregue/lida'))
     await aplicarRecibosConversa(atualizacoes).catch(e => logger.warn({ err: e }, 'ponte: falha ao aplicar recibo da conversa'))
@@ -282,7 +287,7 @@ export async function marcarConectado(a: { id: string; instancia: string | null;
   await prisma.assistenteComercial.update({
     where: { id: a.id },
     data: {
-      status: 'CONECTADO', motivoQueda: null,
+      status: 'CONECTADO', motivoQueda: null, ultimoEventoEm: new Date(),
       ...(a.status !== 'CONECTADO' && { conectadoEm: new Date() }),
       ...(perfil.numero && { numeroWhatsapp: perfil.numero }),
       ...(perfil.nome && !a.nomeExibicao && { nomeExibicao: perfil.nome }),
@@ -310,8 +315,14 @@ async function tratarMensagem(a: AssistenteCompleto, m: MensagemWhatsapp) {
 }
 
 async function numeroDaEquipe(usuarioId: string, numero: string): Promise<boolean> {
-  if (numero.length < 8) return false
-  return (await prisma.assistenteComercial.count({ where: { vendedor: { usuarioId }, numeroWhatsapp: { endsWith: numero.slice(-8) } } })) > 0
+  // Item 7: chave DDD+8 — só o final 8 tratava número de outro DDD como equipe.
+  const chave = chaveTelefone(numero)
+  if (!chave) return false
+  const sessoes = await prisma.assistenteComercial.findMany({
+    where: { vendedor: { usuarioId }, numeroWhatsapp: { endsWith: numero.slice(-8) } },
+    select: { numeroWhatsapp: true },
+  })
+  return sessoes.some(x => chaveTelefone(x.numeroWhatsapp) === chave)
 }
 
 async function jaRegistrada(providerId: string | null): Promise<boolean> {
@@ -1127,13 +1138,16 @@ export async function vincularOuCriarLead(
   cfg: ConfigAssistente,
   conversa: { numeroContato: string; nomeContato: string; respostas: Prisma.JsonValue; origem: string | null; simulacao?: Prisma.JsonValue | null; anuncioId?: string | null; anuncioTitulo?: string | null },
 ): Promise<string> {
-  const final8 = conversa.numeroContato.slice(-8)
-  const existentes = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM "pro_labore_leads"
+  // Item 7: candidatos pelo final 8, confirmação pela chave DDD+8 — lead de
+  // outro DDD com mesmo final não é a mesma pessoa.
+  const chave = chaveTelefone(conversa.numeroContato)
+  const existentes = chave ? await prisma.$queryRaw<Array<{ id: string; telefone: string | null }>>`
+    SELECT id, "telefone" FROM "pro_labore_leads"
     WHERE "usuarioId" = ${usuarioId} AND "estagio" NOT IN ('FECHADO', 'PERDIDO')
-      AND right(regexp_replace(coalesce("telefone", ''), '\\D', '', 'g'), 8) = ${final8}
-    ORDER BY "criadoEm" DESC LIMIT 1`
-  if (existentes[0]) return existentes[0].id
+      AND right(regexp_replace(coalesce("telefone", ''), '\\D', '', 'g'), 8) = ${conversa.numeroContato.slice(-8)}
+    ORDER BY "criadoEm" DESC LIMIT 10` : []
+  const mesmo = existentes.find(l => chaveTelefone(l.telefone) === chave)
+  if (mesmo) return mesmo.id
 
   const respostas = (conversa.respostas ?? {}) as Record<string, string>
   const resumo = linhasDaConversa(cfg, conversa).map(l => `${l.rotulo}: ${l.valor}`)
@@ -1168,7 +1182,7 @@ export async function vincularOuCriarLead(
 
 // ---------- Cadastro automático no CRM ----------
 
-interface LeadDoTelefone { id: string; estagio: string; vendedorId: string | null; nomeCliente: string; fechadoEm: Date | null }
+interface LeadDoTelefone { id: string; estagio: string; vendedorId: string | null; nomeCliente: string; fechadoEm: Date | null; telefone: string | null }
 
 const trecho = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t)
 const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
@@ -1182,11 +1196,14 @@ const primeiroNome = (nome: string) => { const n = nome.trim().split(/\s+/)[0] ?
  */
 async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto, m: MensagemWhatsapp, origem: string | null, dados: DadosDoCliente | null = null): Promise<string | null> {
   const usuarioId = a.vendedor.usuarioId
-  const doTelefone = m.semTelefone ? [] : await tx.$queryRaw<LeadDoTelefone[]>`
-    SELECT id, estagio, "vendedorId", "nomeCliente", "fechadoEm" FROM "pro_labore_leads"
+  const chaveContato = m.semTelefone ? null : chaveTelefone(m.numero)
+  const candidatos = !chaveContato ? [] : await tx.$queryRaw<LeadDoTelefone[]>`
+    SELECT id, estagio, "vendedorId", "nomeCliente", "fechadoEm", "telefone" FROM "pro_labore_leads"
     WHERE "usuarioId" = ${usuarioId}
       AND right(regexp_replace(coalesce("telefone", ''), '\\D', '', 'g'), 8) = ${m.numero.slice(-8)}
-    ORDER BY "criadoEm" DESC LIMIT 10`
+    ORDER BY "criadoEm" DESC LIMIT 20`
+  // Item 7: só é o mesmo telefone com DDD igual (chave DDD+8).
+  const doTelefone = candidatos.filter(l => chaveTelefone(l.telefone) === chaveContato)
   const aberto = doTelefone.find(l => l.estagio !== 'FECHADO' && l.estagio !== 'PERDIDO')
   if (aberto) return aberto.id
   const perdido = doTelefone.find(l => l.estagio === 'PERDIDO')
@@ -1231,12 +1248,15 @@ async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto,
 
 // Lead aberto do mesmo telefone (últimos 8 dígitos), se houver.
 async function leadAbertoDoTelefone(usuarioId: string, numero: string): Promise<{ id: string; nomeCliente: string } | null> {
-  const r = await prisma.$queryRaw<Array<{ id: string; nomeCliente: string }>>`
-    SELECT id, "nomeCliente" FROM "pro_labore_leads"
+  const chave = chaveTelefone(numero)
+  if (!chave) return null
+  const r = await prisma.$queryRaw<Array<{ id: string; nomeCliente: string; telefone: string | null }>>`
+    SELECT id, "nomeCliente", "telefone" FROM "pro_labore_leads"
     WHERE "usuarioId" = ${usuarioId} AND "estagio" NOT IN ('FECHADO', 'PERDIDO')
       AND right(regexp_replace(coalesce("telefone", ''), '\\D', '', 'g'), 8) = ${numero.slice(-8)}
-    ORDER BY "criadoEm" DESC LIMIT 1`
-  return r[0] ?? null
+    ORDER BY "criadoEm" DESC LIMIT 10`
+  const mesmo = r.find(l => chaveTelefone(l.telefone) === chave)
+  return mesmo ? { id: mesmo.id, nomeCliente: mesmo.nomeCliente } : null
 }
 
 // Contato antigo que escreveu sem falar de compra: fica na lista "WhatsApp
