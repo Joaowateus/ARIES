@@ -32,7 +32,7 @@ async function guardar(usuarioId: string, midiaId: string, arquivo: { mime: stri
 export async function baixarMidia(midiaId: string): Promise<boolean> {
   const m = await prisma.assistenteMidia.findUnique({
     where: { id: midiaId },
-    select: { id: true, usuarioId: true, status: true, tentativas: true, mensagem: { select: { providerId: true, conversa: { select: { assistente: { select: { instancia: true } } } } } } },
+    select: { id: true, usuarioId: true, tipo: true, status: true, tentativas: true, transcricaoStatus: true, mensagem: { select: { providerId: true, conversa: { select: { assistente: { select: { instancia: true } } } } } } },
   })
   if (!m) return false
   if (m.status !== 'PENDENTE') return m.status === 'OK'
@@ -51,14 +51,26 @@ export async function baixarMidia(midiaId: string): Promise<boolean> {
     const desiste = !instancia || !providerId || tentativas >= MAX_TENTATIVAS || !!arquivo
     await prisma.assistenteMidia.update({
       where: { id: m.id },
-      data: { tentativas, ...(desiste && { status: 'INDISPONIVEL' }), ...(arquivo && { tamanho: arquivo.dados.length }) },
+      data: {
+        tentativas,
+        ...(desiste && { status: 'INDISPONIVEL' }),
+        // Sem arquivo não há o que transcrever: estado honesto (v15).
+        ...(desiste && m.tipo === 'AUDIO' && m.transcricaoStatus !== 'CONCLUIDA'
+          && { transcricaoStatus: 'INDISPONIVEL', transcricaoLeaseAte: null, transcricaoWorkerId: null }),
+        ...(arquivo && { tamanho: arquivo.dados.length }),
+      },
     })
     return false
   }
   const guardado = await guardar(m.usuarioId, m.id, arquivo)
   const r = await prisma.assistenteMidia.updateMany({
     where: { id: m.id, status: 'PENDENTE' },
-    data: { status: 'OK', mime: arquivo.mime, tamanho: arquivo.dados.length, ...guardado },
+    data: {
+      status: 'OK', mime: arquivo.mime, tamanho: arquivo.dados.length, ...guardado,
+      // Arquivo chegou: áudio entra na fila local de transcrição (v15).
+      ...(m.tipo === 'AUDIO' && (m.transcricaoStatus === 'INDISPONIVEL' || m.transcricaoStatus === 'NAO_APLICAVEL')
+        && { transcricaoStatus: 'PENDENTE', transcricaoLeaseAte: null }),
+    },
   })
   return r.count > 0 || (await prisma.assistenteMidia.findUnique({ where: { id: m.id }, select: { status: true } }))?.status === 'OK'
 }
@@ -82,11 +94,10 @@ export async function registrarMidias(usuarioId: string, lista: MidiaRecebida[],
         mensagemId: msg.id, usuarioId, tipo: x.tipo, mime: x.mime,
         duracaoSeg: x.segundos != null ? Math.round(x.segundos) : null,
         nomeArquivo: x.nomeArquivo?.slice(0, 180) ?? null,
-        // Áudio nasce com estado de transcrição honesto (v14): sem provedor
-        // configurado no sistema, INDISPONIVEL — o arquivo sai pela prévia.
-        transcricaoStatus: x.tipo === 'AUDIO'
-          ? (process.env.TRANSCRICAO_PROVEDOR?.trim() && process.env.TRANSCRICAO_API_KEY?.trim() ? 'PENDENTE' : 'INDISPONIVEL')
-          : 'NAO_APLICAVEL',
+        // Áudio nasce na fila local de transcrição (v15): PENDENTE até o
+        // worker externo (faster-whisper) transcrever — sem custo de API.
+        // Se o arquivo nunca chegar, baixarMidia marca INDISPONIVEL.
+        transcricaoStatus: x.tipo === 'AUDIO' ? 'PENDENTE' : 'NAO_APLICAVEL',
       },
       select: { id: true },
     }).catch(() => null) // webhook repetido ao mesmo tempo: o outro já registrou

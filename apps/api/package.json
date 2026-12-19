@@ -26,7 +26,7 @@
     "seed:home-exemplo": "node --require ts-node/register scripts/semear-home-exemplo.ts",
     "test:venda-cliente": "node --require ts-node/register --test tests/vendaCliente.test.ts",
     "test:muse-pessoal": "node --require ts-node/register --test tests/musePessoal.test.ts",
-    "test:central-ultron": "node --require ts-node/register --test tests/centralUltron.test.ts tests/ponteEventos.test.ts"
+    "test:central-ultron": "node --require ts-node/register --test tests/centralUltron.test.ts tests/ponteEventos.test.ts tests/transcricaoWorker.test.ts"
   },
   "prisma": {
     "seed": "ts-node --project tsconfig.seed.json prisma/seed.ts"

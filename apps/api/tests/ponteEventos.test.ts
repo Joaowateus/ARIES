@@ -106,22 +106,10 @@ test('prévia da conversa: token amarrado a mídia/conversa/pessoa, expira e nã
   assert.notEqual(outra!.token, t!.token)
 })
 
-test('transcrição: estado inicial honesto sem provedor; não-áudio não se aplica', () => {
-  const provedor = process.env.TRANSCRICAO_PROVEDOR
-  const chave = process.env.TRANSCRICAO_API_KEY
-  delete process.env.TRANSCRICAO_PROVEDOR
-  delete process.env.TRANSCRICAO_API_KEY
-  try {
-    assert.equal(estadoInicialTranscricao('AUDIO'), 'INDISPONIVEL')
-    assert.equal(estadoInicialTranscricao('IMAGEM'), 'NAO_APLICAVEL')
-    assert.equal(estadoInicialTranscricao('VIDEO'), 'NAO_APLICAVEL')
-    process.env.TRANSCRICAO_PROVEDOR = 'provedor-x'
-    process.env.TRANSCRICAO_API_KEY = 'chave-x'
-    assert.equal(estadoInicialTranscricao('AUDIO'), 'PENDENTE')
-  } finally {
-    if (provedor === undefined) delete process.env.TRANSCRICAO_PROVEDOR; else process.env.TRANSCRICAO_PROVEDOR = provedor
-    if (chave === undefined) delete process.env.TRANSCRICAO_API_KEY; else process.env.TRANSCRICAO_API_KEY = chave
-  }
+test('transcrição: áudio nasce PENDENTE na fila local (v15); não-áudio não se aplica', () => {
+  assert.equal(estadoInicialTranscricao('AUDIO'), 'PENDENTE')
+  assert.equal(estadoInicialTranscricao('IMAGEM'), 'NAO_APLICAVEL')
+  assert.equal(estadoInicialTranscricao('VIDEO'), 'NAO_APLICAVEL')
 })
 
 test('retomada de eventos: sequência só avança e lacunas não quebram a ordem', () => {
@@ -134,11 +122,15 @@ test('retomada de eventos: sequência só avança e lacunas não quebram a ordem
   assert.deepEqual(retomar(12, 10), [])
 })
 
-test('v14: Doutrina, livro, catálogo, OpenAPI e super prompt expõem tempo real', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 14)
+test('v15: Doutrina, livro, catálogo, OpenAPI e super prompt expõem tempo real e transcrição local', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 15)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /transcrição de áudio gratuita e local/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /tempo real/)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 14)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 15)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Tempo real na ponte (v14)')))
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Transcrição local gratuita (v15)')))
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /TRANSCRIÇÃO LOCAL GRATUITA/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /WHATSAPP_TRANSCRICAO/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /TEMPO REAL/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /eventos\?desde=/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /não acorda agente parado/)
@@ -148,7 +140,8 @@ test('v14: Doutrina, livro, catálogo, OpenAPI e super prompt expõem tempo real
   assert.ok(whatsapp?.endpoints.some(e => e.includes('/mensagens')))
   assert.match(whatsapp?.descricao ?? '', /histórico integral paginado/)
   const api = openApiPonteMuse() as any
-  assert.equal(api.info.version, '14.0.0')
+  assert.equal(api.info.version, '15.0.0')
+  assert.match(api.info.description, /transcrição local gratuita/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/eventos']?.get)
   assert.ok(api.paths['/pro-labore/muse-pessoal/whatsapp/conversas/{id}/mensagens']?.get)
   const apiSM = openApiPonteMuse('SOCIAL_MEDIA') as any

@@ -459,3 +459,39 @@ chars, mídia da conversa sem saída):
 - Catálogo, OpenAPI (14.0.0), Doutrina base v14 e super prompt (seção 14)
   atualizados. Rollback: reverter o merge; migration é aditiva e pode ficar
   (triggers seguem gravando eventos, inofensivo) ou ser revertida à mão.
+
+## Doutrina v15 — transcrição de áudio gratuita e local (18/12/2026)
+
+O áudio do WhatsApp comercial passa a ser transcrito sem custo de API de
+terceiro e sem modelo na Vercel (faster-whisper `small` não cabe no
+bundle/RAM da função serverless):
+
+- **Fila no Postgres**: áudio nasce `transcricaoStatus = PENDENTE`; com o
+  arquivo `OK` entra na fila (sem arquivo, `INDISPONIVEL`). Migration
+  `20270105120000_transcricao_local_v15`, só aditiva (tentativas, lease,
+  worker, modelo, idioma, duração + índices), com backfill do backlog
+  `INDISPONIVEL` da v14 para `PENDENTE` sem inundar o outbox.
+- **Worker externo** em `infra/transcricao-worker` (Docker, Python,
+  faster-whisper `small` int8 em português, VAD, concorrência 1), para
+  rodar no servidor da Evolution/Oracle: polling autenticado por
+  `TRANSCRICAO_WORKER_TOKEN`, claim atômico com lease
+  (`FOR UPDATE SKIP LOCKED`), download do arquivo, heartbeat de lease,
+  concluir/falhar. Falha retenta com backoff até 3 tentativas, depois
+  `FALHA`; lease vencido devolve o áudio para a fila.
+- **Endpoints do worker** (token próprio, não é login nem chave pessoal):
+  `POST /pro-labore/transcricao-worker/claim`,
+  `GET /pro-labore/transcricao-worker/midias/:id/arquivo`,
+  `POST .../midias/:id/renovar|concluir|falhar` e
+  `GET /pro-labore/transcricao-worker/status`. Sem token configurado na
+  API, respondem 503 e a fila fica `PENDENTE` — estado honesto.
+- **Evento e leitura**: cada mudança de estado emite
+  `WHATSAPP_TRANSCRICAO` no outbox (trigger da v14, payload agora com
+  tentativa/modelo); o texto concluído sai em `midia.transcricao.texto`
+  (com estado, tentativas, modelo e idioma) no histórico integral.
+- Catálogo, OpenAPI (15.0.0), Doutrina base v15 e super prompt (seção 15)
+  atualizados. Limites honestos: qualidade do `small` em português (erra
+  nome/número/ruído — apoio de leitura, decisão se confere na prévia) e
+  vazão de CPU do servidor (concorrência 1; réplica extra com outro
+  `WORKER_ID` aumenta a vazão sem duplicar, pelo lease). Rollback:
+  reverter o merge; a migration pode ficar, a fila volta a ficar
+  `PENDENTE` e o worker aguarda sem quebrar conversa.

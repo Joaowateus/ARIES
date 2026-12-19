@@ -551,6 +551,7 @@ export async function lerHistoricoConversa(ctx: CtxPonte, conversaId: string, op
           select: {
             id: true, tipo: true, mime: true, duracaoSeg: true, tamanho: true, nomeArquivo: true, status: true,
             transcricaoStatus: true, transcricaoTexto: true, transcricaoErro: true, transcricaoEm: true,
+            transcricaoTentativas: true, transcricaoModelo: true, transcricaoIdioma: true,
           },
         },
       },
@@ -582,7 +583,7 @@ export async function lerHistoricoConversa(ctx: CtxPonte, conversaId: string, op
         tamanho: m.midia.tamanho, nomeArquivo: m.midia.nomeArquivo, status: m.midia.status,
         previaUrl: previa?.previaUrl ?? null, previaExpiraEm: previa?.previaExpiraEm ?? null,
         transcricao: m.midia.tipo === 'AUDIO'
-          ? { status: m.midia.transcricaoStatus, texto: m.midia.transcricaoTexto, erro: m.midia.transcricaoErro, em: m.midia.transcricaoEm }
+          ? { status: m.midia.transcricaoStatus, texto: m.midia.transcricaoTexto, erro: m.midia.transcricaoErro, em: m.midia.transcricaoEm, tentativas: m.midia.transcricaoTentativas, modelo: m.midia.transcricaoModelo, idioma: m.midia.transcricaoIdioma }
           : null,
       } : null,
     }
@@ -602,7 +603,7 @@ export async function lerHistoricoConversa(ctx: CtxPonte, conversaId: string, op
     },
     // Compatibilidade: trechosRecentes agora é a página integral, sem teto/corte.
     trechosRecentes: mensagens,
-    aviso: 'Histórico integral paginado da própria carteira (Doutrina v14): total, cursores anterior/posterior, recibo e mídia com prévia temporária. Eventos em tempo real em GET /pro-labore/muse-pessoal/eventos.',
+    aviso: 'Histórico integral paginado da própria carteira (Doutrina v15, transcrição local gratuita do áudio com estado/texto em midia.transcricao): total, cursores anterior/posterior, recibo e mídia com prévia temporária. Eventos em tempo real em GET /pro-labore/muse-pessoal/eventos.',
   })
 }
 
