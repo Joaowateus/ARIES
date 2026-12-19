@@ -53,7 +53,7 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, ativarTodosRespostaAutomaticaAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
 import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
 import {
@@ -1772,13 +1772,18 @@ router.post('/muse-pessoal/acoes/whatsapp', ...basePonte, exigeAba('whatsapp'), 
 router.post('/muse-pessoal/acoes/whatsapp/sanear', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp/sanear', () => sanearWhatsappAgente(req.musePessoal!, req.body ?? {}))
 })
-// Resposta comercial automática (Doutrina v24): política opt-in por pessoa
-// registrada no servidor (ativar exige autorização da dona + sessão
-// saudável), kill-switch, status/claims e resposta amarrada ao gatilho
-// com claim único agente x robô interno. Sem política ativa, nada sai.
+// Resposta comercial automática (Doutrina v25, base v24): política global
+// do dono p/ todos com WhatsApp comercial (ativar-todos, só dono, sem
+// autorização individual, idempotente/auditado) ou opt-in da pessoa;
+// política ativa com sessão stale fica pendente (não executa), kill-switch,
+// status/claims e resposta amarrada ao gatilho com claim único agente x
+// robô interno. Sem política ativa, nada sai.
 router.get('/muse-pessoal/acoes/whatsapp/resposta-automatica', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   const pessoaId = typeof req.query.pessoaId === 'string' ? req.query.pessoaId : null
   await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica/status', () => statusRespostaAutomaticaAgente(req.musePessoal!, pessoaId))
+})
+router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica/ativar-todos', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica/ativar-todos', () => ativarTodosRespostaAutomaticaAgente(req.musePessoal!, req.body ?? {}))
 })
 router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica/politica', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica/politica', () => definirPoliticaRespostaAutomaticaAgente(req.musePessoal!, req.body ?? {}))

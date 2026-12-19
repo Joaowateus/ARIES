@@ -669,3 +669,43 @@ bundle/RAM da função serverless):
   diretiva/prompt na Central pede a autorização e o repareamento com ela.
 - Doutrina v24, OpenAPI 24.0.0. Rollback: kill-switch/env param na hora;
   reverter o merge ignora as tabelas novas.
+
+## Doutrina v25 — política global do dono: resposta automática para todos (19/12/2026)
+
+- Decisão do João (19/12/2026): a política do DONO ativa a resposta
+  automática para TODOS os usuários ativos com WhatsApp comercial
+  (`AssistenteComercial` registrado), inclusive o próprio João, SEM
+  autorização individual de Ellen/Naiza/ninguém. O opt-in individual da
+  v24 continua válido como caminho alternativo; a exigência dele caiu.
+- Endpoint do dono: `POST /acoes/whatsapp/resposta-automatica/ativar-todos`
+  (só chave do dono/Ultron, `autorizacaoDono: true`, horário/tetos/fuso
+  opcionais, `idempotenciaChave` opcional). Idempotente: repetir sem
+  mudança não grava, não sobe versão e não reavisa. Auditoria por pessoa
+  nas colunas existentes: `autorizadoPor=EQUIPE`,
+  `canalAutorizacao=DONO_GLOBAL`, `autorizadoEm`, `evidenciaRef` do lote —
+  sem migration nova. Preserva kill-switch já ligado (parada de emergência
+  não é desfeita em silêncio) e horário/tetos existentes, salvo campos
+  informados explicitamente no lote (política nova nasce no padrão
+  conservador seg–sáb 8h–18h America/Belem, 20/hora, 60/dia, 6/conversa).
+- Autorização ≠ execução: política fica ATIVA para todos, mas sessão
+  stale/caída/sem evento entra `pendenteAtivacao` com
+  `estadoExecucao=PENDENTE_SESSAO` — não finge saudável, nada responde
+  sozinho e o robô interno NÃO cede (cliente nunca fica sem resposta por
+  sessão do agente morta). Sessão voltando a ficar saudável limpa a
+  pendência e a execução volta sozinha, sem nova autorização. Status
+  expõe `estadoExecucao` (EXECUTANDO/PENDENTE_SESSAO/KILL_SWITCH/INATIVA).
+- Preservados da v24: opt-out barra sempre, escopo seguro (sem
+  preço/condição/estoque/compromisso/documento/pagamento/link; fora disso
+  escala), claim único agente × robô interno, aprovação automática
+  amarrada a política/versão+gatilho+hash, tetos/horário com limites
+  duros, kill-switch por pessoa + env, aviso ao agente pessoal/Central
+  (ativação de quem mudou, resposta, escalação, bloqueio).
+- Execução continua do agente pessoal da própria pessoa
+  (vendedora/supervisor); a chave do dono/Ultron só responde automático no
+  número do próprio João, com vínculo comprovado no servidor (vendedor
+  papel DONO ou mesmo e-mail do dono da loja) e `emNomeDePessoaId`
+  registrado — nunca em nome de outra pessoa.
+- Doutrina v25, OpenAPI 25.0.0. Rollback: kill-switch/env param na hora;
+  reverter o merge volta à exigência de opt-in da v24 (políticas
+  DONO_GLOBAL já gravadas continuam ativas no código v24 — desativar pelo
+  kill-switch/política se o rollback precisar parar tudo).

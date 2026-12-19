@@ -43,7 +43,7 @@ export interface CargaAprovacaoEnvio {
   conversaId: string
   hashConteudo: string
   idempotenciaChave: string
-  /** Vínculo da aprovação automática (v24): política opt-in + gatilho.
+  /** Vínculo da aprovação automática (v24/v25): política registrada + gatilho.
    *  Ausente no envio a pedido direto da dona; presente, só o caminho
    *  automático com o mesmo vínculo consegue usar o token. */
   politicaId?: string

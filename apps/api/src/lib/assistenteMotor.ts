@@ -417,8 +417,9 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     return
   }
   const cfg = lerConfig(a.configuracao)
-  // Doutrina v24: política opt-in ativa no horário = agente pessoal é o
-  // respondedor e o robô interno cede nesta conversa (um responde só).
+  // Doutrina v25: política ativa EXECUTANDO (sessão saudável) no horário =
+  // agente pessoal é o respondedor e o robô interno cede (um responde só).
+  // Ativa mas pendente/stale: robô segue, cliente nunca fica sem resposta.
   // Cadastro/registro seguem normais; só a resposta do roteiro é suprimida.
   const agentePrioritario = await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId)
     .catch(() => false)
@@ -559,7 +560,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
 
   if (acao) {
     const textos = acao.passo ? acao.passo.mensagens : acao.mensagensAvulsas
-    // Claim único por gatilho (v24): se o agente pessoal já reivindicou/
+    // Claim único por gatilho (v24/v25): se o agente pessoal já reivindicou/
     // respondeu/escalou esta mensagem, o robô não envia (um responde só).
     let claimRoboId: string | null = null
     if (acao.mensagemGatilhoId) {
@@ -769,7 +770,7 @@ export async function rodarFollows(agora = new Date(), prazoMs = 8000): Promise<
     const { motos } = await vitrineDaLoja(loja.usuarioId).catch(() => ({ motos: [] as MotoVitrine[] }))
     const resgate = fluxoDa(cfgF, 'REATIVACAO').ativo
     for (const a of assistentes) {
-      // v24: agente pessoal prioritário agora = follow do robô cede.
+      // v25: agente executando agora (sessão saudável) = follow do robô cede.
       if (await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId, agora).catch(() => false)) continue
       const cfg = lerConfig(a.configuracao)
       let hoje = await prisma.assistenteMensagem.count({ where: { origem: 'FOLLOW', criadoEm: { gte: inicioDoDiaBrt(agora) }, conversa: { assistenteId: a.id } } })
@@ -1650,7 +1651,7 @@ export async function retomarRoteiros(agora = new Date(), prazoMs = 5000): Promi
   })
   for (const c of conversas) {
     if (Date.now() - inicio > prazoMs) break
-    // v24: agente pessoal prioritário agora = retomada do robô cede.
+    // v25: agente executando agora (sessão saudável) = retomada do robô cede.
     if (await agenteRespondeSozinhoAgora(c.assistente.vendedor.usuarioId, c.assistente.vendedorId, agora).catch(() => false)) continue
     if (c.mensagens[0]?.remetente === 'CONTATO') continue // o cliente falou por último: o roteiro responde na hora, não aqui
     const a = c.assistente as unknown as AssistenteCompleto
@@ -1693,7 +1694,7 @@ export async function responderAoRetomar(conversaId: string, pausadoDesde: Date)
   if (!pendente || c.mensagens.at(-1)?.remetente !== 'CONTATO') return
   const a = c.assistente as unknown as AssistenteCompleto
   if (!a.atendimentoAutomatico) return
-  // v24: agente pessoal prioritário agora = robô não retoma por cima.
+  // v25: agente executando agora (sessão saudável) = robô não retoma por cima.
   if (await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId).catch(() => false)) return
   const cfg = lerConfig(a.configuracao)
   const ctx = contexto(a, cfg, c.nomeContato)
