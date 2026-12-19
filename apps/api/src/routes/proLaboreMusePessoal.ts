@@ -49,7 +49,7 @@ import {
   CATEGORIAS_APRENDIZADO, JANELA_ANTI_REPETICAO_MINUTOS, LIMITE_APRENDIZADOS_DIA,
   LIMITE_GRUPOS_MENSAGEM_AGENTE_HORA, LIMITE_MENSAGENS_AGENTE_HORA, TIPOS_MENSAGEM_AGENTE,
   VISIBILIDADES_APRENDIZADO, opcoesAlvoMensagem, podeAprovarAprendizado, podeVerAprendizado,
-  validarAprendizadoAgente, type EntradaAprendizadoAgente,
+  validarAprendizadoAgente, podeArquivarVencida, CARENCIA_ARQUIVAR_VENCIDA_HORAS, type EntradaAprendizadoAgente,
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
@@ -234,6 +234,7 @@ function dtoDiretivaSessao(d: DiretivaLinha, nomes: Map<string, string>, pessoaS
       concluidas: d.destinatarios.filter(x => x.status === 'CONCLUIDA').length,
       vencidas: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'VENCIDA').length,
       canceladas: d.destinatarios.filter(x => statusEfetivoDiretiva(x.status, d.prazoEm, d.canceladaEm ?? x.canceladaEm, agora) === 'CANCELADA').length,
+      arquivadas: d.destinatarios.filter(x => x.status === 'ARQUIVADA').length,
     },
   }
 }
@@ -265,13 +266,20 @@ async function criarDiretivaCentral(
 async function confirmarDiretivaCentral(usuarioId: string, pessoa: string, diretivaId: string, acao: unknown) {
   const linha = await prisma.ultronDiretivaDestinatario.findFirst({
     where: { diretivaId, usuarioId, pessoa },
-    select: { id: true, status: true, diretiva: { select: { canceladaEm: true, prazoEm: true } } },
+    select: { id: true, status: true, recebidaEm: true, concluidaEm: true, diretiva: { select: { canceladaEm: true, prazoEm: true } } },
   })
   if (!linha) return { ok: false as const, status: 404, erro: 'Diretiva não encontrada para você.' }
   if (linha.diretiva.canceladaEm) return { ok: false as const, status: 409, erro: 'Esta diretiva foi cancelada.' }
   const novo = transicaoConfirmacao(linha.status, String(acao ?? ''))
   if (!novo) return { ok: false as const, status: 409, erro: 'Confirmação inválida para o status atual (use RECEBIDA ou CONCLUIDA).' }
   const agora = new Date()
+  // Idempotente: repetir confirmação devolve o estado/timestamps originais.
+  if (novo === linha.status) {
+    return { ok: true as const, resultado: {
+      diretivaId, status: statusEfetivoDiretiva(linha.status, linha.diretiva.prazoEm, null, agora),
+      recebidaEm: linha.recebidaEm, concluidaEm: linha.concluidaEm, idempotente: true,
+    } }
+  }
   const atualizada = await prisma.ultronDiretivaDestinatario.update({
     where: { id: linha.id },
     data: novo === 'RECEBIDA' ? { status: novo, recebidaEm: agora } : { status: novo, concluidaEm: agora, recebidaEm: linha.status === 'PENDENTE' ? agora : undefined },
@@ -666,12 +674,18 @@ async function enviarMensagemAgente(
 async function confirmarMensagemAgente(usuarioId: string, pessoa: string, mensagemId: string, acao: unknown) {
   const linha = await prisma.ultronMensagemAgente.findFirst({
     where: { id: mensagemId, usuarioId, destinatarioPessoa: pessoa },
-    select: { id: true, status: true, conversaId: true, grupoId: true },
+    select: { id: true, status: true, recebidaEm: true, concluidaEm: true, conversaId: true, grupoId: true },
   })
   if (!linha) return { ok: false as const, status: 404, erro: 'Mensagem não encontrada para o seu agente.' }
   const novo = transicaoConfirmacao(linha.status, String(acao ?? ''))
   if (!novo) return { ok: false as const, status: 409, erro: 'Confirmação inválida para o status atual (use RECEBIDA ou CONCLUIDA).' }
   const agora = new Date()
+  if (novo === linha.status) {
+    return { ok: true as const, resultado: {
+      id: linha.id, status: linha.status, recebidaEm: linha.recebidaEm, concluidaEm: linha.concluidaEm,
+      conversaId: linha.conversaId ?? linha.grupoId, grupoId: linha.grupoId, idempotente: true,
+    } }
+  }
   const atualizada = await prisma.ultronMensagemAgente.update({
     where: { id: linha.id },
     data: novo === 'RECEBIDA' ? { status: novo, recebidaEm: agora } : { status: novo, concluidaEm: agora, recebidaEm: linha.status === 'PENDENTE' ? agora : undefined },
@@ -1416,6 +1430,72 @@ router.get(['/muse-pessoal/agentes/destinatarios', '/muse-pessoal/agentes'], ...
     escopoAplicado: { papel: ctx.papel, auditoriaCompleta: veAuditoriaMensagens(ctx.papel) },
     ...dados,
   }))
+})
+
+// Arquivar vencidas sem apagar (auditoria 19/12/2026 item 5): só a chave do
+// dono; diretiva aberta vencida há mais que a carência vira ARQUIVADA e sai
+// da fila aberta, com linha/histórico preservados (status=todas continua
+// mostrando). Nunca marca CONCLUIDA fingida nem confirma pelo outro.
+router.post('/muse-pessoal/diretivas/arquivar-vencidas', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  if (!podeCriarDiretivaPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    res.status(403).json({ error: 'Só a chave do dono (Ultron) arquiva diretivas vencidas.' }); return
+  }
+  const agora = new Date()
+  const candidatas = await prisma.ultronDiretivaDestinatario.findMany({
+    where: {
+      usuarioId: ctx.usuarioId, status: { in: ['PENDENTE', 'RECEBIDA'] },
+      diretiva: { canceladaEm: null, prazoEm: { lt: new Date(agora.getTime() - CARENCIA_ARQUIVAR_VENCIDA_HORAS * 3_600_000) } },
+    },
+    select: { id: true, diretivaId: true, pessoa: true, status: true, diretiva: { select: { prazoEm: true } } },
+  })
+  const arquivar = candidatas.filter(c => podeArquivarVencida(c.status, c.diretiva.prazoEm, agora))
+  if (arquivar.length) {
+    await prisma.ultronDiretivaDestinatario.updateMany({
+      where: { id: { in: arquivar.map(c => c.id) } }, data: { status: 'ARQUIVADA' },
+    })
+  }
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'diretivas/arquivar-vencidas', resultado: `ARQUIVADAS_${arquivar.length}`,
+  }).catch(() => undefined)
+  res.json({
+    ok: true, arquivadas: arquivar.length, carenciaHoras: CARENCIA_ARQUIVAR_VENCIDA_HORAS,
+    itens: arquivar.map(c => ({ diretivaId: c.diretivaId, pessoa: c.pessoa, statusAnterior: c.status, prazoEm: c.diretiva.prazoEm })),
+  })
+})
+
+// Resumo leve p/ monitor com watermark (auditoria item 5): só metadados das
+// mensagens endereçadas a mim após `desde` (ISO), sem corpo, sem livro de
+// regras/Doutrina — payload pequeno p/ consulta de 1 em 1 minuto.
+router.get('/muse-pessoal/mensagens/resumo', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const desdeBruto = typeof req.query.desde === 'string' ? req.query.desde : null
+  const desde = desdeBruto ? new Date(desdeBruto) : null
+  if (desdeBruto && (!desde || Number.isNaN(desde.getTime()))) {
+    res.status(400).json({ error: 'desde deve ser data/hora ISO.' }); return
+  }
+  const linhas = await prisma.ultronMensagemAgente.findMany({
+    where: {
+      usuarioId: ctx.usuarioId, destinatarioPessoa: ctx.pessoaChave,
+      status: { in: ['PENDENTE', 'RECEBIDA'] },
+      ...(desde ? { criadoEm: { gt: desde } } : {}),
+    },
+    orderBy: { criadoEm: 'asc' }, take: 100,
+    select: { id: true, assunto: true, tipo: true, prioridade: true, status: true, remetentePessoa: true, remetentePapel: true, criadoEm: true, recebidaEm: true },
+  })
+  const nomes = await nomesEquipe(ctx.usuarioId)
+  res.json({
+    versao: 1, geradoEm: new Date(), desde: desde ?? null,
+    watermark: linhas.length ? linhas[linhas.length - 1].criadoEm : desde,
+    total: linhas.length,
+    pendentes: linhas.filter(m => m.status === 'PENDENTE').length,
+    itens: linhas.map(m => ({
+      ...m,
+      remetenteNome: m.remetentePessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.remetentePessoa) ?? 'Agente da equipe',
+      confirmarEm: `/pro-labore/muse-pessoal/mensagens/${m.id}/confirmar`,
+    })),
+  })
 })
 
 router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {

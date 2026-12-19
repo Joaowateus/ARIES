@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HIERARQUIA_ULTRON, compararDiretivas, destinatariosDoAlvo, diretivaAberta, podeCancelarDiretiva,
-  podeCriarDiretiva, podeCriarDiretivaPelaPonte, statusEfetivoDiretiva, transicaoConfirmacao,
+  podeArquivarVencida, podeCriarDiretiva, podeCriarDiretivaPelaPonte, statusEfetivoDiretiva, transicaoConfirmacao,
   validarEntradaDiretiva, veCentralInteira,
 } from '../src/lib/centralUltron'
 import { ABAS_MUSE, acessoAbaMuse } from '../src/lib/musePessoalCatalogo'
@@ -79,8 +79,11 @@ test('confirmar: pendente→recebida→concluída; concluída/cancelada não vol
   assert.equal(transicaoConfirmacao('PENDENTE', 'RECEBIDA'), 'RECEBIDA')
   assert.equal(transicaoConfirmacao('RECEBIDA', 'CONCLUIDA'), 'CONCLUIDA')
   assert.equal(transicaoConfirmacao('PENDENTE', 'CONCLUIDA'), 'CONCLUIDA')
-  assert.equal(transicaoConfirmacao('RECEBIDA', 'RECEBIDA'), null)
-  assert.equal(transicaoConfirmacao('CONCLUIDA', 'RECEBIDA'), null)
+  // Idempotente (auditoria item 5): repetir não erra nem regride.
+  assert.equal(transicaoConfirmacao('RECEBIDA', 'RECEBIDA'), 'RECEBIDA')
+  assert.equal(transicaoConfirmacao('CONCLUIDA', 'RECEBIDA'), 'CONCLUIDA')
+  assert.equal(transicaoConfirmacao('CONCLUIDA', 'CONCLUIDA'), 'CONCLUIDA')
+  assert.equal(transicaoConfirmacao('ARQUIVADA', 'CONCLUIDA'), null)
   assert.equal(transicaoConfirmacao('CANCELADA', 'CONCLUIDA'), null)
   assert.equal(transicaoConfirmacao('PENDENTE', 'APAGAR'), null)
 })
@@ -562,4 +565,17 @@ test('v16: decidir e executar — Central facilita o trabalho, sem pergunta gen�
   const api = openApiPonteMuse() as any
   assert.equal(api.info.version, '20.0.0')
   assert.match(api.info.description, /v16 \(decidir e executar/)
+})
+
+
+test('arquivar vencida sem apagar: só aberta vencida além da carência de 24h', () => {
+  const vencidaAntiga = new Date('2026-12-16T10:00:00Z')
+  const vencidaRecente = new Date('2026-12-17T19:30:00Z')
+  assert.equal(podeArquivarVencida('RECEBIDA', vencidaAntiga, agora), true)
+  assert.equal(podeArquivarVencida('PENDENTE', vencidaAntiga, agora), true)
+  assert.equal(podeArquivarVencida('RECEBIDA', vencidaRecente, agora), false)
+  assert.equal(podeArquivarVencida('CONCLUIDA', vencidaAntiga, agora), false)
+  assert.equal(podeArquivarVencida('PENDENTE', null, agora), false)
+  assert.equal(statusEfetivoDiretiva('ARQUIVADA', vencidaAntiga, null, agora), 'ARQUIVADA')
+  assert.equal(diretivaAberta('ARQUIVADA'), false)
 })
