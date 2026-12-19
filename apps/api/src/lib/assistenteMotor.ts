@@ -417,10 +417,14 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     return
   }
   const cfg = lerConfig(a.configuracao)
-  // Doutrina v25: política ativa EXECUTANDO (sessão saudável) no horário =
-  // agente pessoal é o respondedor e o robô interno cede (um responde só).
-  // Ativa mas pendente/stale: robô segue, cliente nunca fica sem resposta.
-  // Cadastro/registro seguem normais; só a resposta do roteiro é suprimida.
+  // Doutrina v26 (decisão do João 19/12/2026): sem limitador de carteira —
+  // política ativa EXECUTANDO responde TODO MUNDO que mandar mensagem no
+  // comercial, lead da carteira ou não, contato novo, conhecido, conversa
+  // pessoal ou marcado "não é lead". Agente pessoal é o respondedor e o
+  // robô interno cede (um responde só). Ativa mas pendente/stale: robô
+  // segue nas regras antigas. Travas que ficam: opt-out, horário/tetos/
+  // kill-switch/escopo seguro da política e anti-loop entre números
+  // comerciais da equipe (retorno antecipado acima).
   const agentePrioritario = await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId)
     .catch(() => false)
   const semRoboEfetivo = !!opcoes.semRobo || agentePrioritario
@@ -439,7 +443,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     a.atendimentoAutomatico || a.cadastroAutomatico ? vitrineDaLoja(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: vitrine indisponível'); return undefined }) : undefined,
   ])
   let origem: string | null = null
-  if (!aberta && (a.atendimentoAutomatico || a.cadastroAutomatico)) {
+  if (!aberta && (a.atendimentoAutomatico || a.cadastroAutomatico || agentePrioritario)) {
     if (m.veioDeAnuncio) origem = 'ANUNCIO'
     // Respondeu a uma campanha (Disparo): entra no CRM pelo caminho normal, sem o robô se apresentar.
     // Vem antes do "contato novo": o histórico do WhatsApp pode ainda não mostrar a mensagem da campanha.
@@ -449,6 +453,8 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     // Contato que já conversava com o vendedor e falou em compra: vira lead,
     // mas o robô não se apresenta (o vendedor já conhece a pessoa).
     else if (a.cadastroAutomatico && (dados || temIntencaoDeCompra(m.texto, (vitrine?.motos ?? []).map(x => x.modelo)))) origem = 'INTENCAO'
+    // v26: sem limitador — qualquer remetente vira conversa/gatilho do agente.
+    else if (agentePrioritario) origem = 'RESPOSTA_AUTOMATICA'
   }
   // O roteiro só roda com as respostas ligadas; o cadastro no CRM acontece
   // mesmo com elas pausadas (aí o vendedor atende sozinho, sem conversa aqui).
@@ -503,7 +509,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo, mensagensAvulsas: [], nomeContato, origem: conversa.origem, mensagemGatilhoId: msgGatilho.id }
     }
 
-    if (!origem && !a.cadastroAutomatico) return null
+    if (!origem && !a.cadastroAutomatico && !agentePrioritario) return null
     const marcado = await tx.assistenteContatoIgnorado.findUnique({ where: { assistenteId_numero: { assistenteId: a.id, numero: m.numero } } })
     // "Conversa pessoal" de mais de 90 dias e sem troca recente (origem CONTATO_NOVO confirmou pelo histórico): entra como novo.
     const esquecido = !!marcado && origem === 'CONTATO_NOVO' && pessoalAntigo(marcado, m.instanteMs ?? Date.now())
@@ -515,18 +521,26 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     // é sinalizado na Reativação.
     const pessoal = ignorado?.motivo === 'CONVERSA_PESSOAL'
     const bloqueado = !!ignorado && !pessoal
-    const origemDoCadastro = bloqueado ? null : pessoal ? (origem && origem !== 'CONTATO_NOVO' ? origem : null) : origem
-    const leadId = a.cadastroAutomatico && !bloqueado ? await capturarLead(tx, a, m, origemDoCadastro, dados) : null
+    // v26: conversa pessoal/"não é lead" não barra a resposta automática;
+    // só não captura lead de quem foi marcado como fora do CRM.
+    const origemDoCadastro = agentePrioritario
+      ? (origem ?? 'RESPOSTA_AUTOMATICA')
+      : bloqueado ? null : pessoal ? (origem && origem !== 'CONTATO_NOVO' ? origem : null) : origem
+    // Responder todo mundo não cadastra todo mundo: lead só nasce pelas
+    // origens de sempre; a universal só cria conversa/gatilho do agente.
+    const leadId = a.cadastroAutomatico && !bloqueado && origemDoCadastro !== 'RESPOSTA_AUTOMATICA'
+      ? await capturarLead(tx, a, m, origemDoCadastro, dados) : null
     if (leadId) {
       if (pessoal) await tx.assistenteContatoIgnorado.delete({ where: { id: ignorado!.id } })
       await tx.assistenteContatoForaCrm.deleteMany({ where: { assistenteId: a.id, numero: m.numero } })
     } else if (a.cadastroAutomatico && !ignorado) {
       await registrarForaDoCrm(tx, a, m)
     }
-    if (!roboAtende || ignorado) {
+    if (!roboAtende || (ignorado && !agentePrioritario)) {
       // Lead sem o robô: a conversa fica registrada (aprendizado, sugestões,
-      // follow), já com o vendedor. Conversa pessoal continua de fora.
-      if (leadId) {
+      // follow), já com o vendedor. v26: executando, a conversa nasce mesmo
+      // sem lead (fora da carteira) p/ o agente responder pelo gatilho.
+      if (leadId || agentePrioritario) {
         conversaTocada = (await tx.assistenteConversa.create({
           data: {
             assistenteId: a.id, tipo: 'LEAD', robo: false, status: agentePrioritario ? 'ATIVA' : 'ASSUMIDA', leadId, origem: origemDoCadastro, anuncioId: m.anuncioId, anuncioTitulo: m.tituloAnuncio,
@@ -1116,7 +1130,7 @@ export async function enviarFotoNaConversa(instancia: string | null, conversaId:
 
 // ---------- Fim do roteiro: CRM + aviso ----------
 
-const ROTULO_ORIGEM: Record<string, string> = { ANUNCIO: 'anúncio', GATILHO: 'mensagem de campanha', CONTATO_NOVO: 'contato novo', INTENCAO: 'contato que já conversava e falou em compra', DISPARO: 'resposta a uma campanha do Disparo' }
+const ROTULO_ORIGEM: Record<string, string> = { ANUNCIO: 'anúncio', GATILHO: 'mensagem de campanha', CONTATO_NOVO: 'contato novo', INTENCAO: 'contato que já conversava e falou em compra', DISPARO: 'resposta a uma campanha do Disparo', RESPOSTA_AUTOMATICA: 'mensagem no comercial (resposta automática p/ todo mundo, v26)' }
 
 async function concluirAtendimento(a: AssistenteCompleto, cfg: ConfigAssistente, conversaId: string) {
   const conversa = await prisma.assistenteConversa.findUnique({ where: { id: conversaId } })

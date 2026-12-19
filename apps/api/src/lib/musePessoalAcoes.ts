@@ -1027,9 +1027,10 @@ export async function killSwitchRespostaAutomaticaAgente(
 }
 
 /**
- * Responder automaticamente a uma mensagem do cliente. Só o agente pessoal
- * da própria pessoa (vendedora/supervisor com a chave dela), só conversa da
- * carteira dela, só gatilho que é a última mensagem do cliente sem resposta
+ * Responder automaticamente a uma mensagem no comercial. Só o agente
+ * pessoal da própria pessoa (vendedora/supervisor com a chave dela), só
+ * conversa do número dela — v26: qualquer remetente, lead da carteira ou
+ * não — só gatilho que é a última mensagem do contato sem resposta
  * nossa depois. Exceção v25 p/ o próprio João: a chave do dono/Ultron é o
  * agente pessoal dele, então responde automático SÓ no número dele mesmo —
  * vínculo comprovado no servidor (vendedor com papel DONO ou mesmo e-mail
@@ -1052,7 +1053,7 @@ export async function responderAutomaticoWhatsappAgente(
   if (!conversa) return erro(404, 'Conversa não encontrada no seu acesso.')
   const pessoa = conversa.assistente.vendedorId
   if (!ehDono && pessoa !== ctx.vendedorId) {
-    return erro(404, 'Conversa não encontrada na sua carteira.')
+    return erro(404, 'Conversa não encontrada no seu número comercial.')
   }
   if (ehDono) {
     const [donoLoja, donoNumero] = await Promise.all([
