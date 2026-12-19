@@ -235,13 +235,13 @@ test('ativa mas stale (v25): pendente não executa, robô não cede, estado hone
   assert.equal(estadoExecucaoRespostaAuto(null, true, {}), 'SEM_POLITICA')
 })
 
-test('Doutrina v26 publicada no código, super prompt e OpenAPI', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 26)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 26)
+test('Doutrina v27 publicada no código, super prompt e OpenAPI', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 27)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 27)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /v26/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /sem limitador de carteira/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /sem autorização individual/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v26/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v27/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem limitador de carteira/i)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /qualquer remetente/i)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /resposta-automatica\/ativar-todos/)
@@ -251,8 +251,8 @@ test('Doutrina v26 publicada no código, super prompt e OpenAPI', () => {
     info: { version: string; description: string }
     paths: Record<string, unknown>
   }
-  assert.equal(api.info.version, '26.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v26/)
+  assert.equal(api.info.version, '27.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v27/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica'])
   // ativar-todos é somenteDono: só aparece no OpenAPI da chave do dono.
   const apiDono = openApiPonteMuse('DONO') as { paths: Record<string, unknown> }

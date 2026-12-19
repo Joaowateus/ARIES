@@ -49,7 +49,8 @@ import { MotoVitrine, acharMotos, nomeDaMoto } from './assistenteVitrine'
 import { interpretarPergunta } from './assistentePessoal'
 import { leadsEsperando, primeiroNomeVendedor, responderPergunta, resumoDoDia, tempoDesde as tempoDesdePessoal } from './assistentePessoalDados'
 import { pl } from './formato'
-import { agenteRespondeSozinhoAgora, concluirClaim, reivindicarResposta } from './respostaAutomatica'
+import { agenteRespondeSozinhoAgora, avisarRespostaAutomatica, concluirClaim, contagensRespostaAuto, lerPoliticaRespostaAuto, reivindicarResposta } from './respostaAutomatica'
+import { gerarRespostaRapida, type RespostaRapida } from './respostaRapidaRegras'
 
 export const STATUS_ABERTOS = ['ATIVA', 'AGUARDANDO_VENDEDOR', 'ASSUMIDA']
 // Mais velha que isso o robô não responde (servidor fora do ar, reentrega);
@@ -406,7 +407,7 @@ async function tratarMensagemDoVendedor(a: AssistenteCompleto, m: MensagemWhatsa
 
 // ---------- Contato escreveu ----------
 
-interface AcaoPendente { conversaId: string; jid: string; passo: PassoRoteiro | null; mensagensAvulsas: string[]; nomeContato: string; origem: string | null; mensagemGatilhoId: string | null }
+interface AcaoPendente { conversaId: string; jid: string; passo: PassoRoteiro | null; mensagensAvulsas: string[]; nomeContato: string; origem: string | null; mensagemGatilhoId: string | null; rapida?: RespostaRapida | null }
 
 async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsapp, opcoes: { semRobo?: boolean } = {}) {
   if (await jaRegistrada(m.id)) return
@@ -485,6 +486,19 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       const estado: EstadoRoteiro = { etapa: conversa.etapaRoteiro, respostas: (conversa.respostas ?? {}) as Record<string, string> }
       if (dados) await aplicarDadosDoCliente(tx, { usuarioId: a.vendedor.usuarioId, conversaId: conversa.id, leadId: conversa.leadId, bancos: vitrine?.simulacao?.bancos ?? [], dados })
       if (conversa.status !== 'ATIVA' || !a.atendimentoAutomatico || semRoboEfetivo || conversa.pausadoEm) {
+        // v27 (decisão do João 19/12/2026): executando, a primeira resposta
+        // sai do servidor em segundos (alvo 5-15s), sem esperar a cadência
+        // do agente pessoal; ele é avisado e continua a conversa. Opt-out
+        // (followParado/desiste), pausado e conversa assumida nunca recebem.
+        if (agentePrioritario && !opcoes.semRobo && conversa.status === 'ATIVA' && !conversa.pausadoEm
+          && !conversa.followParado && m.ehTexto && !desiste(m.texto)) {
+          await tx.assistenteConversa.update({ where: { id: conversa.id }, data: base })
+          const rapida = gerarRespostaRapida({
+            texto: m.texto, nomeContato: m.nomePerfil ?? conversa.nomeContato,
+            nomeVendedor: a.vendedor.nome, conversaNova: false,
+          })
+          return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo: null, mensagensAvulsas: [rapida.texto], nomeContato: m.nomePerfil ?? conversa.nomeContato, origem: conversa.origem, mensagemGatilhoId: msgGatilho.id, rapida }
+        }
         // Mensagem que o robô perdeu (chegou atrasada): a conversa passa para o vendedor.
         const passa = opcoes.semRobo && conversa.status === 'ATIVA'
         await tx.assistenteConversa.update({ where: { id: conversa.id }, data: { ...base, ...(passa && { status: 'AGUARDANDO_VENDEDOR', aguardandoVendedorEm: new Date() }) } })
@@ -551,6 +565,19 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
           select: { id: true },
         })).id
         if (dados) await aplicarDadosDoCliente(tx, { usuarioId: a.vendedor.usuarioId, conversaId: conversaTocada, leadId, bancos: vitrine?.simulacao?.bancos ?? [], dados })
+        // v27: primeira resposta imediata do servidor (segundos), claim
+        // único e aviso ao agente pessoal; ele continua a conversa.
+        if (agentePrioritario && !opcoes.semRobo && m.ehTexto && !desiste(m.texto)) {
+          const msgGatilho = await tx.assistenteMensagem.findFirst({
+            where: { conversaId: conversaTocada, remetente: 'CONTATO' },
+            orderBy: { criadoEm: 'desc' }, select: { id: true },
+          })
+          const rapida = gerarRespostaRapida({
+            texto: m.texto, nomeContato: m.nomePerfil,
+            nomeVendedor: a.vendedor.nome, conversaNova: true,
+          })
+          return { conversaId: conversaTocada, jid: m.jid, passo: null, mensagensAvulsas: [rapida.texto], nomeContato: m.nomePerfil ?? formatarTelefone(m.numero), origem: origemDoCadastro, mensagemGatilhoId: msgGatilho?.id ?? null, rapida }
+        }
       }
       return null
     }
@@ -572,6 +599,22 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     return { conversaId: criada.id, jid: m.jid, passo, mensagensAvulsas: [], nomeContato, origem, mensagemGatilhoId: msgGatilho?.id ?? null }
   })
 
+  if (acao?.rapida) {
+    // Tetos da política valem também para a resposta rápida do servidor:
+    // estourou, nada sai sozinho e o agente pessoal escala/avisa.
+    const politica = await lerPoliticaRespostaAuto(a.vendedor.usuarioId, a.vendedorId).catch(() => null)
+    const contagens = await contagensRespostaAuto({
+      usuarioId: a.vendedor.usuarioId, pessoa: a.vendedorId, conversaId: acao.conversaId,
+      inicioDia: inicioDoDiaBrasilia(new Date()),
+    }).catch(() => null)
+    if (!politica || !contagens
+      || contagens.ultimaHora >= politica.tetoHora
+      || contagens.hoje >= politica.tetoDia
+      || contagens.conversaHoje >= politica.tetoConversaDia) {
+      logger.info({ conversaId: acao.conversaId }, 'assistente: resposta rápida barrada por teto da política')
+      acao = null
+    }
+  }
   if (acao) {
     const textos = acao.passo ? acao.passo.mensagens : acao.mensagensAvulsas
     // Claim único por gatilho (v24/v25): se o agente pessoal já reivindicou/
@@ -590,8 +633,18 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
         claimRoboId = claim.claim.id
       }
     }
-    if (acao) await enviarDoAssistente(a, cfg, acao.conversaId, acao.jid, textos, acao.passo?.midias)
-    if (acao && claimRoboId) await concluirClaim(claimRoboId, 'ENVIADA')
+    // Rápida: "digitando" curto (alvo total 5-15s), nunca o atraso do roteiro.
+    if (acao) await enviarDoAssistente(a, acao.rapida ? { ...cfg, atrasoSegundos: Math.min(cfg.atrasoSegundos || 3, 3) } : cfg, acao.conversaId, acao.jid, textos, acao.passo?.midias)
+    if (acao && claimRoboId) await concluirClaim(claimRoboId, acao.rapida?.escalar ? 'ESCALADA' : 'ENVIADA', acao.rapida?.motivoEscalacao ? { motivo: acao.rapida.motivoEscalacao } : {})
+    if (acao?.rapida) {
+      await avisarRespostaAutomatica({
+        usuarioId: a.vendedor.usuarioId, pessoa: a.vendedorId, conversaId: acao.conversaId,
+        claimId: claimRoboId, estado: acao.rapida.escalar ? 'ESCALADA' : 'ENVIADA',
+        detalhe: acao.rapida.escalar
+          ? `Resposta rápida do servidor em segundos acolheu e escalou (${acao.rapida.motivoEscalacao}); assuma a conversa agora.`
+          : 'Resposta rápida do servidor em segundos acolheu/qualificou; continue a conversa a partir dela, sem repetir a saudação.',
+      }).catch(() => undefined)
+    }
     if (acao?.passo?.desfecho === 'DESISTIU') {
       await anotarDesistencia(acao.conversaId).catch(e => logger.error({ err: e }, 'assistente: falha ao anotar desistência no lead'))
     } else if (acao?.passo?.desfecho) {
