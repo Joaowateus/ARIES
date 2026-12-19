@@ -408,7 +408,7 @@ export async function reivindicarResposta(args: {
     const claim = await prisma.respostaAutomaticaClaim.create({
       data: dados, select: selectClaim,
     }) as ClaimLinha
-    return { ok: true, claim, reaproveitado: false, concluidoAgora: entrada.status !== 'REIVINDICADA' }
+    return { ok: true, claim, reaproveitado: false }
   } catch {
     // Unicidade do gatilho (ou da idempotência): lê o vencedor e decide.
   }
@@ -520,7 +520,7 @@ export async function registrarClaimMotor(args: {
     const claim = await prisma.respostaAutomaticaClaim.create({
       data: dados, select: selectClaim,
     }) as ClaimLinha
-    return { ok: true, claim, reaproveitado: false }
+    return { ok: true, claim, reaproveitado: false, concluidoAgora: entrada.status !== 'REIVINDICADA' }
   } catch {
     // Unicidade (mensagem externa, gatilho ou idempotência): lê o vencedor.
   }
