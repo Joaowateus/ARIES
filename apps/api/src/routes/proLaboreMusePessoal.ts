@@ -68,8 +68,9 @@ import {
   lerConhecimentoIndicadores, lerConhecimentoVerbeteVersoes,
 } from '../lib/musePessoalConhecimento'
 import {
-  atualizarStatusTwilioSinal, definirKillSwitchLigacaoSinal, depsLigacaoSinalPadrao,
-  dispararLigacaoSinal, statusLigacaoSinal,
+  atualizarStatusTwilioSinal, consultarLigacaoSinal, definirKillSwitchLigacaoSinal,
+  depsLigacaoSinalPadrao, dispararLigacaoSinal, reivindicarLigacaoMotor,
+  reportarLigacaoMotor, statusLigacaoSinal,
 } from '../lib/ligacaoSinal'
 import {
   TWIML_LIGACAO_SINAL, assinaturaTwilioValida, configTwilio, tokenWebhookValido,
@@ -1727,12 +1728,11 @@ router.post('/muse-pessoal/acoes/social/conversas/:id/responder', ...basePonte, 
   await responderAcao(req, res, 'acoes/social/conversas/responder', () => responderConversaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
 })
 
-// Ligação-sinal só equipe, só dono/Ultron (Doutrina v17): chamada
-// perdida/alerta gratuita de teste. Mock por padrão (simula, registra,
-// zero ligação real/custo); Twilio só com env completa. Cliente/lead/
-// telefone livre nunca entram — destino é pessoaId da equipe ativa e o
-// número sai do vínculo existente. Tetos duros, kill-switch e
-// idempotência no serviço; bloqueio também fica registrado.
+// Ligação (Doutrina v22): WhatsApp REAL por fila do motor Baileys na VM do
+// Ultron (PENDENTE_MOTOR; worker reivindica/reporta pela chave do dono).
+// Stub Evolution desativado: OFERTADA nunca mais nasce, nenhuma mensagem
+// substitui o toque. Twilio/mock só equipe/dono. Telefone livre nunca
+// entra; opt-out, própria carteira, kill-switch e idempotência no serviço.
 router.post('/muse-pessoal/acoes/ligacao-sinal', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
   await responderAcao(req, res, 'acoes/ligacao-sinal', () => dispararLigacaoSinal(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
 })
@@ -1745,6 +1745,18 @@ router.get('/muse-pessoal/acoes/ligacao-sinal', ...basePonte, exigeAba('central-
 router.get('/muse-pessoal/acoes/ligacao-sinal/status', ...basePonte, exigeAba('central-ultron'), lerStatusLigacaoSinal)
 router.post('/muse-pessoal/acoes/ligacao-sinal/kill-switch', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
   await responderAcao(req, res, 'acoes/ligacao-sinal/kill-switch', () => definirKillSwitchLigacaoSinal(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+// Worker do motor (v22, só chave do dono/Ultron): claim devolve o destino
+// resolvido p/ discar no motor da vendedora/dono; report grava estado real.
+router.post('/muse-pessoal/acoes/ligacao-sinal/worker/claim', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal/worker/claim', () => reivindicarLigacaoMotor(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+router.post('/muse-pessoal/acoes/ligacao-sinal/worker/:id/report', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal/worker/report', () => reportarLigacaoMotor(req.musePessoal!, String(req.params.id), req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+// Consulta de uma solicitação (dono qualquer; vendedora só as dela).
+router.get('/muse-pessoal/acoes/ligacao-sinal/:id', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal/consulta', () => consultarLigacaoSinal(req.musePessoal!, String(req.params.id), depsLigacaoSinalPadrao()))
 })
 
 // Webhook de status do Twilio (sem chave pessoal: quem autentica é o token
@@ -1790,7 +1802,7 @@ router.post('/ligacao-sinal/twilio/status', limiteWebhookSinal, urlencoded({ ext
 })
 
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10); ligação-sinal em POST /acoes/ligacao-sinal (Doutrina v20: dono amplo/Twilio só equipe; vendedora só WhatsApp de emergência p/ própria carteira).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10); ligação em POST /acoes/ligacao-sinal (Doutrina v22: WhatsApp real por fila PENDENTE_MOTOR do motor, dono amplo/Twilio só equipe, vendedora só própria carteira; worker claim/report só chave do dono).' })
 })
 
 export default router

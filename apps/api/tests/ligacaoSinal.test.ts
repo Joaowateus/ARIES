@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import {
   dispararLigacaoSinal, definirKillSwitchLigacaoSinal, statusLigacaoSinal,
-  atualizarStatusTwilioSinal, type DepsLigacaoSinal, type RegistroLigacaoSinal,
+  atualizarStatusTwilioSinal, consultarLigacaoSinal, reivindicarLigacaoMotor,
+  reportarLigacaoMotor, type DepsLigacaoSinal, type RegistroLigacaoSinal,
   type RepoLigacaoSinal, type ResultadoDestino,
 } from '../src/lib/ligacaoSinalCore'
 import {
@@ -38,15 +39,15 @@ function repoMemoria() {
       const ultimo = contam
         .filter(r => r.pessoaDestino === pessoaDestino && r.motivo === motivo)
         .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
-      const whats = contam.filter(r => r.provedor === 'WHATSAPP_EVOLUTION')
+      const whats = contam.filter(r => (r.provedor === 'WHATSAPP_REAL' || r.provedor === 'WHATSAPP_EVOLUTION'))
       const ultimoW = whats
         .filter(r => r.pessoaDestino === pessoaDestino && r.motivo === motivo)
         .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
       return {
         pessoaDia: doDia.filter(r => r.pessoaDestino === pessoaDestino).length,
         totalDia: doDia.length,
-        whatsappPessoaDia: doDia.filter(r => r.provedor === 'WHATSAPP_EVOLUTION' && r.pessoaDestino === pessoaDestino).length,
-        whatsappTotalDia: doDia.filter(r => r.provedor === 'WHATSAPP_EVOLUTION').length,
+        whatsappPessoaDia: doDia.filter(r => (r.provedor === 'WHATSAPP_REAL' || r.provedor === 'WHATSAPP_EVOLUTION') && r.pessoaDestino === pessoaDestino).length,
+        whatsappTotalDia: doDia.filter(r => (r.provedor === 'WHATSAPP_REAL' || r.provedor === 'WHATSAPP_EVOLUTION')).length,
         whatsappUltimoMesmoMotivoEm: ultimoW?.criadoEm ?? null,
         trialTotal: registros.filter(r =>
           r.usuarioId === usuarioId && r.provedor === 'TWILIO' && ESTADOS_TRIAL.includes(r.estado as never)).length,
@@ -68,6 +69,18 @@ function repoMemoria() {
     historico: async (usuarioId, limite) =>
       registros.filter(r => r.usuarioId === usuarioId).slice(-limite).reverse(),
     buscarPorProvedorRef: async ref => registros.find(r => r.provedorRefId === ref) ?? null,
+    buscarPorId: async (usuarioId, id) =>
+      registros.find(r => r.usuarioId === usuarioId && r.id === id) ?? null,
+    candidatosMotor: async (usuarioId, motores, agora, limite) => registros
+      .filter(r => r.usuarioId === usuarioId && r.provedor === 'WHATSAPP_REAL'
+        && (r.estado === 'PENDENTE_MOTOR'
+          || (r.estado === 'REIVINDICADA_MOTOR'
+            && new Date(String((r.detalhe as { leaseAte?: string })?.leaseAte ?? 0)).getTime() <= agora.getTime()))
+        && (!motores.length || motores.includes(String((r.detalhe as { motorPessoa?: string })?.motorPessoa ?? r.criadoPorPessoa))))
+      .slice(0, limite),
+    contarFilaMotor: async usuarioId => Object.fromEntries(
+      [...new Set(registros.filter(r => r.usuarioId === usuarioId && r.provedor === 'WHATSAPP_REAL').map(r => r.estado))]
+        .map(e => [e, registros.filter(r => r.usuarioId === usuarioId && r.provedor === 'WHATSAPP_REAL' && r.estado === e).length])),
   }
   return { repo, registros }
 }
@@ -313,29 +326,33 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
   assert.equal(normalizarTelefoneBR(null), null)
 })
 
-test('v21 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill só dono', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 20)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 20)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v21 — sinal WhatsApp sem teto para Ellen e Naiza/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v21/)
+test('v22 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill/worker só dono', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 22)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 22)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v22 — ligação WhatsApp REAL por fila do motor/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v22/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /21\. LIGAÇÃO WHATSAPP REAL/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /PENDENTE_MOTOR/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /20\. SINAL WHATSAPP LIBERADO PARA A VENDEDORA/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /NÃO dispara ligação/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sinal não confirma nada/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /OFERTADA não é TOCANDO nem ATENDIDA/)
-  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Sinal WhatsApp liberado para a vendedora (v20')))
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /nunca OFERTADA/)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Ligação WhatsApp real por fila do motor (v22')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
-  assert.match(aba?.descricao ?? '', /Sinal WhatsApp da vendedora sem teto \(v21\)/)
-  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v21')))
+  assert.match(aba?.descricao ?? '', /Ligação WhatsApp real \(v22\)/)
+  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v22')))
 
   const apiDono = openApiPonteMuse('DONO') as any
   assert.equal(apiDono.info.version, '20.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v21 \(sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
+  assert.match(apiDono.info.description, /Doutrina ARIES v22 \(ligação WhatsApp REAL por fila do motor/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.deepEqual(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-papeis'], ['DONO', 'VENDEDOR'])
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'].post)
   const corpo = apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post.requestBody.content['application/json'].schema
-  assert.deepEqual(Object.keys(corpo.properties).sort(), ['canal', 'clienteId', 'conversaId', 'emergencia', 'idempotenciaChave', 'leadId', 'motivo', 'pessoaId'])
+  assert.deepEqual(Object.keys(corpo.properties).sort(), ['canal', 'clienteId', 'conversaId', 'emergencia', 'enviarMensagemPosLigacao', 'idempotenciaChave', 'leadId', 'mensagemPosLigacao', 'motivo', 'pessoaId'])
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/claim'].post)
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/{id}/report'].post)
   assert.equal(corpo.additionalProperties, false)
 
   // Vendedora lista só o POST do sinal (sem status/kill-switch/diretiva).
@@ -343,6 +360,7 @@ test('v21 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/
   assert.ok(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.equal(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'], undefined)
   assert.equal(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'], undefined)
+  assert.equal(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/claim'], undefined)
   assert.ok(escritasPonteMuse('VENDEDOR').some(o => o.caminho.endsWith('/acoes/ligacao-sinal')))
   assert.ok(!escritasPonteMuse('VENDEDOR').some(o => o.metodo === 'POST' && o.caminho.endsWith('/diretivas')))
 
@@ -356,7 +374,7 @@ test('v21 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/
 })
 
 
-test('v18 WhatsApp emergência: exige emergencia:true, só dono, OFERTADA sem confirmar atendimento', async () => {
+test('v22 legado Evolution migra p/ fila: exige emergencia:true, nasce PENDENTE_MOTOR, nunca OFERTADA nem mensagem', async () => {
   const { repo, registros } = repoMemoria()
   let chamou = 0
   const d = deps(repo, {
@@ -374,23 +392,24 @@ test('v18 WhatsApp emergência: exige emergencia:true, só dono, OFERTADA sem co
   const ok = await dispararLigacaoSinal(DONO,
     { pessoaId: 'EQUIPE', motivo: 'EMERGENCIA', idempotenciaChave: 'whats-dono-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
   assert.equal(ok.status, 201)
-  assert.equal(chamou, 1)
+  assert.equal(chamou, 0) // stub Evolution nunca é chamado
   if (ok.ok) {
-    assert.equal(ok.dados.estado, 'OFERTADA')
-    assert.equal(ok.dados.provedor, 'WHATSAPP_EVOLUTION')
-    assert.match(String(ok.dados.aviso), /não confirma que tocou/)
+    assert.equal(ok.dados.estado, 'PENDENTE_MOTOR')
+    assert.equal(ok.dados.provedor, 'WHATSAPP_REAL')
+    assert.match(String(ok.dados.aviso), /ainda NÃO tocou/)
   }
-  // v21: sem teto — segundo sinal no mesmo dia/mesma pessoa também oferta.
+  // v21/v22: sem teto — segunda solicitação no mesmo dia também enfileira.
   const segundo = await dispararLigacaoSinal(DONO,
     { pessoaId: 'EQUIPE', motivo: 'OUTRA', idempotenciaChave: 'whats-dono-2', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
-  assert.equal(chamou, 2)
-  if (segundo.ok) assert.equal(segundo.dados.estado, 'OFERTADA')
-  assert.equal(registros.filter(r => r.estado === 'OFERTADA').length, 2)
+  assert.equal(chamou, 0)
+  if (segundo.ok) assert.equal(segundo.dados.estado, 'PENDENTE_MOTOR')
+  assert.equal(registros.filter(r => r.estado === 'OFERTADA').length, 0)
+  assert.equal(registros.filter(r => r.estado === 'PENDENTE_MOTOR').length, 2)
   assert.equal(registros.filter(r => r.estado === 'BLOQUEADA_TETO').length, 0)
   const status = await statusLigacaoSinal(DONO, 10, d)
   if (status.ok) {
-    const w = status.dados.whatsappEmergencia as { configurado: boolean }
-    assert.equal(w.configurado, true)
+    const w = status.dados.whatsappReal as { filaMotor: Record<string, number> }
+    assert.equal(w.filaMotor.PENDENTE_MOTOR, 2)
     assert.equal(status.dados.canalOficial, 'TWILIO')
   }
 })
@@ -408,7 +427,7 @@ test('v18 WhatsApp emergência: kill-switch env próprio bloqueia sem ofertar', 
   if (r.ok) assert.equal(r.dados.estado, 'BLOQUEADA_KILLSWITCH')
 })
 
-test('v19 lead pelo WhatsApp emergência: OFERTADA; Twilio para lead recusado sem registrar', async () => {
+test('v22 lead pelo WhatsApp real: PENDENTE_MOTOR; Twilio para lead recusado sem registrar', async () => {
   const { repo, registros } = repoMemoria()
   let chamou = 0
   const d = deps(repo, {
@@ -422,9 +441,9 @@ test('v19 lead pelo WhatsApp emergência: OFERTADA; Twilio para lead recusado se
   const ok = await dispararLigacaoSinal(DONO,
     { leadId: 'lead1', motivo: 'TESTE', idempotenciaChave: 'lead-whats-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
   assert.equal(ok.status, 201)
-  assert.equal(chamou, 1)
+  assert.equal(chamou, 0)
   if (ok.ok) {
-    assert.equal(ok.dados.estado, 'OFERTADA')
+    assert.equal(ok.dados.estado, 'PENDENTE_MOTOR')
     assert.equal((ok.dados.detalhe as { tipoDestino?: string }).tipoDestino, 'LEAD')
   }
 })
@@ -433,10 +452,10 @@ test('v19 lead pelo WhatsApp emergência: OFERTADA; Twilio para lead recusado se
 const VENDEDORA = { usuarioId: 'loja1', pessoaChave: 'vendedora1', papel: 'VENDEDOR' }
 const pedidoVend = (chave: string, extra: Record<string, unknown> = {}) => ({
   leadId: 'lead1', motivo: 'LEAD_SEM_RESPOSTA', idempotenciaChave: chave,
-  canal: 'WHATSAPP_EVOLUTION', emergencia: true, ...extra,
+  canal: 'WHATSAPP_REAL', ...extra,
 })
 
-test('v20 vendedora própria carteira: lead/cliente/conversa OFERTADA com auditoria de quem disparou', async () => {
+test('v22 vendedora própria carteira: lead/cliente/conversa PENDENTE_MOTOR com auditoria, sem Evolution/mensagem', async () => {
   assert.equal(podeSinalWhatsappVendedora('VENDEDOR', 'vendedora1'), true)
   assert.equal(podeSinalWhatsappVendedora('VENDEDOR', 'EQUIPE'), false)
   assert.equal(podeSinalWhatsappVendedora('SUPERVISOR', 'vendedora1'), false)
@@ -449,35 +468,35 @@ test('v20 vendedora própria carteira: lead/cliente/conversa OFERTADA com audito
   const lead = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-1'), d)
   assert.equal(lead.status, 201)
   if (lead.ok) {
-    assert.equal(lead.dados.estado, 'OFERTADA')
+    assert.equal(lead.dados.estado, 'PENDENTE_MOTOR')
     assert.equal(lead.dados.criadoPorPessoa, 'vendedora1')
     assert.equal(lead.dados.criadoPorPapel, 'VENDEDOR')
-    assert.match(String(lead.dados.aviso), /não confirma que tocou/)
+    assert.match(String(lead.dados.aviso), /ainda NÃO tocou/)
   }
   assert.equal(registros[0].criadoPorPessoa, 'vendedora1')
   assert.equal((registros[0].detalhe as { disparadoPorPessoa?: string }).disparadoPorPessoa, 'vendedora1')
-  assert.deepEqual(origens[0], VENDEDORA)
-  // Idempotência dela: repetir não reoferta; dono reusando a chave dela = conflito.
+  assert.equal(origens.length, 0) // nenhuma oferta/mensagem Evolution
+  // Idempotência dela: repetir não reenfileira; dono reusando a chave dela = conflito.
   const repetido = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-1'), d)
   assert.equal(repetido.ok && repetido.dados.idempotente, true)
-  assert.equal(origens.length, 1)
+  assert.equal(origens.length, 0)
   const donoMesmaChave = await dispararLigacaoSinal(DONO, pedidoVend('vend-lead-1'), d)
   assert.equal(donoMesmaChave.status, 409)
-  // v21: sem teto para a vendedora — segunda ligação no mesmo dia oferta.
+  // v21/v22: sem teto para a vendedora — segunda/terceira enfileiram.
   const segundo = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-2', { motivo: 'OUTRO' }), d)
-  assert.equal(segundo.ok && segundo.dados.estado, 'OFERTADA')
+  assert.equal(segundo.ok && segundo.dados.estado, 'PENDENTE_MOTOR')
   const terceiro = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-3', { motivo: 'OUTRO' }), d)
-  assert.equal(terceiro.ok && terceiro.dados.estado, 'OFERTADA')
-  assert.equal(origens.length, 3)
+  assert.equal(terceiro.ok && terceiro.dados.estado, 'PENDENTE_MOTOR')
+  assert.equal(origens.length, 0)
 
   const b = repoMemoria()
   const db = deps(b.repo, { dispararWhatsappEmergencia: async () => ({ ok: true, mensagemEnviada: true }) })
   const cliente = await dispararLigacaoSinal(VENDEDORA,
-    { clienteId: 'cliente1', motivo: 'TESTE', idempotenciaChave: 'vend-cliente-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, db)
-  assert.equal(cliente.ok && cliente.dados.estado, 'OFERTADA')
+    { clienteId: 'cliente1', motivo: 'TESTE', idempotenciaChave: 'vend-cliente-1', canal: 'WHATSAPP_REAL' }, db)
+  assert.equal(cliente.ok && cliente.dados.estado, 'PENDENTE_MOTOR')
   const conversa = await dispararLigacaoSinal(VENDEDORA,
-    { conversaId: 'conversa1', motivo: 'TESTE', idempotenciaChave: 'vend-conversa-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, db)
-  assert.equal(conversa.ok && conversa.dados.estado, 'OFERTADA')
+    { conversaId: 'conversa1', motivo: 'TESTE', idempotenciaChave: 'vend-conversa-1', canal: 'WHATSAPP_REAL' }, db)
+  assert.equal(conversa.ok && conversa.dados.estado, 'PENDENTE_MOTOR')
 })
 
 test('v20 carteira alheia 403, Twilio/equipe/telefone livre recusados, status/kill só dono', async () => {
@@ -489,7 +508,7 @@ test('v20 carteira alheia 403, Twilio/equipe/telefone livre recusados, status/ki
   for (const body of [
     pedidoVend('vend-twilio-1', { canal: 'TWILIO' }),
     { leadId: 'lead1', motivo: 'TESTE', idempotenciaChave: 'vend-sem-canal-1' },
-    pedidoVend('vend-sem-flag-1', { emergencia: false }),
+    pedidoVend('vend-sem-flag-1', { canal: 'WHATSAPP_EVOLUTION' }),
     { pessoaId: 'EQUIPE', motivo: 'TESTE', idempotenciaChave: 'vend-equipe-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true },
     { pessoaId: 'vendedora2', motivo: 'TESTE', idempotenciaChave: 'vend-colega-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true },
   ]) assert.equal((await dispararLigacaoSinal(VENDEDORA, body, d)).status, 403, JSON.stringify(body))
@@ -511,4 +530,64 @@ test('v20 kill-switch barra vendedora registrando bloqueio com auditoria', async
   assert.equal(chamou, 0)
   assert.equal(r.ok && r.dados.estado, 'BLOQUEADA_KILLSWITCH')
   assert.equal(registros[0].criadoPorPapel, 'VENDEDOR')
+})
+
+test('v22 worker claim/report: só dono, estados reais, mensagem pós só explícita após terminal', async () => {
+  const { repo, registros } = repoMemoria()
+  const mensagens: string[] = []
+  const d = deps(repo, {
+    enviarMensagemPosLigacao: async (_u, _dest, texto) => { mensagens.push(texto); return { ok: true, mensagemEnviada: true } },
+  })
+  const criada = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-motor-1', {
+    enviarMensagemPosLigacao: true, mensagemPosLigacao: 'Tentei te ligar agora, me chama aqui.',
+  }), d)
+  assert.equal(criada.ok && criada.dados.estado, 'PENDENTE_MOTOR')
+  const id = criada.ok ? String(criada.dados.id) : ''
+  assert.equal(mensagens.length, 0)
+  // Vendedora não reivindica nem reporta; dono reivindica p/ o motor dela.
+  assert.equal((await reivindicarLigacaoMotor(VENDEDORA, { workerId: 'w1' }, d)).status, 403)
+  const claim = await reivindicarLigacaoMotor(DONO, { workerId: 'ultron-vm', motores: ['vendedora1'] }, d)
+  assert.equal(claim.ok, true)
+  const trabalho = claim.ok ? claim.dados.trabalho as Record<string, unknown> : null
+  assert.equal(trabalho?.id, id)
+  assert.equal(trabalho?.motorPessoa, 'vendedora1')
+  assert.equal(trabalho?.telefoneDestinoE164, '+5591987654322')
+  assert.equal(registros[0].estado, 'REIVINDICADA_MOTOR')
+  // Segundo claim: fila vazia (lease vigente).
+  const claim2 = await reivindicarLigacaoMotor(DONO, { workerId: 'ultron-vm', motores: ['vendedora1'] }, d)
+  assert.equal(claim2.ok && claim2.dados.trabalho, null)
+  // Report TOCANDO (sem mensagem ainda) -> ATENDIDA terminal (mensagem sai).
+  const tocando = await reportarLigacaoMotor(DONO, id,
+    { workerId: 'ultron-vm', estado: 'TOCANDO', states: ['connecting', 'ringing'], tocou: true, callId: 'call-1' }, d)
+  assert.equal(tocando.ok && tocando.dados.estado, 'TOCANDO')
+  assert.equal(mensagens.length, 0)
+  const atendida = await reportarLigacaoMotor(DONO, id,
+    { workerId: 'ultron-vm', estado: 'ATENDIDA', states: ['connecting', 'ringing', 'active'], endReason: 'hangup', tocou: true }, d)
+  assert.equal(atendida.ok && atendida.dados.estado, 'ATENDIDA')
+  assert.deepEqual(mensagens, ['Tentei te ligar agora, me chama aqui.'])
+  // Terminal não regride; OFERTADA é recusada como report.
+  const regressao = await reportarLigacaoMotor(DONO, id, { workerId: 'ultron-vm', estado: 'SEM_RESPOSTA' }, d)
+  assert.equal(regressao.ok && regressao.dados.estado, 'ATENDIDA')
+  assert.equal((await reportarLigacaoMotor(DONO, id, { workerId: 'ultron-vm', estado: 'OFERTADA' }, d)).status, 400)
+  // Consulta: vendedora dona do pedido vê; outra não.
+  assert.equal((await consultarLigacaoSinal(VENDEDORA, id, d)).status, 200)
+  assert.equal((await consultarLigacaoSinal({ ...VENDEDORA, pessoaChave: 'vendedora2' }, id, d)).status, 404)
+})
+
+test('v22 sem mensagem explícita nenhuma mensagem sai; texto sem flag é erro', async () => {
+  const { repo } = repoMemoria()
+  const mensagens: string[] = []
+  const d = deps(repo, {
+    enviarMensagemPosLigacao: async (_u, _dest, texto) => { mensagens.push(texto); return { ok: true } },
+  })
+  const semFlag = await dispararLigacaoSinal(VENDEDORA,
+    pedidoVend('vend-msg-1', { mensagemPosLigacao: 'oi' }), d)
+  assert.equal(semFlag.status, 400)
+  const criada = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-msg-2'), d)
+  const id = criada.ok ? String(criada.dados.id) : ''
+  await reivindicarLigacaoMotor(DONO, { workerId: 'ultron-vm' }, d)
+  const fim = await reportarLigacaoMotor(DONO, id,
+    { workerId: 'ultron-vm', estado: 'SEM_RESPOSTA', states: ['ringing', 'timeout'], endReason: 'timeout', tocou: true }, d)
+  assert.equal(fim.ok && fim.dados.estado, 'SEM_RESPOSTA')
+  assert.equal(mensagens.length, 0)
 })

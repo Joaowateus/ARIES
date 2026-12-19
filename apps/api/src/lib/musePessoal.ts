@@ -79,7 +79,9 @@ export function pessoaSolicitadaConfere(pessoaDaChave: string, solicitada: unkno
  * link morreria. Só estes dois campos passam intactos — são temporários
  * (15 min), de uma mídia só, e nunca carregam segredo nem dado de cliente.
  */
-const CAMPOS_LINK_PREVIA = new Set(['previaUrl', 'capaPreviaUrl'])
+// telefoneDestinoE164 (v22): só aparece no claim do worker do motor, que
+// exige a chave do dono/Ultron — é o número que o motor vai discar.
+const CAMPOS_LINK_PREVIA = new Set(['previaUrl', 'capaPreviaUrl', 'telefoneDestinoE164'])
 
 /** Mascara P1 em toda string da resposta, em qualquer profundidade. */
 export function mascararProfundo<T>(valor: T): T {
