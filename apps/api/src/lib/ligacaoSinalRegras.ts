@@ -44,6 +44,8 @@ export const ESTADOS_QUE_CONTAM: EstadoLigacaoSinal[] = [
   'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
 ]
 /** Discagem real que consome o trial (mock e falha pré-discagem não consomem). */
+/** Canal WhatsApp: falha pré-oferta não consome o teto de emergência. */
+export const ESTADOS_WHATSAPP_CONTAM: EstadoLigacaoSinal[] = ['DISCANDO', 'OFERTADA']
 export const ESTADOS_TRIAL: EstadoLigacaoSinal[] = [
   'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
 ]

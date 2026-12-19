@@ -4,7 +4,7 @@
 // (travas, tetos, mock/Twilio, webhook) mora em ligacaoSinalCore.ts.
 import { prisma } from './prisma'
 import { enviarTexto, evolutionConfigurada, ofertarChamadaSinalWhatsapp } from './whatsappEvolution'
-import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, normalizarTelefoneBR } from './ligacaoSinalRegras'
+import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, ESTADOS_WHATSAPP_CONTAM, normalizarTelefoneBR } from './ligacaoSinalRegras'
 import type {
   DepsLigacaoSinal, RepoLigacaoSinal, ResultadoDestino,
 } from './ligacaoSinalCore'
@@ -50,12 +50,12 @@ function repoComCliente(cliente: ClienteSinal, raiz: RepoLigacaoSinal): RepoLiga
             })
           : Promise.resolve(null),
         pessoaDestino
-          ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] }, criadoEm: { gte: inicioDia } } })
+          ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } })
           : Promise.resolve(0),
-        cliente.ligacaoSinal.count({ where: { usuarioId, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] }, criadoEm: { gte: inicioDia } } }),
+        cliente.ligacaoSinal.count({ where: { usuarioId, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } }),
         pessoaDestino && motivo
           ? cliente.ligacaoSinal.findFirst({
-              where: { usuarioId, pessoaDestino, motivo, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] } },
+              where: { usuarioId, pessoaDestino, motivo, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] } },
               orderBy: { criadoEm: 'desc' }, select: { criadoEm: true },
             })
           : Promise.resolve(null),
@@ -152,18 +152,37 @@ export async function dispararWhatsappEmergenciaPadrao(
   if (!evolutionConfigurada()) {
     return { ok: false, erro: 'Evolution não configurada (EVOLUTION_API_URL/EVOLUTION_API_KEY).' }
   }
-  const agente = await prisma.agenteWhatsapp.findUnique({
-    where: { usuarioId }, select: { instancia: true, status: true },
-  })
-  if (!agente?.instancia || agente.status !== 'CONECTADO') {
+  let instancia = process.env.WHATSAPP_SINAL_INSTANCIA?.trim() || null
+  if (!instancia) {
+    const agente = await prisma.agenteWhatsapp.findUnique({
+      where: { usuarioId }, select: { instancia: true, status: true },
+    })
+    if (agente?.instancia && agente.status === 'CONECTADO') instancia = agente.instancia
+  }
+  if (!instancia) {
+    // Dono também é vendedor na operação: usa o WhatsApp comercial dele
+    // (assistente conectado do vendedor com o mesmo nome do usuário).
+    const dono = await prisma.proLaboreUsuario.findUnique({
+      where: { id: usuarioId }, select: { nome: true },
+    })
+    const assistente = dono ? await prisma.assistenteComercial.findFirst({
+      where: {
+        status: 'CONECTADO', instancia: { not: null },
+        vendedor: { usuarioId, ativo: true, nome: { equals: dono.nome, mode: 'insensitive' } },
+      },
+      select: { instancia: true },
+    }) : null
+    instancia = assistente?.instancia ?? null
+  }
+  if (!instancia) {
     return { ok: false, erro: 'WhatsApp comercial/agente do dono não está conectado na Evolution.' }
   }
   const numero = destino.telefoneE164.replace(/\D/g, '')
-  const oferta = await ofertarChamadaSinalWhatsapp(agente.instancia, numero, 12)
+  const oferta = await ofertarChamadaSinalWhatsapp(instancia, numero, 12)
   let mensagemEnviada = false
   try {
     await enviarTexto(
-      agente.instancia, numero,
+      instancia, numero,
       'Sinal ARIES (emergência): preciso falar contigo agora. Confere a Central Ultron e responde confirmando.',
       0, 15_000,
     )
