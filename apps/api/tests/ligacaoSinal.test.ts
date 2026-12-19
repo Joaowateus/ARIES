@@ -226,7 +226,9 @@ test('v17 Twilio sem env completa não ativa; com env disca via fetch falso e we
   const cfg = configTwilio(env)!
   const corpo = corpoChamadaTwilio(cfg, '+5591987654321')
   assert.equal(corpo.get('Timeout'), '12')
-  assert.match(corpo.get('Twiml') ?? '', /ARIES/)
+  // Trial recusa TwiML inline: vai por Url pública, sem parâmetro Twiml.
+  assert.equal(corpo.get('Twiml'), null)
+  assert.match(corpo.get('Url') ?? '', /ligacao-sinal\/twilio\/twiml$/)
   assert.match(corpo.get('StatusCallback') ?? '', /ligacao-sinal\/twilio\/status\?token=/)
 
   const { repo, registros } = repoMemoria()

@@ -72,7 +72,7 @@ import {
   dispararLigacaoSinal, statusLigacaoSinal,
 } from '../lib/ligacaoSinal'
 import {
-  assinaturaTwilioValida, configTwilio, tokenWebhookValido,
+  TWIML_LIGACAO_SINAL, assinaturaTwilioValida, configTwilio, tokenWebhookValido,
 } from '../lib/ligacaoSinalRegras'
 
 const router = Router()
@@ -1755,6 +1755,16 @@ const limiteWebhookSinal = rateLimit({
   keyGenerator: req => `ligacao-sinal-webhook:${ipKeyGenerator(req.ip ?? '')}`,
   message: { error: 'Muitas chamadas de webhook. Aguarde um minuto.' },
 })
+// TwiML público do sinal: a conta trial recusa TwiML inline no POST
+// Calls.json, então a chamada busca este XML por Url quando atende.
+// Conteúdo fixo, sem dado nenhum — seguro servir sem autenticação.
+const servirTwimlSinal = (_req: Request, res: Response) => {
+  semCache(res)
+  res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?>${TWIML_LIGACAO_SINAL}`)
+}
+router.get('/ligacao-sinal/twilio/twiml', limiteWebhookSinal, servirTwimlSinal)
+router.post('/ligacao-sinal/twilio/twiml', limiteWebhookSinal, urlencoded({ extended: false }), servirTwimlSinal)
+
 router.post('/ligacao-sinal/twilio/status', limiteWebhookSinal, urlencoded({ extended: false }), async (req, res) => {
   semCache(res)
   const cfg = configTwilio(process.env)

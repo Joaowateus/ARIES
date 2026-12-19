@@ -153,10 +153,12 @@ export interface ConfigTwilio {
   authToken: string
   fromNumber: string
   callbackUrl: string
+  twimlUrl: string
   webhookToken: string
 }
 
 export const CALLBACK_TWILIO_CAMINHO = '/pro-labore/ligacao-sinal/twilio/status'
+export const TWIML_TWILIO_CAMINHO = '/pro-labore/ligacao-sinal/twilio/twiml'
 
 /**
  * Twilio só ativa com as três envs completas e From em E.164 válido.
@@ -180,6 +182,7 @@ export function configTwilio(env: Record<string, string | undefined>): ConfigTwi
   return {
     accountSid, authToken, fromNumber, webhookToken,
     callbackUrl: `${base}${CALLBACK_TWILIO_CAMINHO}?token=${encodeURIComponent(webhookToken)}`,
+    twimlUrl: `${base}${TWIML_TWILIO_CAMINHO}`,
   }
 }
 
@@ -190,12 +193,17 @@ export const provedorLigacaoSinal = (env: Record<string, string | undefined>): P
 export const TWIML_LIGACAO_SINAL =
   '<Response><Say language="pt-BR">Aqui é o ARIES, sinal de alerta. Confere teu WhatsApp e a Central Ultron.</Say><Hangup/></Response>'
 
-/** Corpo form-urlencoded do POST Calls.json (Timeout toca e desliga). */
+/**
+ * Corpo form-urlencoded do POST Calls.json (Timeout toca e desliga).
+ * TwiML vai por Url pública, nunca inline: a conta trial recusa o
+ * parâmetro Twiml ("limited parameter access", erro 0).
+ */
 export function corpoChamadaTwilio(cfg: ConfigTwilio, destinoE164: string): URLSearchParams {
   const corpo = new URLSearchParams()
   corpo.set('To', destinoE164)
   corpo.set('From', cfg.fromNumber)
-  corpo.set('Twiml', TWIML_LIGACAO_SINAL)
+  corpo.set('Url', cfg.twimlUrl)
+  corpo.set('Method', 'POST')
   corpo.set('Timeout', String(TETOS_LIGACAO_SINAL.timeoutSegundos))
   corpo.set('StatusCallback', cfg.callbackUrl)
   corpo.set('StatusCallbackMethod', 'POST')
