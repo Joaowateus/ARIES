@@ -1244,6 +1244,11 @@ model Venda {
   placa                String?
   // Moto do estoque vendida (baixa automática; excluir a venda devolve ao estoque).
   motoId               String?
+  // Item 6 auditoria 19/12/2026: modelo vendido e cidade da venda.
+  // Nulos = não registrado (pendência visível); nunca preencher com o
+  // modelo de interesse do lead como se fosse o vendido.
+  modelo               String?
+  cidade               String?
   criadoEm             DateTime @default(now())
   atualizadoEm         DateTime @updatedAt
 
