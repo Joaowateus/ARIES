@@ -53,7 +53,7 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
 import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
 import {
