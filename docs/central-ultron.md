@@ -603,3 +603,29 @@ bundle/RAM da função serverless):
   revogada/bloqueada); tetos do canal WhatsApp 1/pessoa/dia, 5/dia,
   intervalo de 60 minutos; kill-switch e idempotência; só chave do dono.
 - Doutrina v19, OpenAPI 19.0.0.
+
+## Doutrina v20 — sinal WhatsApp liberado para as vendedoras (19/12/2026)
+
+- Decisão do João (19/12/2026 09:50): Ellen e Naiza testam a função com os
+  agentes delas. Papel `VENDEDOR` dispara `POST /acoes/ligacao-sinal`
+  somente com `canal: WHATSAPP_EVOLUTION` + `emergencia: true` e somente
+  para `leadId`/`clienteId`/`conversaId` da própria carteira (lead pelo
+  vendedor/responsáveis; cliente com lead dela vinculado; conversa do
+  WhatsApp comercial dela). Fora da carteira: 403, nada ofertado.
+- Nunca Twilio/telefone (só dono/Ultron), nunca `pessoaId` de
+  equipe/dono/colega, nunca telefone livre. Supervisor e Social Media
+  continuam sem disparar; status/histórico e kill-switch só do dono.
+- Preservados: opt-out barra, tetos WhatsApp 1/pessoa/dia, 5/dia,
+  intervalo de 60 minutos, kill-switch geral + `WHATSAPP_SINAL_DESLIGADA`,
+  idempotência (chave de outra pessoa = conflito). Auditoria: registro
+  guarda `criadoPorPessoa`/`criadoPorPapel` e detalhe com quem disparou e
+  a carteira do destino. Oferta sai pela instância do WhatsApp comercial
+  da própria vendedora; sem instância dela conectada, FALHA honesta
+  (nunca usa o número do dono).
+- Limite honesto: Evolution `OFERTADA` não confirma toque/atendimento;
+  mensagem de alerta acompanha. Usar só quando precisar falar agora e o
+  lead não respondeu — não abusar.
+- Doutrina v20, OpenAPI 20.0.0. Sem migration (colunas de auditoria já
+  existiam). Rollback: reverter o merge, ou desligar na hora com
+  `WHATSAPP_SINAL_DESLIGADA=1` / kill-switch do dono (volta a bloquear
+  todo sinal WhatsApp, inclusive o do dono).

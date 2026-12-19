@@ -1790,7 +1790,7 @@ router.post('/ligacao-sinal/twilio/status', limiteWebhookSinal, urlencoded({ ext
 })
 
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10); ligação-sinal só equipe e só chave do dono em POST /acoes/ligacao-sinal (Doutrina v17, mock por padrão).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10); ligação-sinal em POST /acoes/ligacao-sinal (Doutrina v20: dono amplo/Twilio só equipe; vendedora só WhatsApp de emergência p/ própria carteira).' })
 })
 
 export default router
