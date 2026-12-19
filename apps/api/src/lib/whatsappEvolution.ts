@@ -383,3 +383,23 @@ export async function listarInstancias(): Promise<Array<{ nome: string; numero: 
     return { nome, numero: dono ? dono.split('@')[0].split(':')[0].replace(/\D/g, '') || null : null, estado: i.connectionStatus ?? i.instance?.status ?? null }
   }).filter(i => i.nome)
 }
+
+/**
+ * Oferta de chamada-sinal pelo WhatsApp (Evolution /call/offer) — canal de
+ * EMERGÊNCIA, não confiável: a implementação Baileys atual pode responder
+ * sucesso sem a chamada tocar de verdade e não confirma atendimento.
+ * Quem chama registra estado OFERTADA (nunca TOCANDO/ATENDIDA) e manda a
+ * mensagem de alerta em seguida. Só equipe, só Ultron, tetos duros fora daqui.
+ */
+export async function ofertarChamadaSinalWhatsapp(
+  instancia: string, destino: string, duracaoSegundos = 12,
+): Promise<{ refId: string | null }> {
+  const numero = destino.replace(/\D/g, '')
+  const duracao = Math.min(15, Math.max(1, Math.round(duracaoSegundos)))
+  const r = await chamar<Record<string, unknown>>(
+    'POST', `/call/offer/${encodeURIComponent(instancia)}`,
+    { number: numero, isVideo: false, callDuration: duracao }, 15_000,
+  )
+  const bruto = (r?.id ?? r?.callId ?? (r?.call as { id?: unknown } | undefined)?.id) as unknown
+  return { refId: typeof bruto === 'string' || typeof bruto === 'number' ? String(bruto) : null }
+}

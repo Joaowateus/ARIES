@@ -6,13 +6,15 @@
 // há ligação real nem custo; erro do provedor vira FALHA, sem retry.
 import { mascararNome } from './musePessoalCatalogo'
 import {
-  ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, avaliarTetosLigacaoSinal,
+  ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, TETOS_WHATSAPP_SINAL,
+  avaliarTetosLigacaoSinal,
   configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, hashTelefoneSinal,
-  inicioDiaBelemSinal, killSwitchLigacaoSinal, mascararTelefoneSinal,
+  inicioDiaBelemSinal, killSwitchLigacaoSinal, killSwitchWhatsappSinal,
+  mascararTelefoneSinal,
   podeLigacaoSinalPelaPonte, proximoEstadoLigacaoSinal,
-  provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
-  type ConfigTwilio, type ContadoresLigacaoSinal, type EstadoLigacaoSinal,
-  type ProvedorLigacaoSinal,
+  provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
+  type CanalLigacaoSinal, type ConfigTwilio, type ContadoresLigacaoSinal,
+  type EstadoLigacaoSinal, type ProvedorLigacaoSinal,
 } from './ligacaoSinalRegras'
 
 export interface RegistroLigacaoSinal {
@@ -59,12 +61,22 @@ export interface RepoLigacaoSinal {
   buscarPorProvedorRef(provedorRefId: string): Promise<RegistroLigacaoSinal | null>
 }
 
+export interface ResultadoWhatsappSinal {
+  ok: boolean
+  refId?: string | null
+  mensagemEnviada?: boolean
+  erro?: string
+}
+
 export interface DepsLigacaoSinal {
   repo: RepoLigacaoSinal
   resolverDestino: (usuarioId: string, pessoaId: string) => Promise<ResultadoDestino>
   env: Record<string, string | undefined>
   agora: () => Date
   fetchFn: typeof fetch
+  /** Canal WhatsApp de emergência (Evolution): oferta + mensagem de alerta. */
+  dispararWhatsappEmergencia?: (usuarioId: string, destino: DestinoLigacaoSinal) => Promise<ResultadoWhatsappSinal>
+  whatsappEmergenciaConfigurado?: () => boolean
 }
 
 export type ResultadoAcaoSinal =
@@ -86,10 +98,15 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
   atualizadoEm: r.atualizadoEm,
 })
 
-const detalheBase = (destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal) => ({
+const detalheBase = (
+  destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal, canal: CanalLigacaoSinal = 'TWILIO',
+) => ({
   fonteNumero: destino.fonteNumero,
   simulado: provedor === 'MOCK',
-  timeoutSegundos: TETOS_LIGACAO_SINAL.timeoutSegundos,
+  canal,
+  emergencia: canal === 'WHATSAPP_EVOLUTION',
+  timeoutSegundos: canal === 'WHATSAPP_EVOLUTION'
+    ? TETOS_WHATSAPP_SINAL.duracaoSegundos : TETOS_LIGACAO_SINAL.timeoutSegundos,
 })
 
 async function discarTwilio(
@@ -139,14 +156,14 @@ export async function dispararLigacaoSinal(
   }
   const entrada = validarEntradaLigacaoSinal(body)
   if (!entrada.ok) return { ok: false, status: 400, erro: entrada.erro }
-  const { pessoaId, motivo, idempotenciaChave } = entrada.dados
+  const { pessoaId, motivo, idempotenciaChave, canal } = entrada.dados
 
   const resolvido = await deps.resolverDestino(ctx.usuarioId, pessoaId)
   if (!resolvido.ok) return resolvido
   const destino = resolvido.destino
   const agora = deps.agora()
-  const provedor = provedorLigacaoSinal(deps.env)
-  const cfgTwilio = configTwilio(deps.env)
+  const provedor = provedorDoCanal(canal, deps.env)
+  const cfgTwilio = canal === 'TWILIO' ? configTwilio(deps.env) : null
 
   type Decisao =
     | { tipo: 'existente'; registro: RegistroLigacaoSinal }
@@ -156,7 +173,9 @@ export async function dispararLigacaoSinal(
   const decisao = await deps.repo.comTrava<Decisao>(ctx.usuarioId, async repo => {
     const existente = await repo.buscarPorIdempotencia(ctx.usuarioId, idempotenciaChave)
     if (existente) {
-      const mesmoPedido = existente.pessoaDestino === destino.pessoaDestino && existente.motivo === motivo
+      const canalExistente = (existente.detalhe as { canal?: string } | null)?.canal ?? 'TWILIO'
+      const mesmoPedido = existente.pessoaDestino === destino.pessoaDestino
+        && existente.motivo === motivo && canalExistente === canal
       return mesmoPedido ? { tipo: 'existente', registro: existente } : { tipo: 'conflito' }
     }
     const base = {
@@ -174,10 +193,11 @@ export async function dispararLigacaoSinal(
       criadoPorPapel: 'DONO',
     }
     const kill = killSwitchLigacaoSinal(deps.env, await repo.lerConfigDesligada(ctx.usuarioId))
-    if (kill.desligada) {
+    const killWhatsapp = canal === 'WHATSAPP_EVOLUTION' && killSwitchWhatsappSinal(deps.env)
+    if (kill.desligada || killWhatsapp) {
       const registro = await repo.criar({
         ...base, estado: 'BLOQUEADA_KILLSWITCH',
-        detalhe: { ...detalheBase(destino, provedor), killSwitchFonte: kill.fonte },
+        detalhe: { ...detalheBase(destino, provedor, canal), killSwitchFonte: killWhatsapp ? 'ENV_WHATSAPP' : kill.fonte },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
@@ -188,21 +208,21 @@ export async function dispararLigacaoSinal(
     if (teto.bloqueado) {
       const registro = await repo.criar({
         ...base, estado: teto.estado,
-        detalhe: { ...detalheBase(destino, provedor), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
+        detalhe: { ...detalheBase(destino, provedor, canal), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
     if (provedor === 'MOCK') {
       const registro = await repo.criar({
         ...base, estado: 'SIMULADA',
-        detalhe: { ...detalheBase(destino, provedor), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
+        detalhe: { ...detalheBase(destino, provedor, canal), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
-    // Twilio: registra DISCANDO sob a trava (conta para os tetos) e disca
-    // fora dela; o webhook de status atualiza o estado depois.
+    // Twilio/WhatsApp emergência: registra DISCANDO sob a trava (conta para
+    // os tetos) e disca/oferta fora dela.
     const registro = await repo.criar({
-      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor),
+      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal),
     })
     return { tipo: 'registrado', registro, discar: true }
   })
@@ -215,13 +235,33 @@ export async function dispararLigacaoSinal(
   }
 
   let registro = decisao.registro
-  if (decisao.discar && cfgTwilio) {
+  if (decisao.discar && canal === 'WHATSAPP_EVOLUTION') {
+    const r = deps.dispararWhatsappEmergencia
+      ? await deps.dispararWhatsappEmergencia(ctx.usuarioId, destino).catch(e => ({
+          ok: false, erro: sanitizarErroProvedor(e instanceof Error ? e.message : 'Falha no canal WhatsApp.'),
+        } as ResultadoWhatsappSinal))
+      : { ok: false, erro: 'Canal WhatsApp de emergência não configurado neste servidor.' } as ResultadoWhatsappSinal
+    registro = r.ok
+      ? await deps.repo.atualizar(registro.id, {
+          estado: 'OFERTADA', provedorRefId: r.refId ?? null,
+          detalhe: {
+            ...detalheBase(destino, provedor, canal),
+            confirmacao: 'NAO_CONFIRMADA_EVOLUTION',
+            mensagemAlertaEnviada: r.mensagemEnviada === true,
+            aviso: 'Evolution aceitou a oferta, mas não confirma que tocou nem que atenderam (implementação não confiável). Mensagem de alerta enviada em seguida.',
+          },
+        })
+      : await deps.repo.atualizar(registro.id, {
+          estado: 'FALHA',
+          detalhe: { ...detalheBase(destino, provedor, canal), erroProvedor: sanitizarErroProvedor(r.erro ?? 'Falha no canal WhatsApp.'), retryAutomatico: false },
+        })
+  } else if (decisao.discar && cfgTwilio) {
     const chamada = await discarTwilio(cfgTwilio, destino.telefoneE164, deps.fetchFn)
     registro = chamada.ok
       ? await deps.repo.atualizar(registro.id, { estado: chamada.estado, provedorRefId: chamada.refId })
       : await deps.repo.atualizar(registro.id, {
           estado: 'FALHA',
-          detalhe: { ...detalheBase(destino, provedor), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
+          detalhe: { ...detalheBase(destino, provedor, canal), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
         })
   }
   const bloqueado = registro.estado.startsWith('BLOQUEADA_')
@@ -237,7 +277,9 @@ export async function dispararLigacaoSinal(
           ? 'Sinal bloqueado e registrado; nada foi discado.'
           : registro.estado === 'FALHA'
             ? 'Provedor falhou; registrado como FALHA, sem retry automático.'
-            : 'Sinal discado para pessoa da equipe. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.',
+            : registro.estado === 'OFERTADA'
+              ? 'Sinal WhatsApp de EMERGÊNCIA ofertado via Evolution (não confiável: não confirma que tocou/atenderam) + mensagem de alerta. Canal oficial continua Twilio. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.'
+              : 'Sinal discado para pessoa da equipe. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.',
     },
   }
 }
@@ -263,7 +305,18 @@ export async function statusLigacaoSinal(
     ok: true, status: 200,
     dados: {
       provedorAtivo: provedor,
+      canalOficial: 'TWILIO',
       twilioConfigurado: provedor === 'TWILIO',
+      whatsappEmergencia: {
+        configurado: deps.whatsappEmergenciaConfigurado?.() ?? false,
+        killSwitchEnv: killSwitchWhatsappSinal(deps.env),
+        tetos: { ...TETOS_WHATSAPP_SINAL },
+        contadores: {
+          pessoaDia: contadores.whatsappPessoaDia ?? 0,
+          totalDia: contadores.whatsappTotalDia ?? 0,
+        },
+        aviso: 'Emergência somente, exige emergencia:true. Evolution não confirma que tocou/atenderam; estado OFERTADA nunca é ATENDIDA.',
+      },
       aviso: provedor === 'MOCK'
         ? 'Mock ativo: simula e registra, zero ligação real e zero custo. Twilio só ativa com TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_FROM_NUMBER completos.'
         : 'Twilio configurado: sinais discam de verdade só para a equipe, dentro dos tetos.',
