@@ -18,7 +18,8 @@ import {
   configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, hashTelefoneSinal,
   inicioDiaBelemSinal, killSwitchLigacaoSinal, killSwitchWhatsappSinal,
   mascararTelefoneSinal,
-  podeLigacaoSinalPelaPonte, podeSinalWhatsappVendedora, proximoEstadoLigacaoSinal,
+  classificacaoLigacao, podeLigacaoSinalPelaPonte, podeSinalWhatsappVendedora, proximoEstadoLigacaoSinal,
+  reportMotorConsistente,
   proximoEstadoMotor, provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor,
   validarEntradaLigacaoSinal,
   type CanalLigacaoSinal, type ConfigTwilio, type ContadoresLigacaoSinal,
@@ -76,6 +77,10 @@ export interface RepoLigacaoSinal {
    * mais antigos primeiro; motores = motorPessoa aceitos (vazio = todos). */
   candidatosMotor(usuarioId: string, motores: string[], agora: Date, limite: number): Promise<RegistroLigacaoSinal[]>
   contarFilaMotor(usuarioId: string): Promise<Record<string, number>>
+  /** Heartbeat do worker (auditoria item 2): prova de vida + motores. */
+  registrarHeartbeatWorker?(usuarioId: string, workerId: string, motores: string[], agora: Date): Promise<void>
+  lerHeartbeatWorker?(usuarioId: string): Promise<{ workerId: string; motores: string[]; em: Date } | null>
+  reivindicadasDoWorker?(usuarioId: string, workerId: string): Promise<RegistroLigacaoSinal[]>
 }
 
 export interface ResultadoWhatsappSinal {
@@ -115,6 +120,8 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
   provedorRefId: r.provedorRefId,
   criadoPorPessoa: r.criadoPorPessoa,
   criadoPorPapel: r.criadoPorPapel,
+  // Sucesso só ATENDIDA com toque provado; OFERTADA nunca é sucesso.
+  ...classificacaoLigacao(r.estado, r.detalhe),
   detalhe: detalhePublico(r),
   criadoEm: r.criadoEm,
   atualizadoEm: r.atualizadoEm,
@@ -361,6 +368,9 @@ export async function statusLigacaoSinal(
   ])
   const kill = killSwitchLigacaoSinal(deps.env, configDesligada)
   const provedor = provedorLigacaoSinal(deps.env)
+  const heartbeat = await deps.repo.lerHeartbeatWorker?.(ctx.usuarioId).catch(() => null) ?? null
+  const heartbeatIdadeSegundos = heartbeat ? Math.max(0, Math.round((agora.getTime() - heartbeat.em.getTime()) / 1000)) : null
+  const workerOnline = heartbeatIdadeSegundos !== null && heartbeatIdadeSegundos <= 60
   return {
     ok: true, status: 200,
     dados: {
@@ -379,7 +389,16 @@ export async function statusLigacaoSinal(
         worker: {
           claim: 'POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/claim',
           report: 'POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/:id/report',
-          autenticacao: 'Chave do dono (Bearer da ponte, papel DONO/EQUIPE).',
+          heartbeat: 'POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/heartbeat',
+          autenticacao: 'Chave do dono (papel DONO/EQUIPE).',
+          online: workerOnline,
+          ultimoHeartbeatEm: heartbeat?.em ?? null,
+          heartbeatIdadeSegundos,
+          workerId: heartbeat?.workerId ?? null,
+          motores: heartbeat?.motores ?? [],
+          aviso: workerOnline
+            ? 'Worker do motor vivo (heartbeat <=60s).'
+            : 'WORKER_SEM_HEARTBEAT: fila PENDENTE_MOTOR nao prova toque nem andamento; worker da VM parado/sem heartbeat comprovado.',
         },
         aviso: 'v22: ligação WhatsApp real por fila do motor (PENDENTE_MOTOR -> REIVINDICADA_MOTOR -> CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR). Stub Evolution desativado: OFERTADA nunca mais nasce e nenhuma mensagem substitui o toque. Sem teto (v21); opt-out barra.',
       },
@@ -493,6 +512,7 @@ export async function reivindicarLigacaoMotor(
   const motoresBrutos = Array.isArray(b.motores) ? b.motores : (b.motorPessoa ? [b.motorPessoa] : [])
   const motores = motoresBrutos.filter((m): m is string => typeof m === 'string' && !!m.trim()).map(m => m.trim()).slice(0, 20)
   const agora = deps.agora()
+  await deps.repo.registrarHeartbeatWorker?.(ctx.usuarioId, workerId, motores, agora).catch(() => undefined)
   const kill = killSwitchLigacaoSinal(deps.env, await deps.repo.lerConfigDesligada(ctx.usuarioId))
   if (kill.desligada || killSwitchWhatsappSinal(deps.env)) {
     return { ok: true, status: 200, dados: { trabalho: null, killSwitch: true, aviso: 'Kill-switch ligado: nada foi reivindicado nem discado; a fila fica PENDENTE_MOTOR.' } }
@@ -596,6 +616,9 @@ export async function reportarLigacaoMotor(
     return { ok: false, status: 409, erro: 'Solicitação reivindicada por outro worker (lease vigente).' }
   }
   const agora = deps.agora()
+  if (ESTADOS_TERMINAIS_MOTOR.includes(registro.estado as EstadoLigacaoSinal)) {
+    return { ok: true, status: 200, dados: { ...dtoSinal(registro) } }
+  }
   const estado = proximoEstadoMotor(registro.estado, estadoReport)
   const states = Array.isArray(b.states)
     ? b.states.filter((x): x is string => typeof x === 'string')
@@ -603,9 +626,10 @@ export async function reportarLigacaoMotor(
     : []
   const endReason = typeof b.endReason === 'string' && b.endReason.trim()
     ? sanitizarErroProvedor(b.endReason.trim()).slice(0, 80) : null
-  const tocou = typeof b.tocou === 'boolean' ? b.tocou
-    : (estado === 'TOCANDO' || estado === 'ATENDIDA' || estado === 'RECUSADA'
-      ? true : (typeof d.tocou === 'boolean' ? d.tocou : false))
+  const consistencia = reportMotorConsistente(
+    estadoReport, typeof b.tocou === 'boolean' ? b.tocou : undefined, states)
+  if (!consistencia.ok) return { ok: false, status: 400, erro: consistencia.erro }
+  const tocou = consistencia.tocou || d.tocou === true && estado !== 'FALHA_MOTOR'
   const terminal = ESTADOS_TERMINAIS_MOTOR.includes(estado)
   let atualizado = await deps.repo.atualizar(registro.id, {
     estado,
@@ -651,4 +675,39 @@ export async function reportarLigacaoMotor(
     }
   }
   return { ok: true, status: 200, dados: { ...dtoSinal(atualizado) } }
+}
+
+/**
+ * Heartbeat do worker (só chave do dono): prova de vida a cada ~20s,
+ * motores conectados e extensão da lease dos trabalhos reivindicados.
+ * Sem heartbeat <=60s, status declara WORKER_SEM_HEARTBEAT e a fila
+ * PENDENTE_MOTOR nunca é lida como ligação em andamento/sucesso.
+ */
+export async function heartbeatLigacaoMotor(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  body: unknown,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Heartbeat do worker só com a chave do dono/Ultron.' }
+  }
+  const b = corpoObj(body)
+  const workerId = workerIdValidoMotor(b.workerId)
+  if (!workerId) return { ok: false, status: 400, erro: 'Informe workerId válido.' }
+  const motores = (Array.isArray(b.motores) ? b.motores : [])
+    .filter((m): m is string => typeof m === 'string' && !!m.trim()).map(m => m.trim()).slice(0, 20)
+  const agora = deps.agora()
+  await deps.repo.registrarHeartbeatWorker?.(ctx.usuarioId, workerId, motores, agora)
+  let leasesRenovadas = 0
+  const reivindicadas = await deps.repo.reivindicadasDoWorker?.(ctx.usuarioId, workerId).catch(() => []) ?? []
+  for (const r of reivindicadas) {
+    if (ESTADOS_TERMINAIS_MOTOR.includes(r.estado as EstadoLigacaoSinal)) continue
+    await deps.repo.atualizar(r.id, {
+      detalhe: {
+        ...detalheDe(r), heartbeatEm: agora.toISOString(),
+        leaseAte: new Date(agora.getTime() + LEASE_MOTOR_SEGUNDOS * 1000).toISOString(),
+      },
+    }).then(() => { leasesRenovadas++ }).catch(() => undefined)
+  }
+  return { ok: true, status: 200, dados: { workerId, motores, heartbeatEm: agora, leasesRenovadas } }
 }

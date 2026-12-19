@@ -69,14 +69,15 @@ export const TETOS_WHATSAPP_SINAL = {
 } as const
 
 /** Tentativa que conta para teto pessoa/dia, total/dia e intervalo. */
+// OFERTADA (histórico do stub) NÃO conta como tentativa/sucesso: nunca tocou.
 export const ESTADOS_QUE_CONTAM: EstadoLigacaoSinal[] = [
-  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
+  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'FALHA',
   'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR',
 ]
 /** Discagem real que consome o trial (mock e falha pré-discagem não consomem). */
 /** Canal WhatsApp: falha pré-oferta não consome o teto de emergência. */
 export const ESTADOS_WHATSAPP_CONTAM: EstadoLigacaoSinal[] = [
-  'DISCANDO', 'OFERTADA', 'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO',
+  'DISCANDO', 'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO',
   'TOCANDO', 'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR',
 ]
 export const ESTADOS_TRIAL: EstadoLigacaoSinal[] = [
@@ -344,7 +345,7 @@ export function estadoDoStatusTwilio(status: string | null | undefined): EstadoL
 const ORDEM_ESTADO: Record<string, number> = {
   PENDENTE_MOTOR: 0, REIVINDICADA_MOTOR: 1, CONECTANDO: 2, DISCANDO: 2, TOCANDO: 3,
   NAO_ATENDIDA: 4, OCUPADO: 4, FALHA: 4, RECUSADA: 4, SEM_RESPOSTA: 4,
-  FALHA_MOTOR: 4, BLOQUEADA_OPTOUT: 4, ATENDIDA: 5, OFERTADA: 6,
+  FALHA_MOTOR: 4, BLOQUEADA_OPTOUT: 4, OFERTADA: 4, ATENDIDA: 5,
   SIMULADA: 6, BLOQUEADA_TETO: 6, BLOQUEADA_KILLSWITCH: 6,
 }
 
@@ -439,3 +440,46 @@ export function inicioDiaBelemSinal(agora: Date): Date {
 /** Erro do provedor sem PII: sequências longas de dígitos viram máscara. */
 export const sanitizarErroProvedor = (texto: string) =>
   texto.replace(/\+?\d[\d\s()-]{6,}\d/g, '**').slice(0, 300)
+
+/**
+ * Classificação honesta p/ agente/dona (auditoria itens 2-3): sucesso de
+ * ligação real é SÓ ATENDIDA provada pelo motor. TOCANDO/RECUSADA/
+ * SEM_RESPOSTA provam toque, não atendimento. OFERTADA histórica é falha
+ * do stub — nunca sucesso, nunca tocou, nunca atendida.
+ */
+export function classificacaoLigacao(estado: string, detalhe?: unknown) {
+  const d = (detalhe && typeof detalhe === 'object' ? detalhe : {}) as Record<string, unknown>
+  const tocouMotor = d.tocou === true
+  const tocouComprovado = tocouMotor
+    && ['TOCANDO', 'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA'].includes(estado)
+  const sucesso = estado === 'ATENDIDA' && tocouComprovado
+  const classificacao =
+    estado === 'OFERTADA' ? 'OFERTADA_HISTORICA_NAO_E_LIGACAO'
+    : sucesso ? 'ATENDIDA'
+    : estado === 'ATENDIDA' ? 'ATENDIDA_SEM_PROVA_DE_TOQUE'
+    : estado === 'RECUSADA' && tocouComprovado ? 'TOCOU_RECUSADA'
+    : estado === 'SEM_RESPOSTA' && tocouComprovado ? 'TOCOU_SEM_RESPOSTA'
+    : estado === 'TOCANDO' && tocouComprovado ? 'TOCANDO'
+    : ['PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO', 'DISCANDO'].includes(estado) ? 'AGUARDANDO_MOTOR'
+    : estado.startsWith('BLOQUEADA_') ? 'BLOQUEADA'
+    : estado === 'SIMULADA' ? 'SIMULADA'
+    : 'FALHA'
+  return { sucesso, tocouComprovado, classificacao }
+}
+
+/** Report do motor precisa ser internamente consistente com o toque. */
+export function reportMotorConsistente(
+  estado: EstadoReportMotor, tocou: boolean | undefined, states: string[],
+): { ok: true; tocou: boolean } | { ok: false; erro: string } {
+  const estados = states.map(x => x.toLowerCase())
+  const provaToque = estados.some(x => ['ringing', 'active', 'answered', 'connecting'].includes(x))
+  if (['TOCANDO', 'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA'].includes(estado)) {
+    if (tocou === false) return { ok: false, erro: `Report inconsistente: ${estado} exige tocou=true provado pelo motor. OFERTADA/sem toque nunca vira ${estado}.` }
+    if (tocou === undefined && !provaToque) return { ok: false, erro: `Report sem prova: ${estado} exige tocou=true ou states do motor (ringing/active).` }
+    return { ok: true, tocou: true }
+  }
+  if (estado === 'FALHA_MOTOR' && tocou === true) {
+    return { ok: false, erro: 'Report inconsistente: tocou=true não é FALHA_MOTOR; reporte SEM_RESPOSTA/RECUSADA/ATENDIDA conforme o motor.' }
+  }
+  return { ok: true, tocou: false }
+}
