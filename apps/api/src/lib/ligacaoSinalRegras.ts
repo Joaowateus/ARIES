@@ -1,6 +1,6 @@
-// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v20,
-// decisão do João, 19/12/2026: função liberada para as vendedoras Ellen e
-// Naiza testarem com os agentes delas).
+// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v21,
+// decisão do João, 19/12/2026: tetos do canal WhatsApp removidos — Ellen e
+// Naiza ligam quantas vezes quiserem; opt-out continua barrando).
 //
 // Quem dispara: a chave do dono/Ultron (qualquer número do sistema, Twilio
 // só para equipe) e, desde a v20, o papel VENDEDOR somente pelo canal
@@ -15,7 +15,8 @@
 // Twilio só ativa com TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN +
 // TWILIO_FROM_NUMBER completos no ambiente — sem env completa, mock.
 // Sinal não confirma nada: confirmação continua RECEBIDA/CONCLUIDA na
-// Central. Tetos duros e kill-switch valem antes de qualquer discagem.
+// Central. Canal WhatsApp sem teto de quantidade/intervalo (v21); opt-out
+// barra sempre e kill-switch de emergência continua valendo.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 export const TETOS_LIGACAO_SINAL = {
@@ -37,11 +38,9 @@ export type EstadoLigacaoSinal = (typeof ESTADOS_LIGACAO_SINAL)[number]
 export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO' | 'WHATSAPP_EVOLUTION'
 export type CanalLigacaoSinal = 'TWILIO' | 'WHATSAPP_EVOLUTION'
 
-/** Tetos próprios e mais duros do canal WhatsApp de emergência. */
+/** Canal WhatsApp sem teto (v21): só a duração da oferta. */
 export const TETOS_WHATSAPP_SINAL = {
-  maxPessoaDia: 1,
-  maxTotalDia: 5,
-  intervaloMinimoMinutos: 60,
+  semTeto: true,
   duracaoSegundos: 12,
 } as const
 
@@ -342,7 +341,8 @@ export type BloqueioLigacaoSinal =
   | { bloqueado: true; estado: 'BLOQUEADA_TETO'; teto: 'PESSOA_DIA' | 'TOTAL_DIA' | 'TRIAL_TOTAL' | 'INTERVALO'; erro: string }
 
 /**
- * Tetos duros no código, avaliados antes de discar/simular. Trial só
+ * Tetos do canal Twilio/mock avaliados antes de discar/simular; canal
+ * WhatsApp sem teto desde a v21 (opt-out é conferido antes, no destino). Trial só
  * trava discagem real (Twilio); mock não consome trial, mas respeita
  * pessoa/dia, total/dia e intervalo para o teste valer como ensaio.
  */
@@ -350,16 +350,7 @@ export function avaliarTetosLigacaoSinal(
   contadores: ContadoresLigacaoSinal, provedor: ProvedorLigacaoSinal, agora: Date,
 ): BloqueioLigacaoSinal {
   if (provedor === 'WHATSAPP_EVOLUTION') {
-    if ((contadores.whatsappPessoaDia ?? 0) >= TETOS_WHATSAPP_SINAL.maxPessoaDia) {
-      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'PESSOA_DIA', erro: `Teto de emergência WhatsApp de ${TETOS_WHATSAPP_SINAL.maxPessoaDia} sinal por pessoa/dia atingido. Nada foi ofertado. Use o canal oficial Twilio.` }
-    }
-    if ((contadores.whatsappTotalDia ?? 0) >= TETOS_WHATSAPP_SINAL.maxTotalDia) {
-      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'TOTAL_DIA', erro: `Teto de emergência WhatsApp de ${TETOS_WHATSAPP_SINAL.maxTotalDia} sinais/dia no total atingido. Nada foi ofertado.` }
-    }
-    const ultimoW = contadores.whatsappUltimoMesmoMotivoEm
-    if (ultimoW && agora.getTime() - ultimoW.getTime() < TETOS_WHATSAPP_SINAL.intervaloMinimoMinutos * 60_000) {
-      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'INTERVALO', erro: `Intervalo mínimo de ${TETOS_WHATSAPP_SINAL.intervaloMinimoMinutos} minutos no canal WhatsApp de emergência para a mesma pessoa/motivo. Nada foi ofertado.` }
-    }
+    // v21: sem teto por pessoa/dia, sem teto total/dia, sem intervalo.
     return { bloqueado: false }
   }
   if (contadores.pessoaDia >= TETOS_LIGACAO_SINAL.maxPessoaDia) {
