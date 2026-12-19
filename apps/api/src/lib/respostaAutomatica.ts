@@ -473,9 +473,12 @@ export async function contagensRespostaAuto(args: {
   agora?: Date
 }): Promise<{ ultimaHora: number; hoje: number; conversaHoje: number }> {
   const agora = args.agora ?? new Date()
+  // v27: teto é da resposta automática total — agente pessoal e resposta
+  // rápida do servidor (ROBO_INTERNO) contam juntos, ninguém fura o teto.
   const base = {
-    usuarioId: args.usuarioId, pessoa: args.pessoa, ator: 'AGENTE_PESSOAL',
-    status: { in: ['ENVIADA', 'REIVINDICADA'] },
+    usuarioId: args.usuarioId, pessoa: args.pessoa,
+    ator: { in: ['AGENTE_PESSOAL', 'ROBO_INTERNO'] },
+    status: { in: ['ENVIADA', 'REIVINDICADA', 'ESCALADA'] },
   }
   const [ultimaHora, hoje, conversaHoje] = await Promise.all([
     prisma.respostaAutomaticaClaim.count({
