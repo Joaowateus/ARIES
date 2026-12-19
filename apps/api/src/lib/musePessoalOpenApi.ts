@@ -87,6 +87,8 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
     properties: { versao: { type: 'integer', minimum: 1 } },
   } },
   { metodo: 'GET', caminho: `${B}/agentes/destinatarios`, resumo: 'Listar agentes destinatários e opções de alvo conforme o papel (papel, conectado, Doutrina confirmada; filtros papel/somenteConectados)' },
+  { metodo: 'GET', caminho: `${B}/mensagens/resumo`, resumo: 'Resumo leve p/ monitor com watermark: metadados das mensagens abertas endereçadas a mim após ?desde=<ISO>, sem corpo (consulta de 1 em 1 minuto)' },
+  { metodo: 'POST', caminho: `${B}/diretivas/arquivar-vencidas`, resumo: 'Arquivar diretivas vencidas há mais de 24h sem apagar (só chave do dono; vira ARQUIVADA, sai da fila aberta, histórico preservado)' },
   { metodo: 'GET', caminho: `${B}/mensagens`, resumo: 'Ler mensagens entre agentes (filtros status/tipo/conversaId/direcao; dono vê auditoria completa)' },
   { metodo: 'GET', caminho: `${B}/mensagens/conversas/{conversaId}`, resumo: 'Ler a conversa completa entre agentes pela conversaId' },
   { metodo: 'POST', caminho: `${B}/mensagens`, resumo: 'Enviar mensagem ao agente de outra pessoa pela Central (tipo conversa/pergunta/resposta/conhecimento/experiência/aprendizado; aprendizado opt-in sem PII opcional)', corpo: corpoMensagem },

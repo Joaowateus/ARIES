@@ -201,7 +201,7 @@ export type AlvoDiretiva = (typeof ALVOS_DIRETIVA)[number]
 // PESSOA = uma pessoa (vendedorId ou EQUIPE=dono); EQUIPE = toda a equipe
 // ativa (sem o dono); TODOS = equipe ativa + dono.
 
-export const STATUS_DESTINATARIO = ['PENDENTE', 'RECEBIDA', 'CONCLUIDA', 'CANCELADA'] as const
+export const STATUS_DESTINATARIO = ['PENDENTE', 'RECEBIDA', 'CONCLUIDA', 'CANCELADA', 'ARQUIVADA'] as const
 export type StatusDestinatario = (typeof STATUS_DESTINATARIO)[number]
 export type StatusEfetivo = StatusDestinatario | 'VENCIDA'
 
@@ -212,6 +212,7 @@ export function statusEfetivoDiretiva(
   canceladaEm?: Date | string | null,
   agora = new Date(),
 ): StatusEfetivo {
+  if (status === 'ARQUIVADA') return 'ARQUIVADA'
   if (canceladaEm || status === 'CANCELADA') return 'CANCELADA'
   if (status === 'CONCLUIDA') return 'CONCLUIDA'
   const prazo = prazoEm ? new Date(prazoEm) : null
@@ -301,12 +302,41 @@ export function compararDiretivas(
   return new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime()
 }
 
-/** Transição de confirmação válida: PENDENTE→RECEBIDA→CONCLUIDA (ou direto). */
+/**
+ * Transição de confirmação IDEMPOTENTE (auditoria 19/12/2026 item 5):
+ * confirmar de novo o estado atual (ou um anterior já superado) devolve o
+ * estado atual sem erro e sem regredir — retry de agente/monitor não quebra
+ * nem duplica. CANCELADA/ARQUIVADA não confirmam.
+ */
 export function transicaoConfirmacao(atual: string, acao: string): StatusDestinatario | null {
-  if (atual === 'CANCELADA' || atual === 'CONCLUIDA') return null
-  if (acao === 'RECEBIDA') return atual === 'PENDENTE' ? 'RECEBIDA' : null
-  if (acao === 'CONCLUIDA') return atual === 'PENDENTE' || atual === 'RECEBIDA' ? 'CONCLUIDA' : null
+  if (atual === 'CANCELADA' || atual === 'ARQUIVADA') return null
+  if (acao === 'RECEBIDA') {
+    if (atual === 'PENDENTE') return 'RECEBIDA'
+    if (atual === 'RECEBIDA' || atual === 'CONCLUIDA') return atual
+    return null
+  }
+  if (acao === 'CONCLUIDA') {
+    if (atual === 'PENDENTE' || atual === 'RECEBIDA' || atual === 'CONCLUIDA') return 'CONCLUIDA'
+    return null
+  }
   return null
+}
+
+/**
+ * Arquivar vencida sem apagar (auditoria item 5): diretiva aberta cujo prazo
+ * venceu há mais que a carência sai da fila aberta como ARQUIVADA — a linha,
+ * o histórico e as confirmações ficam; nunca vira CONCLUIDA fingida.
+ */
+export const CARENCIA_ARQUIVAR_VENCIDA_HORAS = 24
+export function podeArquivarVencida(
+  status: string, prazoEm: Date | string | null | undefined,
+  agora = new Date(), carenciaHoras = CARENCIA_ARQUIVAR_VENCIDA_HORAS,
+): boolean {
+  if (status !== 'PENDENTE' && status !== 'RECEBIDA') return false
+  if (!prazoEm) return false
+  const prazo = new Date(prazoEm).getTime()
+  if (Number.isNaN(prazo)) return false
+  return prazo + carenciaHoras * 3_600_000 < agora.getTime()
 }
 
 // ---------- Mensagens agente <-> agente (mediadas pela Central) ----------

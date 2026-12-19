@@ -4210,7 +4210,7 @@ model UltronDiretivaDestinatario {
   diretivaId   String
   usuarioId    String
   pessoa       String // vendedorId ou EQUIPE (dono)
-  status       String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA | CANCELADA
+  status       String    @default("PENDENTE") // PENDENTE | RECEBIDA | CONCLUIDA | CANCELADA | ARQUIVADA (vencida arquivada sem apagar)
   recebidaEm   DateTime?
   concluidaEm  DateTime?
   canceladaEm  DateTime?
