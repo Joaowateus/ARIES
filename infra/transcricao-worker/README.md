@@ -57,6 +57,7 @@ curl -s -H "Authorization: Bearer $TRANSCRICAO_WORKER_TOKEN" \
 
 ## Operação
 
+- **Ordem da fila**: áudio mais recente primeiro — a conversa de agora transcreve antes do backlog antigo, que drena quando a fila recente esvazia.
 - **Vazão**: concorrência 1 por container. Áudio de 1 min leva, em CPU
   típica de servidor, algo entre ~20 s e ~2 min com `small` int8 (varia
   muito com vCPU). Para mais vazão, suba outra réplica com `WORKER_ID`

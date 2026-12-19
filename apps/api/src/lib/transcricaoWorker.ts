@@ -51,7 +51,9 @@ interface LinhaClaim {
  * Claim atômico do próximo áudio da fila (FOR UPDATE SKIP LOCKED): só áudio
  * com arquivo OK, PENDENTE vencido o backoff ou PROCESSANDO com lease
  * vencido (worker caiu), abaixo do teto de tentativas. Concorrência 1 por
- * worker; vários workers não pegam o mesmo áudio.
+ * worker; vários workers não pegam o mesmo áudio. Ordem: mais recente
+ * primeiro — conversa de agora transcreve antes do backlog antigo (que
+ * drena quando a fila recente esvazia).
  */
 export async function claimTranscricao(workerId: string): Promise<TrabalhoTranscricao | null> {
   const agora = new Date()
@@ -75,7 +77,7 @@ export async function claimTranscricao(workerId: string): Promise<TrabalhoTransc
           OR (c."transcricaoStatus" = 'PROCESSANDO'
             AND c."transcricaoLeaseAte" IS NOT NULL AND c."transcricaoLeaseAte" < ${agora})
         )
-      ORDER BY c."criadoEm" ASC, c."id" ASC
+      ORDER BY c."criadoEm" DESC, c."id" DESC
       FOR UPDATE SKIP LOCKED
       LIMIT 1
     )

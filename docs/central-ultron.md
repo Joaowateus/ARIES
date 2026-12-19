@@ -476,7 +476,7 @@ bundle/RAM da função serverless):
   rodar no servidor da Evolution/Oracle: polling autenticado por
   `TRANSCRICAO_WORKER_TOKEN`, claim atômico com lease
   (`FOR UPDATE SKIP LOCKED`), download do arquivo, heartbeat de lease,
-  concluir/falhar. Falha retenta com backoff até 3 tentativas, depois
+  concluir/falhar, sempre o áudio mais recente primeiro (conversa de agora antes do backlog antigo). Falha retenta com backoff até 3 tentativas, depois
   `FALHA`; lease vencido devolve o áudio para a fila.
 - **Endpoints do worker** (token próprio, não é login nem chave pessoal):
   `POST /pro-labore/transcricao-worker/claim`,
