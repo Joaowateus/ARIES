@@ -29,6 +29,16 @@ import {
   PREVIA_MIDIA_SEGUNDOS, previaMidiaDisponivel, segundosRestantesPrevia,
   tokenPreviaMidia, verificarTokenPreviaMidia,
 } from './musePessoalPreviaMidia'
+import {
+  avaliarEscopoSeguro, avaliarRespostaAutomatica, relogioNaPolitica,
+  validarPoliticaRespostaAuto, validarRespostaAutomatica,
+} from './respostaAutomaticaRegras'
+import {
+  avisarRespostaAutomatica, concluirClaim, contagensRespostaAuto,
+  definirKillSwitchRespostaAuto, definirPoliticaRespostaAuto,
+  lerPoliticaRespostaAuto, listarPoliticasRespostaAuto, reivindicarResposta,
+  saudeSessaoDaPessoa, sessaoSaudavel, type PoliticaLinha,
+} from './respostaAutomatica'
 
 export interface ResultadoAcao { ok: boolean; status: number; erro?: string; dados?: Record<string, unknown> }
 const erro = (status: number, msg: string): ResultadoAcao => ({ ok: false, status, erro: msg })
@@ -60,7 +70,7 @@ async function conversaAlvoEnvio(ctx: CtxPonte, leadId: string | null, conversaI
     orderBy: { ultimaMensagemEm: 'desc' },
     select: {
       id: true, tipo: true, status: true, numeroContato: true, jid: true, leadId: true, followParado: true,
-      assistente: { select: { id: true, instancia: true, status: true, vendedorId: true, numeroWhatsapp: true } },
+      assistente: { select: { id: true, instancia: true, status: true, vendedorId: true, numeroWhatsapp: true, conectadoEm: true, ultimoEventoEm: true, atendimentoAutomatico: true } },
     },
   })
 }
@@ -70,7 +80,17 @@ async function conversaAlvoEnvio(ctx: CtxPonte, leadId: string | null, conversaI
  * emite token assinado pelo servidor (15 min, uso único no envio),
  * amarrado ao hash do conteúdo exato. Sem token, envio é recusado.
  */
-export async function aprovarEnvioWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+/** Vínculo da aprovação automática (v24): política opt-in + gatilho. Só o
+ *  serviço de resposta automática passa isto (interno, nunca do body). */
+export interface VinculoRespostaAutomatica {
+  politicaId: string
+  politicaVersao: number
+  mensagemGatilhoId: string
+}
+
+export async function aprovarEnvioWhatsappAgente(
+  ctx: CtxPonte, body: unknown, vinculo?: VinculoRespostaAutomatica,
+): Promise<ResultadoAcao> {
   if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
   const v = validarWhatsappAgente(body)
   if (!v.ok) return erro(400, v.erro)
@@ -92,6 +112,10 @@ export async function aprovarEnvioWhatsappAgente(ctx: CtxPonte, body: unknown): 
     instanciaVendedorId: assistente.vendedorId,
     numeroRemetenteHash: hashNumeroRemetente(assistente.numeroWhatsapp!),
     conversaId: conversa.id, hashConteudo, idempotenciaChave: idempotenciaChave!,
+    ...(vinculo ? {
+      politicaId: vinculo.politicaId, politicaVersao: vinculo.politicaVersao,
+      mensagemGatilhoId: vinculo.mensagemGatilhoId,
+    } : {}),
   })
   if (!emitido) return erro(503, 'Assinatura de aprovação indisponível no servidor (segredo não configurado); envio congelado sem aprovação registrada.')
   return { ok: true, status: 201, dados: {
@@ -107,7 +131,9 @@ export async function aprovarEnvioWhatsappAgente(ctx: CtxPonte, body: unknown): 
   } }
 }
 
-export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+export async function enviarWhatsappAgente(
+  ctx: CtxPonte, body: unknown, vinculo?: VinculoRespostaAutomatica,
+): Promise<ResultadoAcao> {
   if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
   const v = validarWhatsappAgente(body)
   if (!v.ok) return erro(400, v.erro)
@@ -135,6 +161,10 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
     instanciaVendedorId: assistente.vendedorId,
     numeroRemetenteHash: hashNumeroRemetente(assistente.numeroWhatsapp!),
     conversaId: conversa.id, hashConteudo, idempotenciaChave: idempotenciaChave!,
+    ...(vinculo ? {
+      politicaId: vinculo.politicaId, politicaVersao: vinculo.politicaVersao,
+      mensagemGatilhoId: vinculo.mensagemGatilhoId,
+    } : {}),
   })) {
     return erro(403, 'APROVACAO_INVALIDA: token vencido/adulterado ou conteúdo/destino/identidade diferentes da aprovação registrada. Nada foi enviado; aprove de novo.')
   }
@@ -789,4 +819,294 @@ export async function sanearWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
       apagado: 0, mensagensEnviadas: 0, repareado: 0,
     },
   }
+}
+
+// ---------- Resposta comercial automática (Doutrina v24) ----------
+// O agente pessoal responde sozinho SOMENTE com política opt-in da dona
+// registrada no servidor, sessão comercial saudável, horário/tetos,
+// kill-switch desligado, sem opt-out e no escopo seguro. Aprovação de
+// cada envio é automática e amarrada (token v23 + política/versão +
+// mensagem-gatilho + hash); claim único coordena com o robô interno
+// (um responde só) e toda resposta/escalação avisa agente pessoal/Central.
+// Não usa motor livre de mensagens: destino é a conversa registrada,
+// texto curto sem preço/condição/estoque/compromisso.
+
+const dtoPoliticaRespostaAuto = (p: PoliticaLinha | null) => p ? {
+  id: p.id, pessoa: p.pessoa, ativo: p.ativo, pendenteAtivacao: p.pendenteAtivacao,
+  killSwitch: p.killSwitch, horarioInicioMin: p.horarioInicioMin,
+  horarioFimMin: p.horarioFimMin, diasSemana: p.diasSemana, fusoHorario: p.fusoHorario,
+  tetoHora: p.tetoHora, tetoDia: p.tetoDia, tetoConversaDia: p.tetoConversaDia,
+  autorizadoEm: p.autorizadoEm, autorizadoPor: p.autorizadoPor,
+  canalAutorizacao: p.canalAutorizacao, evidenciaRef: p.evidenciaRef,
+  revogadoEm: p.revogadoEm, versao: p.versao, atualizadoEm: p.atualizadoEm,
+} : null
+
+const dtoSessaoRespostaAuto = (s: Awaited<ReturnType<typeof saudeSessaoDaPessoa>>) => ({
+  status: s.status, atendimentoAutomaticoRobo: s.atendimentoAutomatico,
+  saude: s.saude?.saude ?? null, statusEfetivo: s.saude?.statusEfetivo ?? null,
+  confiavel: s.saude?.confiavel ?? false,
+  idadeUltimoEventoMin: s.saude?.idadeUltimoEventoMin ?? null,
+  alerta: s.saude?.alerta ?? null,
+  saudavelParaAtivar: sessaoSaudavel(s),
+})
+
+/** Pessoa alvo: vendedora só a si mesma; dono informa pessoaId. */
+function pessoaAlvoRespostaAuto(ctx: CtxPonte, pessoaId: string | null): string | null {
+  if (ctx.papel === 'VENDEDOR') {
+    if (!ctx.vendedorId) return null
+    if (pessoaId && pessoaId !== ctx.vendedorId) return null
+    return ctx.vendedorId
+  }
+  if (ctx.papel === 'DONO') return pessoaId
+  return null
+}
+
+export async function statusRespostaAutomaticaAgente(
+  ctx: CtxPonte, pessoaId: string | null,
+): Promise<ResultadoAcao> {
+  if (ctx.papel === 'DONO' && !pessoaId) {
+    const politicas = await listarPoliticasRespostaAuto(ctx.usuarioId)
+    return { ok: true, status: 200, dados: {
+      politicas: politicas.map(dtoPoliticaRespostaAuto),
+      aviso: 'Política por pessoa; sem política ativa, nada responde sozinho. GET com ?pessoaId= traz sessão/claims da pessoa.',
+    } }
+  }
+  const pessoa = pessoaAlvoRespostaAuto(ctx, pessoaId)
+  if (!pessoa) return erro(403, 'Resposta automática é por pessoa: vendedora só a própria política; dono informe pessoaId.')
+  const [politica, sessao, claims] = await Promise.all([
+    lerPoliticaRespostaAuto(ctx.usuarioId, pessoa),
+    saudeSessaoDaPessoa(ctx.usuarioId, pessoa),
+    prisma.respostaAutomaticaClaim.findMany({
+      where: { usuarioId: ctx.usuarioId, pessoa },
+      orderBy: { criadoEm: 'desc' }, take: 20,
+      select: {
+        id: true, conversaId: true, mensagemGatilhoId: true, ator: true, status: true,
+        motivo: true, politicaVersao: true, respostaMensagemId: true, criadoEm: true,
+      },
+    }).catch(() => []),
+  ])
+  return { ok: true, status: 200, dados: {
+    pessoa, politica: dtoPoliticaRespostaAuto(politica),
+    sessao: dtoSessaoRespostaAuto(sessao), claims,
+    podeAtivar: sessaoSaudavel(sessao),
+    aviso: politica?.ativo
+      ? 'Ativa dentro de horário/tetos/escopo seguro; robô interno cede no horário da política.'
+      : 'Inativa: ativar exige opt-in expresso da dona + sessão comercial saudável.',
+  } }
+}
+
+export async function definirPoliticaRespostaAutomaticaAgente(
+  ctx: CtxPonte, body: unknown,
+): Promise<ResultadoAcao> {
+  if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
+  const v = validarPoliticaRespostaAuto(body)
+  if (!v.ok) return erro(400, v.erro)
+  const pessoa = pessoaAlvoRespostaAuto(ctx, v.dados.pessoaId)
+  if (!pessoa) return erro(403, 'Vendedora só define a própria política; dono informe pessoaId da dona do número.')
+  const alvo = await prisma.vendedor.findFirst({
+    where: { id: pessoa, usuarioId: ctx.usuarioId, ativo: true }, select: { id: true },
+  }).catch(() => null)
+  if (!alvo) return erro(404, 'Pessoa não encontrada na equipe ativa desta loja.')
+  const r = await definirPoliticaRespostaAuto({
+    usuarioId: ctx.usuarioId, pessoa, registradoPor: ctx.pessoaChave, entrada: v.dados,
+  })
+  if (r.politica) {
+    await avisarRespostaAutomatica({
+      usuarioId: ctx.usuarioId, pessoa, conversaId: '-', claimId: null,
+      estado: 'POLITICA',
+      detalhe: r.politica.ativo
+        ? 'Política de resposta automática ATIVADA com opt-in registrado e sessão saudável.'
+        : r.politica.pendenteAtivacao
+          ? 'Opt-in registrado, política pronta mas NÃO ativada: sessão comercial não saudável.'
+          : 'Política de resposta automática registrada inativa/desativada.',
+    }).catch(() => undefined)
+  }
+  const dados = {
+    politica: dtoPoliticaRespostaAuto(r.politica ?? null),
+    sessao: r.sessao ? dtoSessaoRespostaAuto(r.sessao) : null,
+    aviso: r.aviso ?? r.erro,
+  }
+  return r.ok
+    ? { ok: true, status: r.status, dados }
+    : { ok: false, status: r.status, erro: r.erro, dados }
+}
+
+export async function killSwitchRespostaAutomaticaAgente(
+  ctx: CtxPonte, body: unknown,
+): Promise<ResultadoAcao> {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (typeof b.ligado !== 'boolean') return erro(400, 'Informe ligado: true (parar agora) ou false (liberar o kill-switch; política continua como estava).')
+  const pessoa = pessoaAlvoRespostaAuto(ctx, textoLimpo(b.pessoaId, 40))
+  if (!pessoa) return erro(403, 'Vendedora só no próprio kill-switch; dono informe pessoaId.')
+  const politica = await definirKillSwitchRespostaAuto({
+    usuarioId: ctx.usuarioId, pessoa, ligado: b.ligado,
+  })
+  if (!politica) return erro(404, 'Sem política registrada para esta pessoa: nada para liberar.')
+  await avisarRespostaAutomatica({
+    usuarioId: ctx.usuarioId, pessoa, conversaId: '-', claimId: null, estado: 'POLITICA',
+    detalhe: b.ligado
+      ? 'Kill-switch da resposta automática LIGADO: nada responde sozinho até liberar.'
+      : 'Kill-switch da resposta automática liberado.',
+  }).catch(() => undefined)
+  return { ok: true, status: 200, dados: {
+    politica: dtoPoliticaRespostaAuto(politica),
+    aviso: b.ligado ? 'Parado agora.' : 'Kill-switch liberado; vale a política (ativo/horário/tetos).',
+  } }
+}
+
+/**
+ * Responder automaticamente a uma mensagem do cliente. Só a chave da
+ * própria vendedora (agente pessoal dela), só conversa da carteira dela,
+ * só gatilho que é a última mensagem do cliente sem resposta nossa depois.
+ */
+export async function responderAutomaticoWhatsappAgente(
+  ctx: CtxPonte, body: unknown,
+): Promise<ResultadoAcao> {
+  if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver.')
+  if (ctx.papel !== 'VENDEDOR' || !ctx.vendedorId) {
+    return erro(403, 'Resposta automática só pelo agente pessoal da própria vendedora (chave dela). Dono/Ultron não responde automático em nome dela.')
+  }
+  const v = validarRespostaAutomatica(body)
+  if (!v.ok) return erro(400, v.erro)
+  const { conversaId, mensagemGatilhoId, texto, escalar, motivoEscalacao, idempotenciaChave } = v.dados
+  const pessoa = ctx.vendedorId
+  const agora = new Date()
+
+  const conversa = await conversaAlvoEnvio(ctx, null, conversaId)
+  if (!conversa || conversa.assistente.vendedorId !== pessoa) {
+    return erro(404, 'Conversa não encontrada na sua carteira.')
+  }
+  const gatilho = await prisma.assistenteMensagem.findFirst({
+    where: { id: mensagemGatilhoId, conversaId: conversa.id, remetente: 'CONTATO' },
+    select: { id: true, texto: true, criadoEm: true },
+  }).catch(() => null)
+  if (!gatilho) return erro(404, 'Mensagem-gatilho não encontrada nesta conversa (precisa ser mensagem do cliente).')
+  const depois = await prisma.assistenteMensagem.findFirst({
+    where: { conversaId: conversa.id, criadoEm: { gt: gatilho.criadoEm } },
+    orderBy: { criadoEm: 'asc' }, select: { id: true, remetente: true },
+  }).catch(() => null)
+  if (depois && depois.remetente !== 'CONTATO') {
+    return erro(409, 'JA_RESPONDIDO: já houve resposta nossa depois do gatilho (robô, vendedora ou agente); um responde só.')
+  }
+
+  const politica = await lerPoliticaRespostaAuto(ctx.usuarioId, pessoa)
+  const hashConteudo = texto
+    ? hashConteudoEnvio({ conversaId: conversa.id, leadId: conversa.leadId, texto, midiaId: null, legenda: null })
+    : null
+
+  // Escalação declarada pelo agente: claim ESCALADA + aviso, sem enviar.
+  // Claim ocupado/enviada continua barrando (um responde só).
+  const claim = await reivindicarResposta({
+    usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id,
+    mensagemGatilhoId, ator: 'AGENTE_PESSOAL',
+    politicaId: politica?.id ?? null, politicaVersao: politica?.versao ?? null,
+    hashConteudo, idempotenciaChave, agora,
+  })
+  if (!claim.ok) {
+    return { ok: false, status: 409, erro: claim.motivo, dados: {
+      claimId: claim.claim?.id ?? null, ator: claim.claim?.ator ?? null,
+      statusClaim: claim.claim?.status ?? null, enviado: false,
+    } }
+  }
+  if (claim.reaproveitado) {
+    return { ok: true, status: 200, dados: {
+      enviado: true, idempotente: true, conversaId: conversa.id,
+      claimId: claim.claim.id, mensagemId: claim.claim.respostaMensagemId,
+      aviso: 'Idempotência repetida: resposta já enviada e registrada, nenhum reenvio.',
+    } }
+  }
+  const escalarComAviso = async (
+    status: 'ESCALADA' | 'BLOQUEADA', motivo: string, httpStatus: number,
+  ): Promise<ResultadoAcao> => {
+    await concluirClaim(claim.claim.id, status, { motivo })
+    await avisarRespostaAutomatica({
+      usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id,
+      claimId: claim.claim.id, estado: status, detalhe: motivo,
+    }).catch(() => undefined)
+    return { ok: false, status: httpStatus, erro: motivo, dados: {
+      enviado: false, escalado: true, conversaId: conversa.id, claimId: claim.claim.id,
+    } }
+  }
+  if (escalar) {
+    return escalarComAviso('ESCALADA',
+      `ESCALADO_PELO_AGENTE: ${motivoEscalacao ?? 'agente declarou que a dona deve responder.'}`, 422)
+  }
+
+  const sessao = await saudeSessaoDaPessoa(ctx.usuarioId, pessoa)
+  const telefone = normalizarTelefone(conversa.numeroContato) ?? conversa.numeroContato.replace(/\D/g, '')
+  const situacao = await situacaoDe(ctx.usuarioId, telefone).catch(() => null)
+  const optOut = conversa.followParado === 'PEDIU_PARAR'
+    || (!!situacao && situacao.situacao !== 'AUTORIZADO')
+  const relogio = politica ? relogioNaPolitica(agora, politica.fusoHorario) : { minutos: 0 }
+  const inicioDia = new Date(agora.getTime() - (relogio.minutos * 60 + agora.getSeconds()) * 1000)
+  const contagens = await contagensRespostaAuto({
+    usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, inicioDia, agora,
+  })
+  const avaliacao = avaliarRespostaAutomatica({
+    politica, sessaoSaudavel: sessaoSaudavel(sessao), optOut,
+    enviadasUltimaHora: Math.max(0, contagens.ultimaHora - 1),
+    enviadasHoje: Math.max(0, contagens.hoje - 1),
+    enviadasConversaHoje: Math.max(0, contagens.conversaHoje - 1),
+    gatilhoIdadeMin: (agora.getTime() - gatilho.criadoEm.getTime()) / 60000,
+    escopo: avaliarEscopoSeguro(texto!, gatilho.texto),
+    agora,
+  })
+  if (!avaliacao.permitido) {
+    const httpStatus = avaliacao.motivo?.startsWith('TETO') ? 429
+      : avaliacao.motivo === 'OPT_OUT' || avaliacao.motivo === 'SEM_POLITICA'
+        || avaliacao.motivo === 'POLITICA_INATIVA' || avaliacao.motivo === 'KILL_SWITCH' ? 403
+      : avaliacao.motivo === 'SESSAO_NAO_SAUDAVEL' ? 409 : 422
+    return escalarComAviso(
+      avaliacao.motivo === 'ESCOPO_ESCALAR' ? 'ESCALADA' : 'BLOQUEADA',
+      `${avaliacao.motivo}: ${avaliacao.detalhe}`, httpStatus)
+  }
+
+  // Aprovação automática amarrada: token v23 com política/versão+gatilho.
+  // pedidoDona aqui NÃO é pedido por mensagem: é o opt-in registrado na
+  // política, já conferido acima; o body público continua recusando.
+  const vinculo: VinculoRespostaAutomatica = {
+    politicaId: politica!.id, politicaVersao: politica!.versao, mensagemGatilhoId,
+  }
+  const corpoEnvio = {
+    pedidoDona: true, conversaId: conversa.id, texto,
+    idempotenciaChave: `auto-${idempotenciaChave}`.slice(0, 80),
+  }
+  const aprovacao = await aprovarEnvioWhatsappAgente(ctx, corpoEnvio, vinculo)
+  if (!aprovacao.ok) {
+    await concluirClaim(claim.claim.id, 'FALHA', { motivo: aprovacao.erro ?? 'aprovação automática recusada' })
+    await avisarRespostaAutomatica({
+      usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, claimId: claim.claim.id,
+      estado: 'FALHA', detalhe: `Aprovação automática recusada: ${aprovacao.erro ?? 'sem detalhe'}`,
+    }).catch(() => undefined)
+    return { ok: false, status: aprovacao.status, erro: aprovacao.erro, dados: {
+      enviado: false, escalado: true, conversaId: conversa.id, claimId: claim.claim.id,
+    } }
+  }
+  const envio = await enviarWhatsappAgente(ctx, {
+    ...corpoEnvio, aprovacaoToken: aprovacao.dados?.aprovacaoToken,
+  }, vinculo)
+  if (!envio.ok) {
+    await concluirClaim(claim.claim.id, 'FALHA', { motivo: envio.erro ?? 'envio recusado' })
+    await avisarRespostaAutomatica({
+      usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, claimId: claim.claim.id,
+      estado: 'FALHA', detalhe: `Envio automático não saiu: ${envio.erro ?? 'sem detalhe'}`,
+    }).catch(() => undefined)
+    return { ok: false, status: envio.status, erro: envio.erro, dados: {
+      enviado: false, escalado: true, conversaId: conversa.id, claimId: claim.claim.id,
+    } }
+  }
+  const mensagemId = typeof envio.dados?.mensagemId === 'string' ? envio.dados.mensagemId : null
+  await concluirClaim(claim.claim.id, 'ENVIADA', { respostaMensagemId: mensagemId })
+  await avisarRespostaAutomatica({
+    usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, claimId: claim.claim.id,
+    estado: 'ENVIADA',
+    detalhe: 'Agente pessoal respondeu automaticamente dentro da política opt-in (escopo seguro, sem preço/condição).',
+  }).catch(() => undefined)
+  return { ok: true, status: 201, dados: {
+    enviado: true, idempotente: envio.dados?.idempotente === true,
+    conversaId: conversa.id, leadId: conversa.leadId, mensagemId,
+    claimId: claim.claim.id, politicaId: politica!.id, politicaVersao: politica!.versao,
+    mensagemGatilhoId, hashConteudo,
+    aviso: 'Resposta automática enviada e registrada; agente pessoal/Central avisados. Robô interno não responde esta mensagem (claim único).',
+  } }
 }

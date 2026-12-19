@@ -49,6 +49,7 @@ import { MotoVitrine, acharMotos, nomeDaMoto } from './assistenteVitrine'
 import { interpretarPergunta } from './assistentePessoal'
 import { leadsEsperando, primeiroNomeVendedor, responderPergunta, resumoDoDia, tempoDesde as tempoDesdePessoal } from './assistentePessoalDados'
 import { pl } from './formato'
+import { agenteRespondeSozinhoAgora, concluirClaim, reivindicarResposta } from './respostaAutomatica'
 
 export const STATUS_ABERTOS = ['ATIVA', 'AGUARDANDO_VENDEDOR', 'ASSUMIDA']
 // Mais velha que isso o robô não responde (servidor fora do ar, reentrega);
@@ -405,7 +406,7 @@ async function tratarMensagemDoVendedor(a: AssistenteCompleto, m: MensagemWhatsa
 
 // ---------- Contato escreveu ----------
 
-interface AcaoPendente { conversaId: string; jid: string; passo: PassoRoteiro | null; mensagensAvulsas: string[]; nomeContato: string; origem: string | null }
+interface AcaoPendente { conversaId: string; jid: string; passo: PassoRoteiro | null; mensagensAvulsas: string[]; nomeContato: string; origem: string | null; mensagemGatilhoId: string | null }
 
 async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsapp, opcoes: { semRobo?: boolean } = {}) {
   if (await jaRegistrada(m.id)) return
@@ -416,6 +417,12 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     return
   }
   const cfg = lerConfig(a.configuracao)
+  // Doutrina v24: política opt-in ativa no horário = agente pessoal é o
+  // respondedor e o robô interno cede nesta conversa (um responde só).
+  // Cadastro/registro seguem normais; só a resposta do roteiro é suprimida.
+  const agentePrioritario = await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId)
+    .catch(() => false)
+  const semRoboEfetivo = !!opcoes.semRobo || agentePrioritario
   // Ficha que o cliente mandou por conta própria ("CPF: ... NASCIMENTO: ...").
   const dados = m.ehTexto ? lerDadosDoCliente(m.texto) : null
 
@@ -444,12 +451,12 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
   }
   // O roteiro só roda com as respostas ligadas; o cadastro no CRM acontece
   // mesmo com elas pausadas (aí o vendedor atende sozinho, sem conversa aqui).
-  const roboAtende = !!origem && origem !== 'INTENCAO' && origem !== 'DISPARO' && !opcoes.semRobo && a.atendimentoAutomatico && (origem !== 'CONTATO_NOVO' || cfg.responderContatosNovos)
+  const roboAtende = !!origem && origem !== 'INTENCAO' && origem !== 'DISPARO' && !semRoboEfetivo && a.atendimentoAutomatico && (origem !== 'CONTATO_NOVO' || cfg.responderContatosNovos)
   const baseDoRobo = (nomeContato: string, respostas: Record<string, string>) =>
     baseParaRobo(ativos, { ...contexto(a, cfg, nomeContato), moto: respostaDoCampo(cfg, respostas, 'modeloInteresse') }, vitrine)
   let conversaTocada: string | null = null
 
-  const acao = await comTrava(`${a.id}:${m.numero}`, async (tx): Promise<AcaoPendente | null> => {
+  let acao = await comTrava(`${a.id}:${m.numero}`, async (tx): Promise<AcaoPendente | null> => {
     if (m.id && await tx.assistenteMensagem.findUnique({ where: { providerId: m.id }, select: { id: true } })) return null
     const conversa = await tx.assistenteConversa.findFirst({
       where: { assistenteId: a.id, tipo: 'LEAD', numeroContato: m.numero, status: { in: STATUS_ABERTOS } },
@@ -460,7 +467,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     if (conversa) {
       conversaTocada = conversa.id
       const esperandoResposta = perguntaJaEntregue(conversa.mensagens)
-      await tx.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } })
+      const msgGatilho = await tx.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined }, select: { id: true } })
       const base = {
         ultimaMensagemEm: new Date(), ...(m.nomePerfil && conversa.nomeContato === formatarTelefone(m.numero) && { nomeContato: m.nomePerfil }),
         // Cliente respondeu: o follow automático recomeça do zero; pediu para parar (com o vendedor), para de vez.
@@ -470,7 +477,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       }
       const estado: EstadoRoteiro = { etapa: conversa.etapaRoteiro, respostas: (conversa.respostas ?? {}) as Record<string, string> }
       if (dados) await aplicarDadosDoCliente(tx, { usuarioId: a.vendedor.usuarioId, conversaId: conversa.id, leadId: conversa.leadId, bancos: vitrine?.simulacao?.bancos ?? [], dados })
-      if (conversa.status !== 'ATIVA' || !a.atendimentoAutomatico || opcoes.semRobo || conversa.pausadoEm) {
+      if (conversa.status !== 'ATIVA' || !a.atendimentoAutomatico || semRoboEfetivo || conversa.pausadoEm) {
         // Mensagem que o robô perdeu (chegou atrasada): a conversa passa para o vendedor.
         const passa = opcoes.semRobo && conversa.status === 'ATIVA'
         await tx.assistenteConversa.update({ where: { id: conversa.id }, data: { ...base, ...(passa && { status: 'AGUARDANDO_VENDEDOR', aguardandoVendedorEm: new Date() }) } })
@@ -486,13 +493,13 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       }
       if (!m.ehTexto) {
         await tx.assistenteConversa.update({ where: { id: conversa.id }, data: base })
-        return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo: null, mensagensAvulsas: [TEXTO_SO_TEXTO], nomeContato, origem: conversa.origem }
+        return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo: null, mensagensAvulsas: [TEXTO_SO_TEXTO], nomeContato, origem: conversa.origem, mensagemGatilhoId: msgGatilho.id }
       }
       // Pré-venda (Ajuste 3): o robô não simula nem pede CPF; entrega a ficha pronta para o vendedor simular.
       const passo = avancarRoteiro(cfg, estado, m.texto, contexto(a, cfg, nomeContato), baseDoRobo(nomeContato, estado.respostas))
       await tx.assistenteConversa.update({ where: { id: conversa.id }, data: { ...base, ...dadosDoPasso(passo) } })
       if (passo.ficha) await salvarFichaDoPasso(tx, conversa.id, a.vendedor.usuarioId, passo.ficha, vitrine?.simulacao?.bancos ?? [])
-      return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo, mensagensAvulsas: [], nomeContato, origem: conversa.origem }
+      return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo, mensagensAvulsas: [], nomeContato, origem: conversa.origem, mensagemGatilhoId: msgGatilho.id }
     }
 
     if (!origem && !a.cadastroAutomatico) return null
@@ -521,7 +528,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       if (leadId) {
         conversaTocada = (await tx.assistenteConversa.create({
           data: {
-            assistenteId: a.id, tipo: 'LEAD', robo: false, status: 'ASSUMIDA', leadId, origem: origemDoCadastro, anuncioId: m.anuncioId, anuncioTitulo: m.tituloAnuncio,
+            assistenteId: a.id, tipo: 'LEAD', robo: false, status: agentePrioritario ? 'ATIVA' : 'ASSUMIDA', leadId, origem: origemDoCadastro, anuncioId: m.anuncioId, anuncioTitulo: m.tituloAnuncio,
             nomeContato: m.nomePerfil ?? formatarTelefone(m.numero), numeroContato: m.numero, jid: m.jid,
             respostas: { _inicial: mascararDadosPessoais(m.texto) } as Prisma.InputJsonValue,
             mensagens: { create: { remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } },
@@ -543,21 +550,42 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     })
     conversaTocada = criada.id
     if (dados) await aplicarDadosDoCliente(tx, { usuarioId: a.vendedor.usuarioId, conversaId: criada.id, leadId, bancos: vitrine?.simulacao?.bancos ?? [], dados })
-    return { conversaId: criada.id, jid: m.jid, passo, mensagensAvulsas: [], nomeContato, origem }
+    const msgGatilho = await tx.assistenteMensagem.findFirst({
+      where: { conversaId: criada.id, remetente: 'CONTATO' },
+      orderBy: { criadoEm: 'desc' }, select: { id: true },
+    })
+    return { conversaId: criada.id, jid: m.jid, passo, mensagensAvulsas: [], nomeContato, origem, mensagemGatilhoId: msgGatilho?.id ?? null }
   })
 
   if (acao) {
     const textos = acao.passo ? acao.passo.mensagens : acao.mensagensAvulsas
-    await enviarDoAssistente(a, cfg, acao.conversaId, acao.jid, textos, acao.passo?.midias)
-    if (acao.passo?.desfecho === 'DESISTIU') {
+    // Claim único por gatilho (v24): se o agente pessoal já reivindicou/
+    // respondeu/escalou esta mensagem, o robô não envia (um responde só).
+    let claimRoboId: string | null = null
+    if (acao.mensagemGatilhoId) {
+      const claim = await reivindicarResposta({
+        usuarioId: a.vendedor.usuarioId, pessoa: a.vendedorId,
+        conversaId: acao.conversaId, mensagemGatilhoId: acao.mensagemGatilhoId,
+        ator: 'ROBO_INTERNO',
+      }).catch(() => null)
+      if (claim && !claim.ok) {
+        logger.info({ conversaId: acao.conversaId, motivo: claim.motivo }, 'assistente: robô cedeu a resposta (claim do agente pessoal)')
+        acao = null
+      } else if (claim?.ok) {
+        claimRoboId = claim.claim.id
+      }
+    }
+    if (acao) await enviarDoAssistente(a, cfg, acao.conversaId, acao.jid, textos, acao.passo?.midias)
+    if (acao && claimRoboId) await concluirClaim(claimRoboId, 'ENVIADA')
+    if (acao?.passo?.desfecho === 'DESISTIU') {
       await anotarDesistencia(acao.conversaId).catch(e => logger.error({ err: e }, 'assistente: falha ao anotar desistência no lead'))
-    } else if (acao.passo?.desfecho) {
+    } else if (acao?.passo?.desfecho) {
       await concluirAtendimento(a, cfg, acao.conversaId)
     }
-    if (acao.passo?.motoUsada) {
+    if (acao?.passo?.motoUsada) {
       await prisma.smMotoEstoque.updateMany({ where: { id: acao.passo.motoUsada }, data: { enviosWhatsapp: { increment: 1 } } }).catch(() => undefined)
     }
-    if (acao.passo?.conhecimentoUsado) {
+    if (acao?.passo?.conhecimentoUsado) {
       const usada = await prisma.assistenteConversa.findUnique({ where: { id: acao.conversaId }, select: { leadId: true } })
       await registrarUso({ usuarioId: a.vendedor.usuarioId, conhecimentoId: acao.passo.conhecimentoUsado, conversaId: acao.conversaId, leadId: usada?.leadId ?? null, canal: 'ROBO' })
         .catch(e => logger.warn({ err: e }, 'assistente: falha ao registrar uso da base'))
@@ -741,6 +769,8 @@ export async function rodarFollows(agora = new Date(), prazoMs = 8000): Promise<
     const { motos } = await vitrineDaLoja(loja.usuarioId).catch(() => ({ motos: [] as MotoVitrine[] }))
     const resgate = fluxoDa(cfgF, 'REATIVACAO').ativo
     for (const a of assistentes) {
+      // v24: agente pessoal prioritário agora = follow do robô cede.
+      if (await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId, agora).catch(() => false)) continue
       const cfg = lerConfig(a.configuracao)
       let hoje = await prisma.assistenteMensagem.count({ where: { origem: 'FOLLOW', criadoEm: { gte: inicioDoDiaBrt(agora) }, conversa: { assistenteId: a.id } } })
       for (const c of await conversasDoFollow([a.id], agora, resgate)) {
@@ -1620,6 +1650,8 @@ export async function retomarRoteiros(agora = new Date(), prazoMs = 5000): Promi
   })
   for (const c of conversas) {
     if (Date.now() - inicio > prazoMs) break
+    // v24: agente pessoal prioritário agora = retomada do robô cede.
+    if (await agenteRespondeSozinhoAgora(c.assistente.vendedor.usuarioId, c.assistente.vendedorId, agora).catch(() => false)) continue
     if (c.mensagens[0]?.remetente === 'CONTATO') continue // o cliente falou por último: o roteiro responde na hora, não aqui
     const a = c.assistente as unknown as AssistenteCompleto
     const cfg = lerConfig(a.configuracao)
@@ -1661,6 +1693,8 @@ export async function responderAoRetomar(conversaId: string, pausadoDesde: Date)
   if (!pendente || c.mensagens.at(-1)?.remetente !== 'CONTATO') return
   const a = c.assistente as unknown as AssistenteCompleto
   if (!a.atendimentoAutomatico) return
+  // v24: agente pessoal prioritário agora = robô não retoma por cima.
+  if (await agenteRespondeSozinhoAgora(a.vendedor.usuarioId, a.vendedorId).catch(() => false)) return
   const cfg = lerConfig(a.configuracao)
   const ctx = contexto(a, cfg, c.nomeContato)
   const respostas = (c.respostas ?? {}) as Record<string, string>
