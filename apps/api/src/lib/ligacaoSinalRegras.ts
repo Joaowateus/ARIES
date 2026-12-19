@@ -203,13 +203,10 @@ export function corpoChamadaTwilio(cfg: ConfigTwilio, destinoE164: string): URLS
   corpo.set('To', destinoE164)
   corpo.set('From', cfg.fromNumber)
   corpo.set('Url', cfg.twimlUrl)
-  corpo.set('Method', 'POST')
   corpo.set('Timeout', String(TETOS_LIGACAO_SINAL.timeoutSegundos))
+  // Corpo mínimo: a conta trial recusa parâmetros além do essencial
+  // ("limited parameter access") — sem Method/StatusCallbackEvent.
   corpo.set('StatusCallback', cfg.callbackUrl)
-  corpo.set('StatusCallbackMethod', 'POST')
-  for (const evento of ['initiated', 'ringing', 'answered', 'completed']) {
-    corpo.append('StatusCallbackEvent', evento)
-  }
   return corpo
 }
 
