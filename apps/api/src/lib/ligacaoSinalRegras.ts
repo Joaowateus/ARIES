@@ -1,6 +1,11 @@
-// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v21,
-// decisão do João, 19/12/2026: tetos do canal WhatsApp removidos — Ellen e
-// Naiza ligam quantas vezes quiserem; opt-out continua barrando).
+// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v22,
+// 19/12/2026: ligação WhatsApp REAL por fila do motor Baileys na VM do
+// Ultron. O /call/offer da Evolution é stub: aceitava sem tocar e o estado
+// OFERTADA + mensagem de alerta substituía o toque — isso acabou. Canal
+// WHATSAPP_REAL (e o legado WHATSAPP_EVOLUTION, migrado) só cria a
+// solicitação PENDENTE_MOTOR; quem disca é o worker do Ultron reivindicando
+// pela chave do dono e reportando estado real do motor. OFERTADA nunca mais
+// nasce (só histórico antigo). Sem teto WhatsApp (v21); opt-out barra.
 //
 // Quem dispara: a chave do dono/Ultron (qualquer número do sistema, Twilio
 // só para equipe) e, desde a v20, o papel VENDEDOR somente pelo canal
@@ -31,12 +36,31 @@ export const TETOS_LIGACAO_SINAL = {
 
 export const ESTADOS_LIGACAO_SINAL = [
   'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
+  // OFERTADA: só histórico pré-v22 (stub Evolution); nunca nasce de novo.
   'OFERTADA', 'FALHA', 'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
+  // v22 fila do motor real: nasce PENDENTE_MOTOR, worker reivindica e
+  // reporta CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR.
+  'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO', 'RECUSADA',
+  'SEM_RESPOSTA', 'FALHA_MOTOR', 'BLOQUEADA_OPTOUT',
 ] as const
 export type EstadoLigacaoSinal = (typeof ESTADOS_LIGACAO_SINAL)[number]
-/** TWILIO é o canal oficial; WHATSAPP_EVOLUTION é emergência (não confiável). */
-export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO' | 'WHATSAPP_EVOLUTION'
-export type CanalLigacaoSinal = 'TWILIO' | 'WHATSAPP_EVOLUTION'
+/** TWILIO oficial (equipe); WHATSAPP_REAL = motor Baileys via fila (v22).
+ * WHATSAPP_EVOLUTION é o canal legado do stub: aceito só para migrar para a
+ * fila real — nunca oferta pela Evolution nem manda mensagem no lugar. */
+export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO' | 'WHATSAPP_EVOLUTION' | 'WHATSAPP_REAL'
+export type CanalLigacaoSinal = 'TWILIO' | 'WHATSAPP_EVOLUTION' | 'WHATSAPP_REAL'
+export const canalWhatsappReal = (canal: CanalLigacaoSinal) =>
+  canal === 'WHATSAPP_REAL' || canal === 'WHATSAPP_EVOLUTION'
+/** Estados que o worker do motor pode reportar (v22). */
+export const ESTADOS_REPORT_MOTOR = [
+  'CONECTANDO', 'TOCANDO', 'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR',
+] as const
+export type EstadoReportMotor = (typeof ESTADOS_REPORT_MOTOR)[number]
+export const ESTADOS_TERMINAIS_MOTOR: EstadoLigacaoSinal[] = [
+  'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR', 'BLOQUEADA_OPTOUT',
+]
+/** Lease da reivindicação do worker: sem report nesse prazo, volta à fila. */
+export const LEASE_MOTOR_SEGUNDOS = 180
 
 /** Canal WhatsApp sem teto (v21): só a duração da oferta. */
 export const TETOS_WHATSAPP_SINAL = {
@@ -47,16 +71,21 @@ export const TETOS_WHATSAPP_SINAL = {
 /** Tentativa que conta para teto pessoa/dia, total/dia e intervalo. */
 export const ESTADOS_QUE_CONTAM: EstadoLigacaoSinal[] = [
   'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
+  'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR',
 ]
 /** Discagem real que consome o trial (mock e falha pré-discagem não consomem). */
 /** Canal WhatsApp: falha pré-oferta não consome o teto de emergência. */
-export const ESTADOS_WHATSAPP_CONTAM: EstadoLigacaoSinal[] = ['DISCANDO', 'OFERTADA']
+export const ESTADOS_WHATSAPP_CONTAM: EstadoLigacaoSinal[] = [
+  'DISCANDO', 'OFERTADA', 'PENDENTE_MOTOR', 'REIVINDICADA_MOTOR', 'CONECTANDO',
+  'TOCANDO', 'ATENDIDA', 'RECUSADA', 'SEM_RESPOSTA', 'FALHA_MOTOR',
+]
 export const ESTADOS_TRIAL: EstadoLigacaoSinal[] = [
   'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
 ]
 const ESTADOS_TERMINAIS: EstadoLigacaoSinal[] = [
   'SIMULADA', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
-  'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
+  'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH', 'RECUSADA', 'SEM_RESPOSTA',
+  'FALHA_MOTOR', 'BLOQUEADA_OPTOUT',
 ]
 
 /** Só a chave do dono/Ultron lê status/histórico e mexe no kill-switch. */
@@ -77,16 +106,20 @@ export interface EntradaLigacaoSinal {
   tipoDestino: TipoDestinoSinal
   motivo: string
   idempotenciaChave: string
-  /** Padrão TWILIO (oficial). WHATSAPP_EVOLUTION só com emergencia: true. */
+  /** Padrão TWILIO (oficial). WHATSAPP_REAL = fila do motor (v22);
+   * WHATSAPP_EVOLUTION legado exige emergencia: true e migra p/ a fila. */
   canal: CanalLigacaoSinal
   emergencia: boolean
+  /** Mensagem pós-ligação: só com pedido explícito e só após o resultado
+   * real do motor (terminal). Sem isto, nenhuma mensagem acompanha. */
+  mensagemPosLigacao: string | null
 }
 
 const CAMPOS_PROIBIDOS = [
   'telefone', 'numero', 'numeroWhatsapp', 'whatsapp', 'celular', 'phone',
   'contatoId', 'destino', 'to',
 ]
-const CAMPOS_ACEITOS = ['pessoaId', 'leadId', 'clienteId', 'conversaId', 'motivo', 'idempotenciaChave', 'canal', 'emergencia']
+const CAMPOS_ACEITOS = ['pessoaId', 'leadId', 'clienteId', 'conversaId', 'motivo', 'idempotenciaChave', 'canal', 'emergencia', 'mensagemPosLigacao', 'enviarMensagemPosLigacao']
 
 /**
  * Entrada estrita: um identificador de registro do sistema (pessoaId da
@@ -104,7 +137,7 @@ export function validarEntradaLigacaoSinal(
   }
   for (const campo of Object.keys(b)) {
     if (!CAMPOS_ACEITOS.includes(campo)) {
-      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId/leadId/clienteId/conversaId, motivo, idempotenciaChave, canal e emergencia.` }
+      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId/leadId/clienteId/conversaId, motivo, idempotenciaChave, canal, emergencia e mensagemPosLigacao/enviarMensagemPosLigacao.` }
     }
   }
   const identificadores: Array<[TipoDestinoSinal, unknown]> = [
@@ -135,21 +168,41 @@ export function validarEntradaLigacaoSinal(
     return { ok: false, erro: 'idempotenciaChave obrigatória (8–120 caracteres: letras, números, ponto, hífen, sublinhado, dois-pontos). Repetir a mesma chave não disca de novo.' }
   }
   const canalBruto = b.canal === undefined ? 'TWILIO' : b.canal
-  if (canalBruto !== 'TWILIO' && canalBruto !== 'WHATSAPP_EVOLUTION') {
-    return { ok: false, erro: 'canal deve ser TWILIO (oficial, padrão) ou WHATSAPP_EVOLUTION (emergência).' }
+  if (canalBruto !== 'TWILIO' && canalBruto !== 'WHATSAPP_EVOLUTION' && canalBruto !== 'WHATSAPP_REAL') {
+    return { ok: false, erro: 'canal deve ser TWILIO (oficial, padrão) ou WHATSAPP_REAL (ligação WhatsApp real pela fila do motor, v22). WHATSAPP_EVOLUTION é legado e migra para a mesma fila.' }
   }
   const canal = canalBruto as CanalLigacaoSinal
   if (b.emergencia !== undefined && typeof b.emergencia !== 'boolean') {
     return { ok: false, erro: 'emergencia deve ser true ou false.' }
   }
   const emergencia = b.emergencia === true
-  if (tipoDestino !== 'EQUIPE' && canal !== 'WHATSAPP_EVOLUTION') {
-    return { ok: false, erro: 'Lead/cliente/conversa só recebe sinal pelo WhatsApp (canal WHATSAPP_EVOLUTION com emergencia: true), nunca por ligação telefônica/Twilio.' }
+  if (tipoDestino !== 'EQUIPE' && !canalWhatsappReal(canal)) {
+    return { ok: false, erro: 'Lead/cliente/conversa só recebe ligação pelo WhatsApp real (canal WHATSAPP_REAL, fila do motor), nunca por ligação telefônica/Twilio.' }
   }
   if (canal === 'WHATSAPP_EVOLUTION' && !emergencia) {
-    return { ok: false, erro: 'Sinal pelo WhatsApp (Evolution) é só emergência e não é confiável: exige emergencia: true explícito. O canal oficial é TWILIO.' }
+    return { ok: false, erro: 'MOTOR_REAL_NAO_INTEGRADO: o canal WHATSAPP_EVOLUTION (oferta Evolution) foi desativado na v22 — ele aceitava sem tocar. Use canal WHATSAPP_REAL: a solicitação entra PENDENTE_MOTOR na fila do motor real, sem mensagem substituindo o toque. (Legado com emergencia: true migra para a mesma fila.)' }
   }
-  return { ok: true, dados: { pessoaId, tipoDestino, motivo, idempotenciaChave, canal, emergencia } }
+  // Mensagem pós-ligação: explícita ou nenhuma. Texto sem a flag (ou flag
+  // sem texto) é erro claro, para nunca sair mensagem "automática".
+  const querMensagem = b.enviarMensagemPosLigacao === true
+  if (b.enviarMensagemPosLigacao !== undefined && typeof b.enviarMensagemPosLigacao !== 'boolean') {
+    return { ok: false, erro: 'enviarMensagemPosLigacao deve ser true ou false.' }
+  }
+  const mensagemPosLigacao = typeof b.mensagemPosLigacao === 'string'
+    ? b.mensagemPosLigacao.trim().replace(/\s+/g, ' ') : ''
+  if (querMensagem && (mensagemPosLigacao.length < 3 || mensagemPosLigacao.length > 500)) {
+    return { ok: false, erro: 'enviarMensagemPosLigacao: true exige mensagemPosLigacao de 3 a 500 caracteres (enviada só após o resultado real do motor).' }
+  }
+  if (!querMensagem && mensagemPosLigacao) {
+    return { ok: false, erro: 'mensagemPosLigacao sem enviarMensagemPosLigacao: true não envia nada. Confirme explicitamente ou remova o texto.' }
+  }
+  if (querMensagem && !canalWhatsappReal(canal)) {
+    return { ok: false, erro: 'Mensagem pós-ligação só no canal WHATSAPP_REAL (fila do motor).' }
+  }
+  if (mensagemPosLigacao && /\d[\d\s()-]{7,}\d/.test(mensagemPosLigacao)) {
+    return { ok: false, erro: 'mensagemPosLigacao não pode conter telefone.' }
+  }
+  return { ok: true, dados: { pessoaId, tipoDestino, motivo, idempotenciaChave, canal, emergencia, mensagemPosLigacao: querMensagem ? mensagemPosLigacao : null } }
 }
 
 /** Normaliza número brasileiro vinculado para E.164 (+55...). Null = inválido. */
@@ -199,7 +252,7 @@ export function killSwitchLigacaoSinal(
   return { desligada: false, fonte: null }
 }
 
-/** Kill-switch próprio do canal WhatsApp de emergência (env). */
+/** Kill-switch próprio do canal WhatsApp real (env WHATSAPP_SINAL_*). */
 export function killSwitchWhatsappSinal(env: Record<string, string | undefined>): boolean {
   return verdadeEnv(env.WHATSAPP_SINAL_DESLIGADA) || falsidadeEnv(env.WHATSAPP_SINAL_ATIVA)
 }
@@ -249,7 +302,7 @@ export const provedorLigacaoSinal = (env: Record<string, string | undefined>): P
 
 export const provedorDoCanal = (
   canal: CanalLigacaoSinal, env: Record<string, string | undefined>,
-): ProvedorLigacaoSinal => canal === 'WHATSAPP_EVOLUTION' ? 'WHATSAPP_EVOLUTION' : provedorLigacaoSinal(env)
+): ProvedorLigacaoSinal => canalWhatsappReal(canal) ? 'WHATSAPP_REAL' : provedorLigacaoSinal(env)
 
 /** TwiML curto: se a pessoa atender o sinal, identifica o ARIES e desliga. */
 export const TWIML_LIGACAO_SINAL =
@@ -289,8 +342,15 @@ export function estadoDoStatusTwilio(status: string | null | undefined): EstadoL
 }
 
 const ORDEM_ESTADO: Record<string, number> = {
-  DISCANDO: 1, TOCANDO: 2, NAO_ATENDIDA: 3, OCUPADO: 3, FALHA: 3, ATENDIDA: 4, OFERTADA: 5,
-  SIMULADA: 5, BLOQUEADA_TETO: 5, BLOQUEADA_KILLSWITCH: 5,
+  PENDENTE_MOTOR: 0, REIVINDICADA_MOTOR: 1, CONECTANDO: 2, DISCANDO: 2, TOCANDO: 3,
+  NAO_ATENDIDA: 4, OCUPADO: 4, FALHA: 4, RECUSADA: 4, SEM_RESPOSTA: 4,
+  FALHA_MOTOR: 4, BLOQUEADA_OPTOUT: 4, ATENDIDA: 5, OFERTADA: 6,
+  SIMULADA: 6, BLOQUEADA_TETO: 6, BLOQUEADA_KILLSWITCH: 6,
+}
+
+/** Transição do report do motor: nunca regride, terminal não volta (v22). */
+export function proximoEstadoMotor(atual: string, novo: EstadoReportMotor): EstadoLigacaoSinal {
+  return proximoEstadoLigacaoSinal(atual, novo)
 }
 
 /** Webhook fora de ordem não regride estado; terminal não volta. */
@@ -349,8 +409,8 @@ export type BloqueioLigacaoSinal =
 export function avaliarTetosLigacaoSinal(
   contadores: ContadoresLigacaoSinal, provedor: ProvedorLigacaoSinal, agora: Date,
 ): BloqueioLigacaoSinal {
-  if (provedor === 'WHATSAPP_EVOLUTION') {
-    // v21: sem teto por pessoa/dia, sem teto total/dia, sem intervalo.
+  if (provedor === 'WHATSAPP_REAL' || provedor === 'WHATSAPP_EVOLUTION') {
+    // v21/v22: WhatsApp real sem teto por pessoa/dia, total/dia ou intervalo.
     return { bloqueado: false }
   }
   if (contadores.pessoaDia >= TETOS_LIGACAO_SINAL.maxPessoaDia) {

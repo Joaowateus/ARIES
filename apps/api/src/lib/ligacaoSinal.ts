@@ -1,10 +1,11 @@
-// Ligação-sinal para qualquer número do sistema (v20: dono amplo;
-// vendedora só WhatsApp de emergência p/ própria carteira):
-// implementação Prisma do repositório, resolução do destino (equipe, lead,
-// cliente ou conversa) pelo número já registrado e deps padrão. O núcleo
-// (travas, tetos, mock/Twilio, webhook) mora em ligacaoSinalCore.ts.
+// Ligação para qualquer número do sistema (v22: WhatsApp real por fila do
+// motor; dono amplo, vendedora só própria carteira): implementação Prisma
+// do repositório (inclusive fila PENDENTE_MOTOR), resolução do destino
+// (equipe, lead, cliente ou conversa) pelo número já registrado e deps
+// padrão. O núcleo mora em ligacaoSinalCore.ts. Sem migração: estado/
+// provedor são texto e detalhe é JSON na tabela existente.
 import { prisma } from './prisma'
-import { enviarTexto, evolutionConfigurada, ofertarChamadaSinalWhatsapp } from './whatsappEvolution'
+import { enviarTexto, evolutionConfigurada } from './whatsappEvolution'
 import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, ESTADOS_WHATSAPP_CONTAM, normalizarTelefoneBR, type TipoDestinoSinal } from './ligacaoSinalRegras'
 import { situacaoDe } from './disparo/autorizacao'
 import type {
@@ -13,7 +14,8 @@ import type {
 
 export {
   dispararLigacaoSinal, statusLigacaoSinal, definirKillSwitchLigacaoSinal,
-  atualizarStatusTwilioSinal,
+  atualizarStatusTwilioSinal, consultarLigacaoSinal, reivindicarLigacaoMotor,
+  reportarLigacaoMotor,
   type DepsLigacaoSinal, type RegistroLigacaoSinal, type RepoLigacaoSinal,
   type DestinoLigacaoSinal, type ResultadoDestino, type ResultadoAcaoSinal,
 } from './ligacaoSinalCore'
@@ -52,12 +54,12 @@ function repoComCliente(cliente: ClienteSinal, raiz: RepoLigacaoSinal): RepoLiga
             })
           : Promise.resolve(null),
         pessoaDestino
-          ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } })
+          ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, provedor: { in: ['WHATSAPP_REAL', 'WHATSAPP_EVOLUTION'] }, estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } })
           : Promise.resolve(0),
-        cliente.ligacaoSinal.count({ where: { usuarioId, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } }),
+        cliente.ligacaoSinal.count({ where: { usuarioId, provedor: { in: ['WHATSAPP_REAL', 'WHATSAPP_EVOLUTION'] }, estado: { in: [...ESTADOS_WHATSAPP_CONTAM] }, criadoEm: { gte: inicioDia } } }),
         pessoaDestino && motivo
           ? cliente.ligacaoSinal.findFirst({
-              where: { usuarioId, pessoaDestino, motivo, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_WHATSAPP_CONTAM] } },
+              where: { usuarioId, pessoaDestino, motivo, provedor: { in: ['WHATSAPP_REAL', 'WHATSAPP_EVOLUTION'] }, estado: { in: [...ESTADOS_WHATSAPP_CONTAM] } },
               orderBy: { criadoEm: 'desc' }, select: { criadoEm: true },
             })
           : Promise.resolve(null),
@@ -74,6 +76,36 @@ function repoComCliente(cliente: ClienteSinal, raiz: RepoLigacaoSinal): RepoLiga
       cliente.ligacaoSinal.findMany({ where: { usuarioId }, orderBy: { criadoEm: 'desc' }, take: limite }),
     buscarPorProvedorRef: provedorRefId =>
       cliente.ligacaoSinal.findFirst({ where: { provedorRefId }, orderBy: { criadoEm: 'desc' } }),
+    buscarPorId: (usuarioId, id) =>
+      cliente.ligacaoSinal.findFirst({ where: { id, usuarioId } }),
+    candidatosMotor: async (usuarioId, motores, agora, limite) => {
+      // Fila v22: pendentes + reivindicadas com lease vencida (detalhe JSON;
+      // filtro fino de lease/motor também no núcleo, sob a trava).
+      const linhas = await cliente.ligacaoSinal.findMany({
+        where: {
+          usuarioId, provedor: 'WHATSAPP_REAL',
+          estado: { in: ['PENDENTE_MOTOR', 'REIVINDICADA_MOTOR'] },
+        },
+        orderBy: { criadoEm: 'asc' }, take: 100,
+      })
+      return linhas.filter(r => {
+        const d = (r.detalhe && typeof r.detalhe === 'object' ? r.detalhe : {}) as Record<string, unknown>
+        if (motores.length && !motores.includes(String(d.motorPessoa ?? r.criadoPorPessoa))) return false
+        if (r.estado === 'REIVINDICADA_MOTOR') {
+          const lease = typeof d.leaseAte === 'string' ? new Date(d.leaseAte).getTime() : 0
+          return lease <= agora.getTime()
+        }
+        return true
+      }).slice(0, limite)
+    },
+    contarFilaMotor: async usuarioId => {
+      const grupos = await cliente.ligacaoSinal.groupBy({
+        by: ['estado'],
+        where: { usuarioId, provedor: 'WHATSAPP_REAL' },
+        _count: { _all: true },
+      }).catch(() => [])
+      return Object.fromEntries(grupos.map(g => [g.estado, g._count._all]))
+    },
   }
 }
 
@@ -113,17 +145,17 @@ async function barradoPorOptOut(usuarioId: string, telefoneE164: string): Promis
     },
     select: { id: true },
   }).catch(() => null)
-  if (conversaParada) return 'Este contato pediu para parar as mensagens (opt-out). Sinal não enviado.'
+  if (conversaParada) return 'Este contato pediu para parar as mensagens (opt-out). Ligação não enfileirada.'
   const clienteBloqueado = await prisma.cliente.findFirst({
     where: { usuarioId, bloqueado: true, telefone: { contains: digitos.slice(-9) } },
     select: { id: true },
   }).catch(() => null)
-  if (clienteBloqueado) return 'Cliente bloqueado / pediu para não ser contatado (opt-out). Sinal não enviado.'
+  if (clienteBloqueado) return 'Cliente bloqueado / pediu para não ser contatado (opt-out). Ligação não enfileirada.'
   const situacao = await situacaoDe(usuarioId, digitos).catch(() => null)
   if (situacao && situacao.situacao !== 'AUTORIZADO') {
     return situacao.situacao === 'BLOQUEADO'
-      ? 'Contato bloqueado (opt-out). Sinal não enviado.'
-      : 'Contato pediu para não receber (opt-out). Sinal não enviado.'
+      ? 'Contato bloqueado (opt-out). Ligação não enfileirada.'
+      : 'Contato pediu para não receber (opt-out). Ligação não enfileirada.'
   }
   return null
 }
@@ -185,7 +217,7 @@ async function destinoLead(
   })
   if (!lead) return null
   if (carteiraVendedorId && !leadDaCarteira(lead, carteiraVendedorId)) {
-    return { ok: false, status: 403, erro: 'Lead fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi ofertado.' }
+    return { ok: false, status: 403, erro: 'Lead fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
   }
   let telefone = normalizarTelefoneBR(lead.telefone)
   let fonte: 'LEAD_CRM' | 'CONVERSA_WHATSAPP' = 'LEAD_CRM'
@@ -203,7 +235,7 @@ async function destinoLead(
     telefone = normalizarTelefoneBR(conversa?.numeroContato)
     fonte = 'CONVERSA_WHATSAPP'
   }
-  if (!telefone) return { ok: false, status: 422, erro: 'Lead sem telefone válido no sistema. Nada foi ofertado.' }
+  if (!telefone) return { ok: false, status: 422, erro: 'Lead sem telefone válido no sistema. Nada foi enfileirado.' }
   const optOut = await barradoPorOptOut(usuarioId, telefone)
   if (optOut) return { ok: false, status: 403, erro: optOut }
   return { ok: true, destino: { pessoaDestino: lead.id, tipoDestino: 'LEAD', nomeDestino: lead.nomeCliente, telefoneE164: telefone, fonteNumero: fonte, vendedorCarteiraId: carteiraVendedorId ?? lead.vendedorId ?? lead.responsavelFechamentoId ?? lead.responsavelQualificacaoId } }
@@ -230,12 +262,12 @@ async function destinoCliente(
       select: { id: true },
     })
     if (!leadDela) {
-      return { ok: false, status: 403, erro: 'Cliente fora da sua carteira (sem lead seu vinculado): vendedora só sinaliza lead/cliente/conversa próprios. Nada foi ofertado.' }
+      return { ok: false, status: 403, erro: 'Cliente fora da sua carteira (sem lead seu vinculado): vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
     }
   }
-  if (cliente.bloqueado) return { ok: false, status: 403, erro: 'Cliente bloqueado / pediu para não ser contatado (opt-out). Sinal não enviado.' }
+  if (cliente.bloqueado) return { ok: false, status: 403, erro: 'Cliente bloqueado / pediu para não ser contatado (opt-out). Ligação não enfileirada.' }
   const telefone = normalizarTelefoneBR(cliente.telefone)
-  if (!telefone) return { ok: false, status: 422, erro: 'Cliente sem telefone válido no sistema. Nada foi ofertado.' }
+  if (!telefone) return { ok: false, status: 422, erro: 'Cliente sem telefone válido no sistema. Nada foi enfileirado.' }
   const optOut = await barradoPorOptOut(usuarioId, telefone)
   if (optOut) return { ok: false, status: 403, erro: optOut }
   return { ok: true, destino: { pessoaDestino: cliente.id, tipoDestino: 'CLIENTE', nomeDestino: cliente.nome, telefoneE164: telefone, fonteNumero: 'CLIENTE_CRM', vendedorCarteiraId: carteiraVendedorId ?? null } }
@@ -253,13 +285,13 @@ async function destinoConversa(
   })
   if (!conversa) return null
   if (carteiraVendedorId && conversa.assistente.vendedorId !== carteiraVendedorId) {
-    return { ok: false, status: 403, erro: 'Conversa fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi ofertado.' }
+    return { ok: false, status: 403, erro: 'Conversa fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
   }
   if (conversa.followParado === 'PEDIU_PARAR') {
-    return { ok: false, status: 403, erro: 'Este contato pediu para parar as mensagens (opt-out). Sinal não enviado.' }
+    return { ok: false, status: 403, erro: 'Este contato pediu para parar as mensagens (opt-out). Ligação não enfileirada.' }
   }
   const telefone = normalizarTelefoneBR(conversa.numeroContato)
-  if (!telefone) return { ok: false, status: 422, erro: 'Conversa sem número válido no sistema. Nada foi ofertado.' }
+  if (!telefone) return { ok: false, status: 422, erro: 'Conversa sem número válido no sistema. Nada foi enfileirado.' }
   const optOut = await barradoPorOptOut(usuarioId, telefone)
   if (optOut) return { ok: false, status: 403, erro: optOut }
   return { ok: true, destino: { pessoaDestino: conversa.id, tipoDestino: 'CONVERSA', nomeDestino: conversa.nomeContato, telefoneE164: telefone, fonteNumero: 'CONVERSA_WHATSAPP', vendedorCarteiraId: conversa.assistente.vendedorId } }
@@ -297,72 +329,59 @@ export async function resolverDestinoSinal(
 export const resolverDestinoEquipeSinal = resolverDestinoSinal
 
 /**
- * Canal WhatsApp de EMERGÊNCIA (Evolution atual): oferta de chamada pela
- * instância do agente/comercial do dono + mensagem de alerta logo depois.
- * Não confirma toque/atendimento (estado OFERTADA). Destino já resolvido
- * do sistema (equipe/lead/cliente/conversa), tetos/kill-switch. V20:
- * vendedora oferta pela instância do WhatsApp comercial DELA (assistente
- * conectado); sem instância dela, falha honesta — nunca usa o número do
- * dono disfarçado.
+ * Instância Evolution para MENSAGEM (nunca para ofertar chamada — o stub
+ * /call/offer foi desativado na v22): vendedora usa o WhatsApp comercial
+ * dela; dono, o agente/comercial dele. Sem instância, falha honesta.
  */
-export async function dispararWhatsappEmergenciaPadrao(
-  usuarioId: string, destino: { telefoneE164: string; tipoDestino?: string },
-  origem?: { pessoaChave: string; papel: string },
-) {
-  if (!evolutionConfigurada()) {
-    return { ok: false, erro: 'Evolution não configurada (EVOLUTION_API_URL/EVOLUTION_API_KEY).' }
-  }
+async function instanciaMensagemWhatsapp(
+  usuarioId: string, origem?: { pessoaChave: string; papel: string },
+): Promise<string | null> {
   let instancia = process.env.WHATSAPP_SINAL_INSTANCIA?.trim() || null
-  if (!instancia && origem?.papel === 'VENDEDOR') {
+  if (origem?.papel === 'VENDEDOR') {
     const dela = await prisma.assistenteComercial.findUnique({
       where: { vendedorId: origem.pessoaChave },
       select: { instancia: true, status: true, vendedor: { select: { usuarioId: true, ativo: true } } },
     })
-    if (dela?.instancia && dela.status === 'CONECTADO'
-      && dela.vendedor.usuarioId === usuarioId && dela.vendedor.ativo) {
-      instancia = dela.instancia
-    } else {
-      return { ok: false, erro: 'WhatsApp comercial da vendedora não está conectado na Evolution; sinal não ofertado pelo número do dono.' }
-    }
+    return dela?.instancia && dela.status === 'CONECTADO'
+      && dela.vendedor.usuarioId === usuarioId && dela.vendedor.ativo
+      ? dela.instancia : null
   }
+  if (instancia) return instancia
+  const agente = await prisma.agenteWhatsapp.findUnique({
+    where: { usuarioId }, select: { instancia: true, status: true },
+  })
+  if (agente?.instancia && agente.status === 'CONECTADO') return agente.instancia
+  const dono = await prisma.proLaboreUsuario.findUnique({
+    where: { id: usuarioId }, select: { nome: true },
+  })
+  const assistente = dono ? await prisma.assistenteComercial.findFirst({
+    where: {
+      status: 'CONECTADO', instancia: { not: null },
+      vendedor: { usuarioId, ativo: true, nome: { startsWith: dono.nome, mode: 'insensitive' } },
+    },
+    select: { instancia: true },
+  }) : null
+  return assistente?.instancia ?? null
+}
+
+/**
+ * Mensagem pós-ligação (v22): só chamada pelo núcleo após o resultado
+ * terminal do motor e só quando pedida explicitamente na solicitação.
+ * Nenhuma mensagem automática acompanha a ligação.
+ */
+export async function enviarMensagemPosLigacaoPadrao(
+  usuarioId: string, destino: { telefoneE164: string }, texto: string,
+  origem?: { pessoaChave: string; papel: string },
+) {
+  if (!evolutionConfigurada()) {
+    return { ok: false, erro: 'Evolution não configurada para a mensagem pós-ligação.' }
+  }
+  const instancia = await instanciaMensagemWhatsapp(usuarioId, origem)
   if (!instancia) {
-    const agente = await prisma.agenteWhatsapp.findUnique({
-      where: { usuarioId }, select: { instancia: true, status: true },
-    })
-    if (agente?.instancia && agente.status === 'CONECTADO') instancia = agente.instancia
+    return { ok: false, erro: 'WhatsApp comercial de quem pediu não está conectado; mensagem pós-ligação não enviada.' }
   }
-  if (!instancia) {
-    // Dono também é vendedor na operação: usa o WhatsApp comercial dele
-    // (assistente conectado do vendedor com o mesmo nome do usuário).
-    const dono = await prisma.proLaboreUsuario.findUnique({
-      where: { id: usuarioId }, select: { nome: true },
-    })
-    const assistente = dono ? await prisma.assistenteComercial.findFirst({
-      where: {
-        status: 'CONECTADO', instancia: { not: null },
-        vendedor: { usuarioId, ativo: true, nome: { startsWith: dono.nome, mode: 'insensitive' } },
-      },
-      select: { instancia: true },
-    }) : null
-    instancia = assistente?.instancia ?? null
-  }
-  if (!instancia) {
-    return { ok: false, erro: 'WhatsApp comercial/agente do dono não está conectado na Evolution.' }
-  }
-  const numero = destino.telefoneE164.replace(/\D/g, '')
-  const oferta = await ofertarChamadaSinalWhatsapp(instancia, numero, 12)
-  let mensagemEnviada = false
-  try {
-    await enviarTexto(
-      instancia, numero,
-      destino.tipoDestino && destino.tipoDestino !== 'EQUIPE'
-        ? 'Sinal ARIES: preciso falar contigo agora. Me responde aqui no WhatsApp, por favor.'
-        : 'Sinal ARIES (emergência): preciso falar contigo agora. Confere a Central Ultron e responde confirmando.',
-      0, 15_000,
-    )
-    mensagemEnviada = true
-  } catch { /* oferta registrada; mensagem é reforço, falha não apaga o sinal */ }
-  return { ok: true, refId: oferta.refId, mensagemEnviada }
+  await enviarTexto(instancia, destino.telefoneE164.replace(/\D/g, ''), texto, 0, 15_000)
+  return { ok: true, mensagemEnviada: true }
 }
 
 export const depsLigacaoSinalPadrao = (): DepsLigacaoSinal => ({
@@ -371,6 +390,6 @@ export const depsLigacaoSinalPadrao = (): DepsLigacaoSinal => ({
   env: process.env,
   agora: () => new Date(),
   fetchFn: fetch,
-  dispararWhatsappEmergencia: dispararWhatsappEmergenciaPadrao,
+  enviarMensagemPosLigacao: enviarMensagemPosLigacaoPadrao,
   whatsappEmergenciaConfigurado: evolutionConfigurada,
 })

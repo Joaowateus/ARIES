@@ -1,21 +1,29 @@
-// Ligação-sinal para qualquer número do sistema (v20: dono/Ultron amplo;
-// vendedora só WhatsApp de emergência para a própria carteira).
-// Núcleo do serviço (sem Prisma, testável isolado): aplica kill-switch +
-// tetos duros + idempotência sob trava,
-// registra tudo (inclusive bloqueio) e só então simula (MOCK, padrão) ou
-// disca pelo Twilio quando a env completa existe. Sem env completa nunca
-// há ligação real nem custo; erro do provedor vira FALHA, sem retry.
+// Ligação para qualquer número do sistema (v22: WhatsApp REAL por fila do
+// motor Baileys na VM do Ultron — a Vercel não alcança a VM, então o agente
+// cria a solicitação PENDENTE_MOTOR e o worker do Ultron reivindica pela
+// chave do dono, disca no motor da vendedora/dono e reporta o estado real:
+// CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR + states/
+// endReason/tocou. O stub Evolution (/call/offer -> OFERTADA + mensagem)
+// foi desativado: canal legado WHATSAPP_EVOLUTION migra para a mesma fila,
+// sem ofertar e sem mensagem substituindo o toque. Mensagem pós-ligação só
+// se pedida explicitamente e só depois do resultado terminal do motor.
+// Núcleo sem Prisma, testável: kill-switch + tetos (Twilio) + idempotência
+// sob trava; WhatsApp real sem teto (v21), opt-out barra, própria carteira
+// da vendedora, dono qualquer registro, telefone livre recusado.
 import { mascararNome } from './musePessoalCatalogo'
 import {
-  ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, TETOS_WHATSAPP_SINAL,
-  avaliarTetosLigacaoSinal,
+  ESTADOS_REPORT_MOTOR, ESTADOS_TERMINAIS_MOTOR, LEASE_MOTOR_SEGUNDOS,
+  TETOS_LIGACAO_SINAL, TETOS_WHATSAPP_SINAL,
+  avaliarTetosLigacaoSinal, canalWhatsappReal,
   configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, hashTelefoneSinal,
   inicioDiaBelemSinal, killSwitchLigacaoSinal, killSwitchWhatsappSinal,
   mascararTelefoneSinal,
   podeLigacaoSinalPelaPonte, podeSinalWhatsappVendedora, proximoEstadoLigacaoSinal,
-  provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
+  proximoEstadoMotor, provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor,
+  validarEntradaLigacaoSinal,
   type CanalLigacaoSinal, type ConfigTwilio, type ContadoresLigacaoSinal,
-  type EstadoLigacaoSinal, type ProvedorLigacaoSinal, type TipoDestinoSinal,
+  type EstadoLigacaoSinal, type EstadoReportMotor, type ProvedorLigacaoSinal,
+  type TipoDestinoSinal,
 } from './ligacaoSinalRegras'
 
 export interface RegistroLigacaoSinal {
@@ -63,6 +71,11 @@ export interface RepoLigacaoSinal {
   atualizar(id: string, dados: Partial<Pick<RegistroLigacaoSinal, 'estado' | 'provedorRefId' | 'detalhe'>>): Promise<RegistroLigacaoSinal>
   historico(usuarioId: string, limite: number): Promise<RegistroLigacaoSinal[]>
   buscarPorProvedorRef(provedorRefId: string): Promise<RegistroLigacaoSinal | null>
+  buscarPorId(usuarioId: string, id: string): Promise<RegistroLigacaoSinal | null>
+  /** Fila do motor (v22): candidatos PENDENTE_MOTOR ou lease vencida,
+   * mais antigos primeiro; motores = motorPessoa aceitos (vazio = todos). */
+  candidatosMotor(usuarioId: string, motores: string[], agora: Date, limite: number): Promise<RegistroLigacaoSinal[]>
+  contarFilaMotor(usuarioId: string): Promise<Record<string, number>>
 }
 
 export interface ResultadoWhatsappSinal {
@@ -78,9 +91,12 @@ export interface DepsLigacaoSinal {
   env: Record<string, string | undefined>
   agora: () => Date
   fetchFn: typeof fetch
-  /** Canal WhatsApp de emergência (Evolution): oferta + mensagem de alerta. */
+  /** @deprecated v22: stub Evolution desativado; nunca é chamado. */
   dispararWhatsappEmergencia?: (usuarioId: string, destino: DestinoLigacaoSinal, origem?: { pessoaChave: string; papel: string }) => Promise<ResultadoWhatsappSinal>
   whatsappEmergenciaConfigurado?: () => boolean
+  /** Mensagem pós-ligação explícita, enviada só após resultado terminal
+   * do motor (texto já aprovado por quem pediu). */
+  enviarMensagemPosLigacao?: (usuarioId: string, destino: DestinoLigacaoSinal, texto: string, origem?: { pessoaChave: string; papel: string }) => Promise<ResultadoWhatsappSinal>
 }
 
 export type ResultadoAcaoSinal =
@@ -99,7 +115,7 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
   provedorRefId: r.provedorRefId,
   criadoPorPessoa: r.criadoPorPessoa,
   criadoPorPapel: r.criadoPorPapel,
-  detalhe: r.detalhe ?? null,
+  detalhe: detalhePublico(r),
   criadoEm: r.criadoEm,
   atualizadoEm: r.atualizadoEm,
 })
@@ -107,6 +123,7 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
 const detalheBase = (
   destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal, canal: CanalLigacaoSinal = 'TWILIO',
   origem?: { pessoaChave: string; papel: string },
+  mensagemPosLigacao?: string | null,
 ) => ({
   fonteNumero: destino.fonteNumero,
   tipoDestino: destino.tipoDestino,
@@ -116,9 +133,25 @@ const detalheBase = (
   simulado: provedor === 'MOCK',
   canal,
   emergencia: canal === 'WHATSAPP_EVOLUTION',
-  timeoutSegundos: canal === 'WHATSAPP_EVOLUTION'
+  // v22: motor que disca = quem pediu (vendedora no motor dela; dono=EQUIPE).
+  motorPessoa: origem?.pessoaChave ?? 'EQUIPE',
+  motorPapel: origem?.papel ?? 'DONO',
+  filaMotor: canalWhatsappReal(canal),
+  mensagemPosLigacaoSolicitada: !!mensagemPosLigacao,
+  ...(mensagemPosLigacao ? { mensagemPosLigacaoTexto: mensagemPosLigacao } : {}),
+  mensagemPosLigacaoEnviada: false,
+  timeoutSegundos: canalWhatsappReal(canal)
     ? TETOS_WHATSAPP_SINAL.duracaoSegundos : TETOS_LIGACAO_SINAL.timeoutSegundos,
 })
+
+type Detalhe = Record<string, unknown>
+const detalheDe = (r: RegistroLigacaoSinal): Detalhe =>
+  (r.detalhe && typeof r.detalhe === 'object' ? r.detalhe : {}) as Detalhe
+/** DTO nunca expõe o texto da mensagem pós-ligação nem telefone puro. */
+const detalhePublico = (r: RegistroLigacaoSinal) => {
+  const { mensagemPosLigacaoTexto: _omitido, ...resto } = detalheDe(r)
+  return resto
+}
 
 async function discarTwilio(
   cfg: ConfigTwilio, destinoE164: string, fetchFn: typeof fetch,
@@ -167,19 +200,20 @@ export async function dispararLigacaoSinal(
   const ehDono = podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)
   const ehVendedora = !ehDono && podeSinalWhatsappVendedora(ctx.papel, ctx.pessoaChave)
   if (!ehDono && !ehVendedora) {
-    return { ok: false, status: 403, erro: 'Ligação-sinal: dono/Ultron dispara amplo; vendedora só sinal WhatsApp de emergência para a própria carteira (v20). Este papel não dispara.' }
+    return { ok: false, status: 403, erro: 'Ligação: dono/Ultron dispara amplo; vendedora só ligação WhatsApp real (fila do motor) para a própria carteira (v22). Este papel não dispara.' }
   }
   if (ehVendedora) {
     const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>
-    if (b.canal !== 'WHATSAPP_EVOLUTION' || b.emergencia !== true) {
-      return { ok: false, status: 403, erro: 'Vendedora só dispara sinal pelo WhatsApp de emergência (canal WHATSAPP_EVOLUTION com emergencia: true) para lead/cliente/conversa da própria carteira. Twilio/telefone é só do dono/Ultron.' }
+    const legadoOk = b.canal === 'WHATSAPP_EVOLUTION' && b.emergencia === true
+    if (b.canal !== 'WHATSAPP_REAL' && !legadoOk) {
+      return { ok: false, status: 403, erro: 'MOTOR_REAL_NAO_INTEGRADO: vendedora só pede ligação WhatsApp real com canal WHATSAPP_REAL (fila PENDENTE_MOTOR do motor dela) para lead/cliente/conversa da própria carteira. O canal WHATSAPP_EVOLUTION sem emergencia:true foi desativado (stub que não tocava); Twilio/telefone é só do dono/Ultron.' }
     }
   }
   const entrada = validarEntradaLigacaoSinal(body)
   if (!entrada.ok) return { ok: false, status: 400, erro: entrada.erro }
-  const { pessoaId, tipoDestino, motivo, idempotenciaChave, canal } = entrada.dados
+  const { pessoaId, tipoDestino, motivo, idempotenciaChave, canal, mensagemPosLigacao } = entrada.dados
   if (ehVendedora && tipoDestino === 'EQUIPE') {
-    return { ok: false, status: 403, erro: 'Vendedora não sinaliza equipe/dono/colega: só lead/cliente/conversa da própria carteira, pelo WhatsApp de emergência.' }
+    return { ok: false, status: 403, erro: 'Vendedora não liga para equipe/dono/colega: só lead/cliente/conversa da própria carteira, pelo WhatsApp real.' }
   }
 
   const resolvido = await deps.resolverDestino(
@@ -188,7 +222,7 @@ export async function dispararLigacaoSinal(
   if (!resolvido.ok) return resolvido
   const destino = resolvido.destino
   if (ehVendedora && destino.vendedorCarteiraId !== ctx.pessoaChave) {
-    return { ok: false, status: 403, erro: 'Destino fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi ofertado.' }
+    return { ok: false, status: 403, erro: 'Destino fora da sua carteira: vendedora só liga para lead/cliente/conversa próprios. Nada foi enfileirado.' }
   }
   const agora = deps.agora()
   const provedor = provedorDoCanal(canal, deps.env)
@@ -203,8 +237,10 @@ export async function dispararLigacaoSinal(
     const existente = await repo.buscarPorIdempotencia(ctx.usuarioId, idempotenciaChave)
     if (existente) {
       const canalExistente = (existente.detalhe as { canal?: string } | null)?.canal ?? 'TWILIO'
+      const mesmoCanal = canalExistente === canal
+        || (canalWhatsappReal(canalExistente as CanalLigacaoSinal) && canalWhatsappReal(canal))
       const mesmoPedido = existente.pessoaDestino === destino.pessoaDestino
-        && existente.motivo === motivo && canalExistente === canal
+        && existente.motivo === motivo && mesmoCanal
         && existente.criadoPorPessoa === ctx.pessoaChave && existente.criadoPorPapel === ctx.papel
       return mesmoPedido ? { tipo: 'existente', registro: existente } : { tipo: 'conflito' }
     }
@@ -223,11 +259,11 @@ export async function dispararLigacaoSinal(
       criadoPorPapel: ctx.papel,
     }
     const kill = killSwitchLigacaoSinal(deps.env, await repo.lerConfigDesligada(ctx.usuarioId))
-    const killWhatsapp = canal === 'WHATSAPP_EVOLUTION' && killSwitchWhatsappSinal(deps.env)
+    const killWhatsapp = canalWhatsappReal(canal) && killSwitchWhatsappSinal(deps.env)
     if (kill.desligada || killWhatsapp) {
       const registro = await repo.criar({
         ...base, estado: 'BLOQUEADA_KILLSWITCH',
-        detalhe: { ...detalheBase(destino, provedor, canal, ctx), killSwitchFonte: killWhatsapp ? 'ENV_WHATSAPP' : kill.fonte },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao), killSwitchFonte: killWhatsapp ? 'ENV_WHATSAPP' : kill.fonte },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
@@ -238,21 +274,34 @@ export async function dispararLigacaoSinal(
     if (teto.bloqueado) {
       const registro = await repo.criar({
         ...base, estado: teto.estado,
-        detalhe: { ...detalheBase(destino, provedor, canal, ctx), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
     if (provedor === 'MOCK') {
       const registro = await repo.criar({
         ...base, estado: 'SIMULADA',
-        detalhe: { ...detalheBase(destino, provedor, canal, ctx), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
-    // Twilio/WhatsApp emergência: registra DISCANDO sob a trava e
-    // disca/oferta fora dela (WhatsApp sem teto desde a v21).
+    if (provedor === 'WHATSAPP_REAL') {
+      // v22: NUNCA oferta Evolution, NUNCA OFERTADA, NUNCA mensagem no
+      // lugar do toque. Nasce PENDENTE_MOTOR; o worker do Ultron (VM)
+      // reivindica pela chave do dono e disca no motor real.
+      const registro = await repo.criar({
+        ...base, estado: 'PENDENTE_MOTOR',
+        detalhe: {
+          ...detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao),
+          canalSolicitado: canal,
+          aviso: 'Solicitação na fila do motor WhatsApp real (PENDENTE_MOTOR). Ainda não tocou: o worker do Ultron reivindica e reporta CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR.',
+        },
+      })
+      return { tipo: 'registrado', registro, discar: false }
+    }
+    // Twilio: registra DISCANDO sob a trava e disca fora dela.
     const registro = await repo.criar({
-      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal, ctx),
+      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao),
     })
     return { tipo: 'registrado', registro, discar: true }
   })
@@ -265,33 +314,13 @@ export async function dispararLigacaoSinal(
   }
 
   let registro = decisao.registro
-  if (decisao.discar && canal === 'WHATSAPP_EVOLUTION') {
-    const r = deps.dispararWhatsappEmergencia
-      ? await deps.dispararWhatsappEmergencia(ctx.usuarioId, destino, ctx).catch(e => ({
-          ok: false, erro: sanitizarErroProvedor(e instanceof Error ? e.message : 'Falha no canal WhatsApp.'),
-        } as ResultadoWhatsappSinal))
-      : { ok: false, erro: 'Canal WhatsApp de emergência não configurado neste servidor.' } as ResultadoWhatsappSinal
-    registro = r.ok
-      ? await deps.repo.atualizar(registro.id, {
-          estado: 'OFERTADA', provedorRefId: r.refId ?? null,
-          detalhe: {
-            ...detalheBase(destino, provedor, canal, ctx),
-            confirmacao: 'NAO_CONFIRMADA_EVOLUTION',
-            mensagemAlertaEnviada: r.mensagemEnviada === true,
-            aviso: 'Evolution aceitou a oferta, mas não confirma que tocou nem que atenderam (implementação não confiável). Mensagem de alerta enviada em seguida.',
-          },
-        })
-      : await deps.repo.atualizar(registro.id, {
-          estado: 'FALHA',
-          detalhe: { ...detalheBase(destino, provedor, canal, ctx), erroProvedor: sanitizarErroProvedor(r.erro ?? 'Falha no canal WhatsApp.'), retryAutomatico: false },
-        })
-  } else if (decisao.discar && cfgTwilio) {
+  if (decisao.discar && cfgTwilio) {
     const chamada = await discarTwilio(cfgTwilio, destino.telefoneE164, deps.fetchFn)
     registro = chamada.ok
       ? await deps.repo.atualizar(registro.id, { estado: chamada.estado, provedorRefId: chamada.refId })
       : await deps.repo.atualizar(registro.id, {
           estado: 'FALHA',
-          detalhe: { ...detalheBase(destino, provedor, canal, ctx), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
+          detalhe: { ...detalheBase(destino, provedor, canal, ctx, mensagemPosLigacao), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
         })
   }
   const bloqueado = registro.estado.startsWith('BLOQUEADA_')
@@ -307,8 +336,8 @@ export async function dispararLigacaoSinal(
           ? 'Sinal bloqueado e registrado; nada foi discado.'
           : registro.estado === 'FALHA'
             ? 'Provedor falhou; registrado como FALHA, sem retry automático.'
-            : registro.estado === 'OFERTADA'
-              ? 'Sinal WhatsApp de EMERGÊNCIA ofertado via Evolution (não confiável: não confirma que tocou/atenderam) + mensagem de alerta. Canal oficial continua Twilio. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.'
+            : registro.estado === 'PENDENTE_MOTOR'
+              ? 'Ligação WhatsApp real enfileirada (PENDENTE_MOTOR): ainda NÃO tocou. O worker do Ultron reivindica, disca no motor e reporta o estado real (TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR). Nenhuma mensagem foi enviada no lugar do toque; mensagem pós-ligação só se pedida explicitamente e após o resultado. Consulte GET /acoes/ligacao-sinal/:id.'
               : 'Sinal discado para número do sistema. Sinal não confirma nada.',
     },
   }
@@ -324,10 +353,11 @@ export async function statusLigacaoSinal(
     return { ok: false, status: 403, erro: 'Status/histórico de ligação-sinal só a chave do dono (Ultron) lê.' }
   }
   const agora = deps.agora()
-  const [configDesligada, contadores, historico] = await Promise.all([
+  const [configDesligada, contadores, historico, filaMotor] = await Promise.all([
     deps.repo.lerConfigDesligada(ctx.usuarioId),
     deps.repo.contadores(ctx.usuarioId, '', '', inicioDiaBelemSinal(agora)),
     deps.repo.historico(ctx.usuarioId, limite),
+    deps.repo.contarFilaMotor(ctx.usuarioId).catch(() => ({} as Record<string, number>)),
   ])
   const kill = killSwitchLigacaoSinal(deps.env, configDesligada)
   const provedor = provedorLigacaoSinal(deps.env)
@@ -337,19 +367,32 @@ export async function statusLigacaoSinal(
       provedorAtivo: provedor,
       canalOficial: 'TWILIO',
       twilioConfigurado: provedor === 'TWILIO',
-      whatsappEmergencia: {
-        configurado: deps.whatsappEmergenciaConfigurado?.() ?? false,
+      whatsappReal: {
+        canal: 'WHATSAPP_REAL',
+        filaMotor,
         killSwitchEnv: killSwitchWhatsappSinal(deps.env),
         tetos: { ...TETOS_WHATSAPP_SINAL },
         contadores: {
           pessoaDia: contadores.whatsappPessoaDia ?? 0,
           totalDia: contadores.whatsappTotalDia ?? 0,
         },
-        aviso: 'Sem teto de quantidade/intervalo (v21); exige emergencia:true e opt-out barra. Evolution não confirma que tocou/atenderam; estado OFERTADA nunca é ATENDIDA.',
+        worker: {
+          claim: 'POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/claim',
+          report: 'POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/worker/:id/report',
+          autenticacao: 'Chave do dono (Bearer da ponte, papel DONO/EQUIPE).',
+        },
+        aviso: 'v22: ligação WhatsApp real por fila do motor (PENDENTE_MOTOR -> REIVINDICADA_MOTOR -> CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR). Stub Evolution desativado: OFERTADA nunca mais nasce e nenhuma mensagem substitui o toque. Sem teto (v21); opt-out barra.',
+      },
+      // Compat de leitura p/ cliente antigo; sem oferta Evolution.
+      whatsappEmergencia: {
+        configurado: false,
+        desativado: true,
+        codigo: 'MOTOR_REAL_NAO_INTEGRADO',
+        aviso: 'Canal WHATSAPP_EVOLUTION desativado na v22; use WHATSAPP_REAL (fila do motor).',
       },
       aviso: provedor === 'MOCK'
         ? 'Mock ativo: simula e registra, zero ligação real e zero custo. Twilio só ativa com TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_FROM_NUMBER completos.'
-        : 'Twilio configurado: sinais discam de verdade para números do sistema (equipe, lead, cliente, conversa), dentro dos tetos e do opt-out. Trial só alcança número verificado.',
+        : 'Twilio configurado: sinais discam de verdade para a equipe, dentro dos tetos e do opt-out. WhatsApp real vai pela fila do motor (v22).',
       killSwitch: { desligada: kill.desligada, fonte: kill.fonte, configDesligada: configDesligada ?? false },
       tetos: {
         maxPessoaDia: TETOS_LIGACAO_SINAL.maxPessoaDia,
@@ -401,4 +444,211 @@ export async function atualizarStatusTwilioSinal(
   const estado = proximoEstadoLigacaoSinal(registro.estado, novo)
   if (estado !== registro.estado) await deps.repo.atualizar(registro.id, { estado })
   return { ok: true, estado }
+}
+
+// ---------- v22: fila do motor WhatsApp real (worker do Ultron) ----------
+
+const workerIdValidoMotor = (bruto: unknown): string | null => {
+  if (typeof bruto !== 'string') return null
+  const v = bruto.trim()
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v) ? v : null
+}
+const corpoObj = (body: unknown): Record<string, unknown> =>
+  (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>
+
+/** Consulta de uma solicitação: dono qualquer; vendedora só as dela. */
+export async function consultarLigacaoSinal(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  id: string,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  const ehDono = podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)
+  const ehVendedora = !ehDono && podeSinalWhatsappVendedora(ctx.papel, ctx.pessoaChave)
+  if (!ehDono && !ehVendedora) return { ok: false, status: 403, erro: 'Consulta de ligação só dono ou a vendedora que pediu.' }
+  const registro = await deps.repo.buscarPorId(ctx.usuarioId, id)
+  if (!registro || (ehVendedora && registro.criadoPorPessoa !== ctx.pessoaChave)) {
+    return { ok: false, status: 404, erro: 'Solicitação de ligação não encontrada.' }
+  }
+  return { ok: true, status: 200, dados: { ...dtoSinal(registro) } }
+}
+
+/**
+ * Claim do worker (só chave do dono/Ultron): reivindica a solicitação
+ * PENDENTE_MOTOR mais antiga (ou lease vencida) dos motores informados,
+ * revalida destino/opt-out/carteira na hora e devolve o telefone resolvido
+ * SÓ para o worker do dono discar no motor da vendedora/dono. Kill-switch
+ * ligado = não reivindica (fica na fila, nada disca).
+ */
+export async function reivindicarLigacaoMotor(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  body: unknown,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Worker do motor só reivindica com a chave do dono/Ultron.' }
+  }
+  const b = corpoObj(body)
+  const workerId = workerIdValidoMotor(b.workerId)
+  if (!workerId) return { ok: false, status: 400, erro: 'Informe workerId válido (até 64: letras, números, ponto, hífen, sublinhado).' }
+  const motoresBrutos = Array.isArray(b.motores) ? b.motores : (b.motorPessoa ? [b.motorPessoa] : [])
+  const motores = motoresBrutos.filter((m): m is string => typeof m === 'string' && !!m.trim()).map(m => m.trim()).slice(0, 20)
+  const agora = deps.agora()
+  const kill = killSwitchLigacaoSinal(deps.env, await deps.repo.lerConfigDesligada(ctx.usuarioId))
+  if (kill.desligada || killSwitchWhatsappSinal(deps.env)) {
+    return { ok: true, status: 200, dados: { trabalho: null, killSwitch: true, aviso: 'Kill-switch ligado: nada foi reivindicado nem discado; a fila fica PENDENTE_MOTOR.' } }
+  }
+  // Sob a trava: escolhe candidato e marca REIVINDICADA_MOTOR com lease.
+  const reivindicado = await deps.repo.comTrava<RegistroLigacaoSinal | null>(ctx.usuarioId, async repo => {
+    const candidatos = await repo.candidatosMotor(ctx.usuarioId, motores, agora, 5)
+    for (const candidato of candidatos) {
+      const d = detalheDe(candidato)
+      const leaseAte = typeof d.leaseAte === 'string' ? new Date(d.leaseAte) : null
+      const elegivel = candidato.estado === 'PENDENTE_MOTOR'
+        || (candidato.estado === 'REIVINDICADA_MOTOR' && leaseAte !== null && leaseAte.getTime() <= agora.getTime())
+      if (!elegivel) continue
+      return repo.atualizar(candidato.id, {
+        estado: 'REIVINDICADA_MOTOR',
+        detalhe: {
+          ...d,
+          workerId,
+          reivindicadaEm: agora.toISOString(),
+          leaseAte: new Date(agora.getTime() + LEASE_MOTOR_SEGUNDOS * 1000).toISOString(),
+          tentativasMotor: (typeof d.tentativasMotor === 'number' ? d.tentativasMotor : 0) + 1,
+        },
+      })
+    }
+    return null
+  })
+  if (!reivindicado) {
+    return { ok: true, status: 200, dados: { trabalho: null, aviso: 'Fila do motor vazia para os motores informados.' } }
+  }
+  const d = detalheDe(reivindicado)
+  const tipoDestino = (typeof d.tipoDestino === 'string' ? d.tipoDestino : 'EQUIPE') as TipoDestinoSinal
+  const carteira = typeof d.carteiraVendedorId === 'string' ? d.carteiraVendedorId : null
+  // Revalida na hora de discar: opt-out/carteira podem ter mudado na fila.
+  const resolvido = await deps.resolverDestino(
+    ctx.usuarioId, reivindicado.pessoaDestino, tipoDestino,
+    reivindicado.criadoPorPapel === 'VENDEDOR' ? reivindicado.criadoPorPessoa : null,
+  )
+  if (!resolvido.ok) {
+    const bloqueado = await deps.repo.atualizar(reivindicado.id, {
+      estado: resolvido.status === 403 ? 'BLOQUEADA_OPTOUT' : 'FALHA_MOTOR',
+      detalhe: { ...d, tocou: false, endReason: resolvido.status === 403 ? 'OPTOUT' : 'DESTINO_INVALIDO', erroMotor: sanitizarErroProvedor(resolvido.erro), reportadoEm: agora.toISOString() },
+    })
+    return { ok: true, status: 200, dados: { trabalho: null, bloqueado: dtoSinal(bloqueado), aviso: 'Destino revalidado e barrado (opt-out/carteira/inválido): nada foi discado.' } }
+  }
+  const destino = resolvido.destino
+  return {
+    ok: true, status: 200,
+    dados: {
+      trabalho: {
+        id: reivindicado.id,
+        estado: reivindicado.estado,
+        motorPessoa: typeof d.motorPessoa === 'string' ? d.motorPessoa : reivindicado.criadoPorPessoa,
+        motorPapel: typeof d.motorPapel === 'string' ? d.motorPapel : reivindicado.criadoPorPapel,
+        criadoPorPessoa: reivindicado.criadoPorPessoa,
+        criadoPorPapel: reivindicado.criadoPorPapel,
+        tipoDestino,
+        pessoaDestino: reivindicado.pessoaDestino,
+        nomeDestino: mascararNome(reivindicado.nomeDestino),
+        telefoneDestinoE164: destino.telefoneE164,
+        telefoneMascarado: reivindicado.telefoneMascarado,
+        motivo: reivindicado.motivo,
+        duracaoSegundos: typeof d.timeoutSegundos === 'number' ? d.timeoutSegundos : TETOS_WHATSAPP_SINAL.duracaoSegundos,
+        leaseAte: typeof d.leaseAte === 'string' ? d.leaseAte : null,
+        mensagemPosLigacaoSolicitada: d.mensagemPosLigacaoSolicitada === true,
+        criadoEm: reivindicado.criadoEm,
+      },
+    },
+  }
+}
+
+/**
+ * Report do worker (só chave do dono): grava o estado REAL do motor
+ * (CONECTANDO/TOCANDO/ATENDIDA/RECUSADA/SEM_RESPOSTA/FALHA_MOTOR) com
+ * states/endReason/tocou sanitizados, sem regredir. No terminal, e só
+ * nele, envia a mensagem pós-ligação SE ela foi pedida explicitamente.
+ */
+export async function reportarLigacaoMotor(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  id: string,
+  body: unknown,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Worker do motor só reporta com a chave do dono/Ultron.' }
+  }
+  const b = corpoObj(body)
+  const workerId = workerIdValidoMotor(b.workerId)
+  if (!workerId) return { ok: false, status: 400, erro: 'Informe workerId válido.' }
+  const estadoBruto = typeof b.estado === 'string' ? b.estado.trim().toUpperCase() : ''
+  if (!(ESTADOS_REPORT_MOTOR as readonly string[]).includes(estadoBruto)) {
+    return { ok: false, status: 400, erro: `estado do motor deve ser ${ESTADOS_REPORT_MOTOR.join('/')}. OFERTADA não existe mais (v22).` }
+  }
+  const estadoReport = estadoBruto as EstadoReportMotor
+  const registro = await deps.repo.buscarPorId(ctx.usuarioId, id)
+  if (!registro || registro.provedor !== 'WHATSAPP_REAL') {
+    return { ok: false, status: 404, erro: 'Solicitação da fila do motor não encontrada.' }
+  }
+  const d = detalheDe(registro)
+  if (typeof d.workerId === 'string' && d.workerId !== workerId
+    && !ESTADOS_TERMINAIS_MOTOR.includes(registro.estado as EstadoLigacaoSinal)) {
+    return { ok: false, status: 409, erro: 'Solicitação reivindicada por outro worker (lease vigente).' }
+  }
+  const agora = deps.agora()
+  const estado = proximoEstadoMotor(registro.estado, estadoReport)
+  const states = Array.isArray(b.states)
+    ? b.states.filter((x): x is string => typeof x === 'string')
+      .map(x => sanitizarErroProvedor(x.trim()).slice(0, 40)).filter(Boolean).slice(0, 50)
+    : []
+  const endReason = typeof b.endReason === 'string' && b.endReason.trim()
+    ? sanitizarErroProvedor(b.endReason.trim()).slice(0, 80) : null
+  const tocou = typeof b.tocou === 'boolean' ? b.tocou
+    : (estado === 'TOCANDO' || estado === 'ATENDIDA' || estado === 'RECUSADA'
+      ? true : (typeof d.tocou === 'boolean' ? d.tocou : false))
+  const terminal = ESTADOS_TERMINAIS_MOTOR.includes(estado)
+  let atualizado = await deps.repo.atualizar(registro.id, {
+    estado,
+    provedorRefId: typeof b.callId === 'string' && b.callId.trim() ? b.callId.trim().slice(0, 120) : registro.provedorRefId,
+    detalhe: {
+      ...d,
+      states: states.length ? states : (Array.isArray(d.states) ? d.states : []),
+      endReason: endReason ?? (typeof d.endReason === 'string' ? d.endReason : null),
+      tocou,
+      ...(typeof b.erro === 'string' && b.erro.trim() ? { erroMotor: sanitizarErroProvedor(b.erro.trim()) } : {}),
+      ...(typeof b.duracaoSegundos === 'number' && Number.isFinite(b.duracaoSegundos)
+        ? { duracaoReportadaSegundos: Math.max(0, Math.min(3600, Math.round(b.duracaoSegundos))) } : {}),
+      reportadoEm: agora.toISOString(),
+      ...(terminal ? { concluidaEm: agora.toISOString(), leaseAte: null } : {}),
+    },
+  })
+  // Mensagem pós-ligação: só explícita, só após terminal, só uma vez.
+  const dd = detalheDe(atualizado)
+  if (terminal && dd.mensagemPosLigacaoSolicitada === true
+    && typeof dd.mensagemPosLigacaoTexto === 'string' && dd.mensagemPosLigacaoEnviada !== true) {
+    const tipoDestino = (typeof dd.tipoDestino === 'string' ? dd.tipoDestino : 'EQUIPE') as TipoDestinoSinal
+    const resolvido = await deps.resolverDestino(
+      ctx.usuarioId, atualizado.pessoaDestino, tipoDestino,
+      atualizado.criadoPorPapel === 'VENDEDOR' ? atualizado.criadoPorPessoa : null,
+    ).catch(() => null)
+    if (resolvido?.ok && deps.enviarMensagemPosLigacao) {
+      const envio = await deps.enviarMensagemPosLigacao(
+        ctx.usuarioId, resolvido.destino, dd.mensagemPosLigacaoTexto,
+        { pessoaChave: atualizado.criadoPorPessoa, papel: atualizado.criadoPorPapel },
+      ).catch(e => ({ ok: false, erro: e instanceof Error ? e.message : 'Falha ao enviar.' } as ResultadoWhatsappSinal))
+      atualizado = await deps.repo.atualizar(atualizado.id, {
+        detalhe: {
+          ...detalheDe(atualizado),
+          mensagemPosLigacaoEnviada: envio.ok === true,
+          ...(envio.ok ? { mensagemPosLigacaoEnviadaEm: deps.agora().toISOString() }
+            : { mensagemPosLigacaoErro: sanitizarErroProvedor(envio.erro ?? 'Falha ao enviar mensagem pós-ligação.') }),
+        },
+      })
+    } else {
+      atualizado = await deps.repo.atualizar(atualizado.id, {
+        detalhe: { ...detalheDe(atualizado), mensagemPosLigacaoEnviada: false, mensagemPosLigacaoErro: 'Destino/opt-out revalidado barrou a mensagem pós-ligação.' },
+      })
+    }
+  }
+  return { ok: true, status: 200, dados: { ...dtoSinal(atualizado) } }
 }
