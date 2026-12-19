@@ -18,6 +18,11 @@ import { FINALIDADES, TIPOS_PASSO, normalizarTelefone, renderizar, type Conteudo
 import { aplicarCadencia } from './assistenteCadenciaCrm'
 import type { CtxPonte } from './musePessoalLeituras'
 import { pedidoDaDona, validarWhatsappAgente } from './centralUltron'
+import {
+  aprovacaoConfere, chaveDedupeEnvio, emitirTokenAprovacaoEnvio, hashConteudoEnvio,
+  hashNumeroRemetente, identidadeEnvioValida, mascararNumeroRemetente,
+  verificarTokenAprovacaoEnvio,
+} from './identidadeEnvio'
 import { lerDoBlob, linkTemporario } from './armazenamento'
 import {
   PREVIA_MIDIA_SEGUNDOS, previaMidiaDisponivel, segundosRestantesPrevia,
@@ -45,15 +50,8 @@ const TIPO_EVOLUTION: Record<string, 'image' | 'video' | 'audio' | 'document'> =
  * REVOGADO/BLOQUEADO barra; conversa com followParado PEDIU_PARAR barra.
  * Mídia sai da biblioteca do Disparo (imagem/vídeo/áudio/documento).
  */
-export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
-  if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
-  const v = validarWhatsappAgente(body)
-  if (!v.ok) return erro(400, v.erro)
-  const { leadId, conversaId, texto, midiaId, legenda } = v.dados
-
-  // Conversa alvo: a informada, ou a conversa do lead. Escopo: vendedor só
-  // a conversa do próprio assistente; gestão, qualquer uma da loja.
-  const conversa = await prisma.assistenteConversa.findFirst({
+async function conversaAlvoEnvio(ctx: CtxPonte, leadId: string | null, conversaId: string | null) {
+  return prisma.assistenteConversa.findFirst({
     where: {
       ...(conversaId ? { id: conversaId } : { leadId: leadId! }),
       assistente: { vendedor: { usuarioId: ctx.usuarioId, ...(gestao(ctx) ? {} : { id: ctx.vendedorId ?? '__nenhum__' }) } },
@@ -61,13 +59,98 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
     orderBy: { ultimaMensagemEm: 'desc' },
     select: {
       id: true, tipo: true, status: true, numeroContato: true, jid: true, leadId: true, followParado: true,
-      assistente: { select: { id: true, instancia: true, status: true, vendedorId: true } },
+      assistente: { select: { id: true, instancia: true, status: true, vendedorId: true, numeroWhatsapp: true } },
     },
   })
+}
+
+/**
+ * Aprovação registrada de envio (v23): valida identidade/destino/opt-out e
+ * emite token assinado pelo servidor (15 min, uso único no envio),
+ * amarrado ao hash do conteúdo exato. Sem token, envio é recusado.
+ */
+export async function aprovarEnvioWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
+  const v = validarWhatsappAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  const { leadId, conversaId, texto, midiaId, legenda, idempotenciaChave, emNomeDePessoaId } = v.dados
+  const conversa = await conversaAlvoEnvio(ctx, leadId, conversaId)
   if (!conversa) return erro(404, 'Conversa não encontrada no seu acesso. O cliente precisa já ter conversa no seu WhatsApp comercial (ou o lead é de outra carteira).')
   if (conversa.followParado === 'PEDIU_PARAR') return erro(403, 'Este cliente pediu para parar as mensagens.')
   const { assistente } = conversa
   if (!assistente.instancia || assistente.status !== 'CONECTADO') return erro(409, 'O WhatsApp comercial não está conectado agora.')
+  if (!assistente.numeroWhatsapp) return erro(409, 'IDENTIDADE_NAO_COMPROVADA: número remetente da instância não registrado; envio sem identidade comprovada é recusado.')
+  const identidade = identidadeEnvioValida({
+    papel: ctx.papel, vendedorIdChave: ctx.vendedorId,
+    instanciaVendedorId: assistente.vendedorId, emNomeDePessoaId,
+  })
+  if (!identidade.ok) return erro(403, identidade.erro)
+  const hashConteudo = hashConteudoEnvio({ conversaId: conversa.id, leadId: conversa.leadId, texto, midiaId, legenda })
+  const emitido = emitirTokenAprovacaoEnvio({
+    usuarioId: ctx.usuarioId, pessoaChave: ctx.pessoaChave, papel: ctx.papel,
+    instanciaVendedorId: assistente.vendedorId,
+    numeroRemetenteHash: hashNumeroRemetente(assistente.numeroWhatsapp!),
+    conversaId: conversa.id, hashConteudo, idempotenciaChave: idempotenciaChave!,
+  })
+  if (!emitido) return erro(503, 'Assinatura de aprovação indisponível no servidor (segredo não configurado); envio congelado sem aprovação registrada.')
+  return { ok: true, status: 201, dados: {
+    aprovacaoToken: emitido.token, expiraEm: emitido.expiraEm, hashConteudo,
+    conversaId: conversa.id, leadId: conversa.leadId, idempotenciaChave,
+    identidade: {
+      pessoaChave: ctx.pessoaChave, papel: ctx.papel,
+      instanciaVendedorId: assistente.vendedorId,
+      numeroRemetenteMascarado: mascararNumeroRemetente(assistente.numeroWhatsapp!),
+      emNomeDePessoaId: emNomeDePessoaId ?? assistente.vendedorId,
+    },
+    aviso: 'Aprovação registrada e assinada pelo servidor (15 min, uso único). Envie com os MESMOS campos + idempotenciaChave + aprovacaoToken; qualquer alteração invalida.',
+  } }
+}
+
+export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promise<ResultadoAcao> {
+  if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
+  const v = validarWhatsappAgente(body)
+  if (!v.ok) return erro(400, v.erro)
+  const { leadId, conversaId, texto, midiaId, legenda, idempotenciaChave, aprovacaoToken, emNomeDePessoaId } = v.dados
+  if (!aprovacaoToken) {
+    return erro(403, 'APROVACAO_REGISTRADA_EXIGIDA: primeiro POST /acoes/whatsapp/aprovacao com os mesmos campos e idempotenciaChave; depois envie com aprovacaoToken. PedidoDona sozinho não autoriza mais (v23).')
+  }
+
+  const conversa = await conversaAlvoEnvio(ctx, leadId, conversaId)
+  if (!conversa) return erro(404, 'Conversa não encontrada no seu acesso. O cliente precisa já ter conversa no seu WhatsApp comercial (ou o lead é de outra carteira).')
+  if (conversa.followParado === 'PEDIU_PARAR') return erro(403, 'Este cliente pediu para parar as mensagens.')
+  const { assistente } = conversa
+  if (!assistente.instancia || assistente.status !== 'CONECTADO') return erro(409, 'O WhatsApp comercial não está conectado agora.')
+  if (!assistente.numeroWhatsapp) return erro(409, 'IDENTIDADE_NAO_COMPROVADA: número remetente da instância não registrado; envio recusado.')
+  const identidade = identidadeEnvioValida({
+    papel: ctx.papel, vendedorIdChave: ctx.vendedorId,
+    instanciaVendedorId: assistente.vendedorId, emNomeDePessoaId,
+  })
+  if (!identidade.ok) return erro(403, identidade.erro)
+
+  const hashConteudo = hashConteudoEnvio({ conversaId: conversa.id, leadId: conversa.leadId, texto, midiaId, legenda })
+  const carga = verificarTokenAprovacaoEnvio(aprovacaoToken)
+  if (!carga || !aprovacaoConfere(carga, {
+    usuarioId: ctx.usuarioId, pessoaChave: ctx.pessoaChave, papel: ctx.papel,
+    instanciaVendedorId: assistente.vendedorId,
+    numeroRemetenteHash: hashNumeroRemetente(assistente.numeroWhatsapp!),
+    conversaId: conversa.id, hashConteudo, idempotenciaChave: idempotenciaChave!,
+  })) {
+    return erro(403, 'APROVACAO_INVALIDA: token vencido/adulterado ou conteúdo/destino/identidade diferentes da aprovação registrada. Nada foi enviado; aprove de novo.')
+  }
+
+  // Dedupe: mesma idempotência nunca reenvia (sequencial e concorrente).
+  const dedupe = chaveDedupeEnvio(ctx.usuarioId, ctx.pessoaChave, idempotenciaChave!)
+  const jaEnviada = await prisma.assistenteMensagem.findFirst({
+    where: { conversaId: conversa.id, origem: dedupe },
+    select: { id: true, providerId: true },
+  }).catch(() => null)
+  if (jaEnviada) {
+    return { ok: true, status: 200, dados: {
+      enviado: true, idempotente: true, conversaId: conversa.id, leadId: conversa.leadId,
+      mensagemId: jaEnviada.id, hashConteudo,
+      aviso: 'Idempotência repetida: mensagem já registrada/enviada, nenhum reenvio.',
+    } }
+  }
 
   const telefone = normalizarTelefone(conversa.numeroContato) ?? conversa.numeroContato.replace(/\D/g, '')
   const situacao = await situacaoDe(ctx.usuarioId, telefone).catch(() => null)
@@ -75,8 +158,6 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
     return erro(403, situacao.situacao === 'BLOQUEADO' ? 'Contato bloqueado: não recebe mensagem.' : 'Contato pediu para não receber (opt-out).')
   }
 
-  // Anti-ban do envio individual: teto por pessoa/hora pela auditoria da
-  // ponte (o Disparo tem os limites próprios, mais largos, no motor).
   const ultimaHora = await prisma.musePessoalAuditoria.count({
     where: { usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave, rota: 'acoes/whatsapp', resultado: 'ENVIADO', criadoEm: { gte: new Date(Date.now() - 3600e3) } },
   }).catch(() => 0)
@@ -97,20 +178,35 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
 
   const destino = conversa.jid ?? conversa.numeroContato
   const corpo = legenda ?? texto ?? ''
-  const registro = await prisma.assistenteMensagem.create({
-    data: {
-      conversaId: conversa.id, remetente: 'VENDEDOR',
-      texto: midia ? (corpo || `[${midia.tipo.toLowerCase()}: ${midia.nome}]`) : texto!,
-      origem: 'AGENTE_PESSOAL', pessoaId: ctx.vendedorId,
-    },
-  })
+  let registro
+  try {
+    registro = await prisma.assistenteMensagem.create({
+      data: {
+        conversaId: conversa.id, remetente: 'VENDEDOR',
+        texto: midia ? (corpo || `[${midia.tipo.toLowerCase()}: ${midia.nome}]`) : texto!,
+        // origem = chave de dedupe; providerId provisório único trava corrida.
+        origem: dedupe, providerId: dedupe, pessoaId: assistente.vendedorId,
+      },
+    })
+  } catch {
+    const existente = await prisma.assistenteMensagem.findFirst({
+      where: { origem: dedupe }, select: { id: true, conversaId: true },
+    }).catch(() => null)
+    if (existente) {
+      return { ok: true, status: 200, dados: {
+        enviado: true, idempotente: true, conversaId: existente.conversaId,
+        leadId: conversa.leadId, mensagemId: existente.id, hashConteudo,
+        aviso: 'Idempotência repetida (corrida): nenhum reenvio.',
+      } }
+    }
+    return erro(502, 'Não consegui registrar o envio com dedupe; nada foi enviado.')
+  }
   try {
     const digitando = Math.min(4000, 800 + corpo.length * 25)
     const providerId = midia && arquivo
       ? await enviarMidia(assistente.instancia, destino, { tipo: TIPO_EVOLUTION[midia.tipo], mime: arquivo.mime, dados: arquivo.dados, url: arquivo.url, nomeArquivo: arquivo.nomeArquivo }, corpo, digitando)
       : await enviarTexto(assistente.instancia, destino, texto!, digitando)
     if (providerId) await prisma.assistenteMensagem.update({ where: { id: registro.id }, data: { providerId } }).catch(() => undefined)
-    // Texto + mídia juntos: a mídia leva a legenda; texto extra vai em seguida.
     if (midia && texto && legenda) await enviarTexto(assistente.instancia, destino, texto, digitando).catch(() => undefined)
   } catch (e) {
     await prisma.assistenteMensagem.delete({ where: { id: registro.id } }).catch(() => undefined)
@@ -121,7 +217,17 @@ export async function enviarWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
     where: { id: conversa.id },
     data: { ultimaMensagemEm: agora, ...(conversa.tipo === 'LEAD' && (conversa.status === 'ATIVA' || conversa.status === 'AGUARDANDO_VENDEDOR') ? { status: 'ASSUMIDA', assumidaEm: agora } : {}) },
   }).catch(() => undefined)
-  return { ok: true, status: 201, dados: { enviado: true, conversaId: conversa.id, leadId: conversa.leadId, mensagemId: registro.id, tipo: midia ? midia.tipo : 'TEXTO' } }
+  return { ok: true, status: 201, dados: {
+    enviado: true, idempotente: false, conversaId: conversa.id, leadId: conversa.leadId,
+    mensagemId: registro.id, tipo: midia ? midia.tipo : 'TEXTO', hashConteudo,
+    identidade: {
+      pessoaChave: ctx.pessoaChave, papel: ctx.papel,
+      instanciaVendedorId: assistente.vendedorId,
+      numeroRemetenteMascarado: mascararNumeroRemetente(assistente.numeroWhatsapp!),
+      emNomeDePessoaId: emNomeDePessoaId ?? assistente.vendedorId,
+      aprovadaEm: new Date(carga.aprovadaEm),
+    },
+  } }
 }
 
 /**

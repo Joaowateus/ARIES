@@ -53,7 +53,7 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
 import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
 import {
@@ -70,7 +70,7 @@ import {
 import {
   atualizarStatusTwilioSinal, consultarLigacaoSinal, definirKillSwitchLigacaoSinal,
   depsLigacaoSinalPadrao, dispararLigacaoSinal, reivindicarLigacaoMotor,
-  reportarLigacaoMotor, statusLigacaoSinal,
+  heartbeatLigacaoMotor, reportarLigacaoMotor, statusLigacaoSinal,
 } from '../lib/ligacaoSinal'
 import {
   TWIML_LIGACAO_SINAL, assinaturaTwilioValida, configTwilio, tokenWebhookValido,
@@ -1683,6 +1683,9 @@ router.get('/muse-pessoal/whatsapp/midias/:id/previa', limitePrevia, async (req,
   res.set('Content-Length', String(r.dados.length))
   res.end(r.dados)
 })
+router.post('/muse-pessoal/acoes/whatsapp/aprovacao', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp/aprovacao', () => aprovarEnvioWhatsappAgente(req.musePessoal!, req.body ?? {}))
+})
 router.post('/muse-pessoal/acoes/whatsapp', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp', () => enviarWhatsappAgente(req.musePessoal!, req.body ?? {}))
 })
@@ -1750,6 +1753,9 @@ router.post('/muse-pessoal/acoes/ligacao-sinal/kill-switch', ...basePonte, exige
 // resolvido p/ discar no motor da vendedora/dono; report grava estado real.
 router.post('/muse-pessoal/acoes/ligacao-sinal/worker/claim', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
   await responderAcao(req, res, 'acoes/ligacao-sinal/worker/claim', () => reivindicarLigacaoMotor(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+router.post('/muse-pessoal/acoes/ligacao-sinal/worker/heartbeat', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal/worker/heartbeat', () => heartbeatLigacaoMotor(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
 })
 router.post('/muse-pessoal/acoes/ligacao-sinal/worker/:id/report', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
   await responderAcao(req, res, 'acoes/ligacao-sinal/worker/report', () => reportarLigacaoMotor(req.musePessoal!, String(req.params.id), req.body ?? {}, depsLigacaoSinalPadrao()))

@@ -7,7 +7,7 @@ import { createHmac } from 'node:crypto'
 import {
   dispararLigacaoSinal, definirKillSwitchLigacaoSinal, statusLigacaoSinal,
   atualizarStatusTwilioSinal, consultarLigacaoSinal, reivindicarLigacaoMotor,
-  reportarLigacaoMotor, type DepsLigacaoSinal, type RegistroLigacaoSinal,
+  reportarLigacaoMotor, heartbeatLigacaoMotor, type DepsLigacaoSinal, type RegistroLigacaoSinal,
   type RepoLigacaoSinal, type ResultadoDestino,
 } from '../src/lib/ligacaoSinalCore'
 import {
@@ -327,10 +327,10 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
 })
 
 test('v22 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill/worker só dono', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 22)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 22)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v22 — ligação WhatsApp REAL por fila do motor/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v22/)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 23)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 23)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v23 — identidade/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v23/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /21\. LIGAÇÃO WHATSAPP REAL/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /PENDENTE_MOTOR/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /20\. SINAL WHATSAPP LIBERADO PARA A VENDEDORA/)
@@ -343,8 +343,8 @@ test('v22 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/
   assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v22')))
 
   const apiDono = openApiPonteMuse('DONO') as any
-  assert.equal(apiDono.info.version, '20.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v22 \(ligação WhatsApp REAL por fila do motor/)
+  assert.equal(apiDono.info.version, '23.0.0')
+  assert.match(apiDono.info.description, /Doutrina ARIES v23 \(identidade/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.deepEqual(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-papeis'], ['DONO', 'VENDEDOR'])
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
@@ -590,4 +590,20 @@ test('v22 sem mensagem explícita nenhuma mensagem sai; texto sem flag é erro',
     { workerId: 'ultron-vm', estado: 'SEM_RESPOSTA', states: ['ringing', 'timeout'], endReason: 'timeout', tocou: true }, d)
   assert.equal(fim.ok && fim.dados.estado, 'SEM_RESPOSTA')
   assert.equal(mensagens.length, 0)
+})
+
+test('v23 heartbeat do worker: só dono, status declara online/sem heartbeat', async () => {
+  const { repo } = repoMemoria()
+  let hb: { workerId: string; motores: string[]; em: Date } | null = null
+  repo.registrarHeartbeatWorker = async (_u, workerId, motores, agora) => { hb = { workerId, motores, em: agora } }
+  repo.lerHeartbeatWorker = async () => hb
+  const d = deps(repo)
+  const sem = await statusLigacaoSinal(DONO, 5, d)
+  assert.equal(sem.ok && (sem.dados.whatsappReal as any).worker.online, false)
+  assert.match(sem.ok ? (sem.dados.whatsappReal as any).worker.aviso : '', /WORKER_SEM_HEARTBEAT/)
+  assert.equal((await heartbeatLigacaoMotor({ usuarioId: 'loja1', pessoaChave: 'vendedora1', papel: 'VENDEDOR' }, { workerId: 'ultron-vm' }, d)).status, 403)
+  const ok = await heartbeatLigacaoMotor(DONO, { workerId: 'ultron-vm', motores: ['EQUIPE'] }, d)
+  assert.equal(ok.ok, true)
+  const com = await statusLigacaoSinal(DONO, 5, d)
+  assert.equal(com.ok && (com.dados.whatsappReal as any).worker.online, true)
 })
