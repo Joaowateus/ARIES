@@ -1,7 +1,12 @@
-// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v19,
-// decisão do João, 18/12/2026 noite).
+// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v20,
+// decisão do João, 19/12/2026: função liberada para as vendedoras Ellen e
+// Naiza testarem com os agentes delas).
 //
-// Quem dispara é somente a chave do dono/Ultron pela ponte Muse pessoal;
+// Quem dispara: a chave do dono/Ultron (qualquer número do sistema, Twilio
+// só para equipe) e, desde a v20, o papel VENDEDOR somente pelo canal
+// WhatsApp de emergência e somente para lead/cliente/conversa da própria
+// carteira — nunca Twilio, nunca equipe, nunca telefone livre. Status,
+// histórico e kill-switch continuam só do dono.
 // o destino é qualquer número que já está no sistema dele — equipe ativa,
 // lead, cliente ou conversa do WhatsApp comercial — resolvido no servidor
 // pelo id do registro (pessoaId/leadId/clienteId/conversaId). Telefone
@@ -55,9 +60,17 @@ const ESTADOS_TERMINAIS: EstadoLigacaoSinal[] = [
   'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
 ]
 
-/** Só a chave do dono/Ultron dispara, lê status e mexe no kill-switch. */
+/** Só a chave do dono/Ultron lê status/histórico e mexe no kill-switch. */
 export const podeLigacaoSinalPelaPonte = (papel: string, pessoaChave: string) =>
   papel === 'DONO' && pessoaChave === 'EQUIPE'
+
+/**
+ * V20: agente da vendedora (papel VENDEDOR, chave da própria pessoa) pode
+ * disparar SOMENTE sinal WhatsApp de emergência para a própria carteira.
+ * Supervisor e Social Media continuam fora; Twilio continua só do dono.
+ */
+export const podeSinalWhatsappVendedora = (papel: string, pessoaChave: string) =>
+  papel === 'VENDEDOR' && !!pessoaChave && pessoaChave !== 'EQUIPE'
 
 export type TipoDestinoSinal = 'EQUIPE' | 'LEAD' | 'CLIENTE' | 'CONVERSA'
 export interface EntradaLigacaoSinal {

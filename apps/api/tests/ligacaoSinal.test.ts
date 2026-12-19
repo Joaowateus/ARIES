@@ -1,4 +1,4 @@
-// Ligação-sinal números do sistema, só dono/Ultron (Doutrina v19): regras puras +
+// Ligação-sinal (Doutrina v20: dono amplo; vendedora só WhatsApp emergência própria carteira): regras puras +
 // serviço com repositório em memória. Nenhum teste disca de verdade:
 // Twilio é exercitado só com fetch falso e env de mentira.
 import { test } from 'node:test'
@@ -12,7 +12,7 @@ import {
 import {
   ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, assinaturaTwilioValida,
   configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, killSwitchLigacaoSinal,
-  normalizarTelefoneBR, podeLigacaoSinalPelaPonte, provedorLigacaoSinal,
+  normalizarTelefoneBR, podeLigacaoSinalPelaPonte, podeSinalWhatsappVendedora, provedorLigacaoSinal,
   validarEntradaLigacaoSinal,
 } from '../src/lib/ligacaoSinalRegras'
 import { DOUTRINA_ARIES_BASE, LIVRO_REGRAS_CORPORATIVAS, SUPER_PROMPT_AGENTE_ARIES } from '../src/lib/centralUltron'
@@ -76,8 +76,14 @@ const destinoEquipe = async (_usuarioId: string, pessoaId: string, tipoDestino =
   (tipoDestino === 'EQUIPE' && (pessoaId === 'vendedora1' || pessoaId === 'EQUIPE'))
     ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'EQUIPE', nomeDestino: 'Pessoa Equipe', telefoneE164: '+5591987654321', fonteNumero: 'AGENTE_VINCULO' } }
     : tipoDestino === 'LEAD' && pessoaId === 'lead1'
-      ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'LEAD', nomeDestino: 'Lead Teste', telefoneE164: '+5591987654322', fonteNumero: 'LEAD_CRM' } }
-      : { ok: false, status: 404, erro: 'Destino não encontrado nos números do sistema.' }
+      ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'LEAD', nomeDestino: 'Lead Teste', telefoneE164: '+5591987654322', fonteNumero: 'LEAD_CRM', vendedorCarteiraId: 'vendedora1' } }
+      : tipoDestino === 'LEAD' && pessoaId === 'lead-outra'
+        ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'LEAD', nomeDestino: 'Lead Outra', telefoneE164: '+5591987654323', fonteNumero: 'LEAD_CRM', vendedorCarteiraId: 'vendedora2' } }
+        : tipoDestino === 'CLIENTE' && pessoaId === 'cliente1'
+          ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'CLIENTE', nomeDestino: 'Cliente Teste', telefoneE164: '+5591987654324', fonteNumero: 'CLIENTE_CRM', vendedorCarteiraId: 'vendedora1' } }
+          : tipoDestino === 'CONVERSA' && pessoaId === 'conversa1'
+            ? { ok: true, destino: { pessoaDestino: pessoaId, tipoDestino: 'CONVERSA', nomeDestino: 'Conversa Teste', telefoneE164: '+5591987654325', fonteNumero: 'CONVERSA_WHATSAPP', vendedorCarteiraId: 'vendedora1' } }
+            : { ok: false, status: 404, erro: 'Destino não encontrado nos números do sistema.' }
 
 function deps(repo: RepoLigacaoSinal, extra: Partial<DepsLigacaoSinal> = {}): DepsLigacaoSinal {
   return {
@@ -92,7 +98,7 @@ function deps(repo: RepoLigacaoSinal, extra: Partial<DepsLigacaoSinal> = {}): De
 
 const pedido = (chave: string, motivo = 'TESTE') => ({ pessoaId: 'vendedora1', motivo, idempotenciaChave: chave })
 
-test('v17 só dono: vendedor/supervisor/social não disparam, não leem status, não mexem no kill-switch', async () => {
+test('v17/v20: Twilio/status/kill só dono; supervisor/social não disparam nada', async () => {
   assert.equal(podeLigacaoSinalPelaPonte('DONO', 'EQUIPE'), true)
   assert.equal(podeLigacaoSinalPelaPonte('DONO', 'vendedora1'), false)
   for (const papel of ['VENDEDOR', 'SUPERVISOR', 'SOCIAL_MEDIA']) {
@@ -307,38 +313,44 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
   assert.equal(normalizarTelefoneBR(null), null)
 })
 
-test('v17 Doutrina, catálogo e OpenAPI: só dono vê ligação-sinal; demais nem listam', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 19)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 19)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v19 — sinal para qualquer número do sistema/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v19/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /19\. SINAL PARA QUALQUER NÚMERO DO SISTEMA/)
+test('v20 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill só dono', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 20)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 20)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v20 — sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v20/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /20\. SINAL WHATSAPP LIBERADO PARA A VENDEDORA/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /NÃO dispara ligação/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sinal não confirma nada/)
-  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Sinal para qualquer número do sistema (v19)')))
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /OFERTADA não é TOCANDO nem ATENDIDA/)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Sinal WhatsApp liberado para a vendedora (v20')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
-  assert.match(aba?.descricao ?? '', /Ligação-sinal \(v17\)/)
-  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal'))
+  assert.match(aba?.descricao ?? '', /Sinal WhatsApp da vendedora \(v20\)/)
+  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v20')))
 
   const apiDono = openApiPonteMuse('DONO') as any
-  assert.equal(apiDono.info.version, '19.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v19 \(sinal para qualquer número do sistema/)
+  assert.equal(apiDono.info.version, '20.0.0')
+  assert.match(apiDono.info.description, /Doutrina ARIES v20 \(sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
-  assert.equal(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-somente-dono'], true)
+  assert.deepEqual(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-papeis'], ['DONO', 'VENDEDOR'])
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'].post)
   const corpo = apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post.requestBody.content['application/json'].schema
   assert.deepEqual(Object.keys(corpo.properties).sort(), ['canal', 'clienteId', 'conversaId', 'emergencia', 'idempotenciaChave', 'leadId', 'motivo', 'pessoaId'])
   assert.equal(corpo.additionalProperties, false)
 
-  for (const papel of ['VENDEDOR', 'SUPERVISOR', 'SOCIAL_MEDIA', undefined]) {
+  // Vendedora lista só o POST do sinal (sem status/kill-switch/diretiva).
+  const apiVend = openApiPonteMuse('VENDEDOR') as any
+  assert.ok(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
+  assert.equal(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'], undefined)
+  assert.equal(apiVend.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'], undefined)
+  assert.ok(escritasPonteMuse('VENDEDOR').some(o => o.caminho.endsWith('/acoes/ligacao-sinal')))
+  assert.ok(!escritasPonteMuse('VENDEDOR').some(o => o.metodo === 'POST' && o.caminho.endsWith('/diretivas')))
+
+  for (const papel of ['SUPERVISOR', 'SOCIAL_MEDIA', undefined]) {
     const api = openApiPonteMuse(papel) as any
     assert.equal(api.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'], undefined, String(papel))
-    assert.equal(api.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'], undefined, String(papel))
     assert.ok(!operacoesPonteMuse(papel).some(o => o.caminho.includes('ligacao-sinal')), String(papel))
-    assert.ok(!escritasPonteMuse(papel).some(o => o.caminho.includes('ligacao-sinal')), String(papel))
-    // Criar diretiva (somenteDono antigo) também só aparece para o dono.
-    assert.ok(!escritasPonteMuse(papel).some(o => o.metodo === 'POST' && o.caminho.endsWith('/diretivas')), String(papel))
+    assert.ok(!escritasPonteMuse(papel).some(o => o.caminho.endsWith('/diretivas')), String(papel))
   }
   assert.ok(escritasPonteMuse('DONO').some(o => o.caminho.endsWith('/acoes/ligacao-sinal')))
 })
@@ -414,4 +426,86 @@ test('v19 lead pelo WhatsApp emergência: OFERTADA; Twilio para lead recusado se
     assert.equal(ok.dados.estado, 'OFERTADA')
     assert.equal((ok.dados.detalhe as { tipoDestino?: string }).tipoDestino, 'LEAD')
   }
+})
+
+
+const VENDEDORA = { usuarioId: 'loja1', pessoaChave: 'vendedora1', papel: 'VENDEDOR' }
+const pedidoVend = (chave: string, extra: Record<string, unknown> = {}) => ({
+  leadId: 'lead1', motivo: 'LEAD_SEM_RESPOSTA', idempotenciaChave: chave,
+  canal: 'WHATSAPP_EVOLUTION', emergencia: true, ...extra,
+})
+
+test('v20 vendedora própria carteira: lead/cliente/conversa OFERTADA com auditoria de quem disparou', async () => {
+  assert.equal(podeSinalWhatsappVendedora('VENDEDOR', 'vendedora1'), true)
+  assert.equal(podeSinalWhatsappVendedora('VENDEDOR', 'EQUIPE'), false)
+  assert.equal(podeSinalWhatsappVendedora('SUPERVISOR', 'vendedora1'), false)
+  const { repo, registros } = repoMemoria()
+  const origens: unknown[] = []
+  const d = deps(repo, {
+    dispararWhatsappEmergencia: async (_u, _dest, origem) => { origens.push(origem); return { ok: true, refId: 'evo-v20', mensagemEnviada: true } },
+    whatsappEmergenciaConfigurado: () => true,
+  })
+  const lead = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-1'), d)
+  assert.equal(lead.status, 201)
+  if (lead.ok) {
+    assert.equal(lead.dados.estado, 'OFERTADA')
+    assert.equal(lead.dados.criadoPorPessoa, 'vendedora1')
+    assert.equal(lead.dados.criadoPorPapel, 'VENDEDOR')
+    assert.match(String(lead.dados.aviso), /não confirma que tocou/)
+  }
+  assert.equal(registros[0].criadoPorPessoa, 'vendedora1')
+  assert.equal((registros[0].detalhe as { disparadoPorPessoa?: string }).disparadoPorPessoa, 'vendedora1')
+  assert.deepEqual(origens[0], VENDEDORA)
+  // Idempotência dela: repetir não reoferta; dono reusando a chave dela = conflito.
+  const repetido = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-1'), d)
+  assert.equal(repetido.ok && repetido.dados.idempotente, true)
+  assert.equal(origens.length, 1)
+  const donoMesmaChave = await dispararLigacaoSinal(DONO, pedidoVend('vend-lead-1'), d)
+  assert.equal(donoMesmaChave.status, 409)
+  // Teto WhatsApp 1/pessoa/dia vale para ela também.
+  const segundo = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-2', { motivo: 'OUTRO' }), d)
+  assert.equal(segundo.ok && segundo.dados.estado, 'BLOQUEADA_TETO')
+  assert.equal(origens.length, 1)
+
+  const b = repoMemoria()
+  const db = deps(b.repo, { dispararWhatsappEmergencia: async () => ({ ok: true, mensagemEnviada: true }) })
+  const cliente = await dispararLigacaoSinal(VENDEDORA,
+    { clienteId: 'cliente1', motivo: 'TESTE', idempotenciaChave: 'vend-cliente-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, db)
+  assert.equal(cliente.ok && cliente.dados.estado, 'OFERTADA')
+  const conversa = await dispararLigacaoSinal(VENDEDORA,
+    { conversaId: 'conversa1', motivo: 'TESTE', idempotenciaChave: 'vend-conversa-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, db)
+  assert.equal(conversa.ok && conversa.dados.estado, 'OFERTADA')
+})
+
+test('v20 carteira alheia 403, Twilio/equipe/telefone livre recusados, status/kill só dono', async () => {
+  const { repo, registros } = repoMemoria()
+  let chamou = 0
+  const d = deps(repo, { dispararWhatsappEmergencia: async () => { chamou++; return { ok: true } } })
+  const alheia = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-alheia-1', { leadId: 'lead-outra' }), d)
+  assert.equal(alheia.status, 403)
+  for (const body of [
+    pedidoVend('vend-twilio-1', { canal: 'TWILIO' }),
+    { leadId: 'lead1', motivo: 'TESTE', idempotenciaChave: 'vend-sem-canal-1' },
+    pedidoVend('vend-sem-flag-1', { emergencia: false }),
+    { pessoaId: 'EQUIPE', motivo: 'TESTE', idempotenciaChave: 'vend-equipe-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true },
+    { pessoaId: 'vendedora2', motivo: 'TESTE', idempotenciaChave: 'vend-colega-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true },
+  ]) assert.equal((await dispararLigacaoSinal(VENDEDORA, body, d)).status, 403, JSON.stringify(body))
+  const livre = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-livre-1', { telefone: '91987654321' }), d)
+  assert.equal(livre.status, 400)
+  assert.equal((await statusLigacaoSinal(VENDEDORA, 10, d)).status, 403)
+  assert.equal((await definirKillSwitchLigacaoSinal(VENDEDORA, { desligada: true }, d)).status, 403)
+  assert.equal(chamou, 0)
+  assert.equal(registros.length, 0)
+})
+
+test('v20 kill-switch barra vendedora registrando bloqueio com auditoria', async () => {
+  const { repo, registros } = repoMemoria()
+  await definirKillSwitchLigacaoSinal(DONO, { desligada: true }, deps(repo))
+  let chamou = 0
+  const r = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-kill-1'), deps(repo, {
+    dispararWhatsappEmergencia: async () => { chamou++; return { ok: true } },
+  }))
+  assert.equal(chamou, 0)
+  assert.equal(r.ok && r.dados.estado, 'BLOQUEADA_KILLSWITCH')
+  assert.equal(registros[0].criadoPorPapel, 'VENDEDOR')
 })

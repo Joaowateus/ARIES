@@ -1,4 +1,5 @@
-// Ligação-sinal para qualquer número do sistema, só dono/Ultron (v19).
+// Ligação-sinal para qualquer número do sistema (v20: dono/Ultron amplo;
+// vendedora só WhatsApp de emergência para a própria carteira).
 // Núcleo do serviço (sem Prisma, testável isolado): aplica kill-switch +
 // tetos duros + idempotência sob trava,
 // registra tudo (inclusive bloqueio) e só então simula (MOCK, padrão) ou
@@ -11,7 +12,7 @@ import {
   configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, hashTelefoneSinal,
   inicioDiaBelemSinal, killSwitchLigacaoSinal, killSwitchWhatsappSinal,
   mascararTelefoneSinal,
-  podeLigacaoSinalPelaPonte, proximoEstadoLigacaoSinal,
+  podeLigacaoSinalPelaPonte, podeSinalWhatsappVendedora, proximoEstadoLigacaoSinal,
   provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
   type CanalLigacaoSinal, type ConfigTwilio, type ContadoresLigacaoSinal,
   type EstadoLigacaoSinal, type ProvedorLigacaoSinal, type TipoDestinoSinal,
@@ -43,6 +44,8 @@ export interface DestinoLigacaoSinal {
   nomeDestino: string
   telefoneE164: string
   fonteNumero: 'AGENTE_VINCULO' | 'ASSISTENTE_COMERCIAL' | 'LEAD_CRM' | 'CLIENTE_CRM' | 'CONVERSA_WHATSAPP'
+  /** Vendedor dono do registro (carteira); null p/ equipe/dono. V20 confere. */
+  vendedorCarteiraId?: string | null
 }
 
 export type ResultadoDestino =
@@ -71,12 +74,12 @@ export interface ResultadoWhatsappSinal {
 
 export interface DepsLigacaoSinal {
   repo: RepoLigacaoSinal
-  resolverDestino: (usuarioId: string, pessoaId: string, tipoDestino: TipoDestinoSinal) => Promise<ResultadoDestino>
+  resolverDestino: (usuarioId: string, pessoaId: string, tipoDestino: TipoDestinoSinal, carteiraVendedorId?: string | null) => Promise<ResultadoDestino>
   env: Record<string, string | undefined>
   agora: () => Date
   fetchFn: typeof fetch
   /** Canal WhatsApp de emergência (Evolution): oferta + mensagem de alerta. */
-  dispararWhatsappEmergencia?: (usuarioId: string, destino: DestinoLigacaoSinal) => Promise<ResultadoWhatsappSinal>
+  dispararWhatsappEmergencia?: (usuarioId: string, destino: DestinoLigacaoSinal, origem?: { pessoaChave: string; papel: string }) => Promise<ResultadoWhatsappSinal>
   whatsappEmergenciaConfigurado?: () => boolean
 }
 
@@ -94,6 +97,8 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
   estado: r.estado,
   custoEstimadoCentavos: r.custoEstimadoCentavos,
   provedorRefId: r.provedorRefId,
+  criadoPorPessoa: r.criadoPorPessoa,
+  criadoPorPapel: r.criadoPorPapel,
   detalhe: r.detalhe ?? null,
   criadoEm: r.criadoEm,
   atualizadoEm: r.atualizadoEm,
@@ -101,9 +106,13 @@ const dtoSinal = (r: RegistroLigacaoSinal) => ({
 
 const detalheBase = (
   destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal, canal: CanalLigacaoSinal = 'TWILIO',
+  origem?: { pessoaChave: string; papel: string },
 ) => ({
   fonteNumero: destino.fonteNumero,
   tipoDestino: destino.tipoDestino,
+  carteiraVendedorId: destino.vendedorCarteiraId ?? null,
+  disparadoPorPessoa: origem?.pessoaChave ?? 'EQUIPE',
+  disparadoPorPapel: origem?.papel ?? 'DONO',
   simulado: provedor === 'MOCK',
   canal,
   emergencia: canal === 'WHATSAPP_EVOLUTION',
@@ -143,26 +152,44 @@ async function discarTwilio(
 }
 
 /**
- * Dispara (ou simula/bloqueia) um sinal. Ordem das travas: papel do dono,
- * entrada estrita, destino do sistema com número e sem opt-out, idempotência,
- * kill-switch, tetos — tudo registrado; discagem só no fim e só Twilio
- * com env completa.
+ * Dispara (ou simula/bloqueia) um sinal. Ordem das travas: papel (dono
+ * amplo; vendedora só WhatsApp de emergência p/ própria carteira — v20),
+ * entrada estrita, destino do sistema com número e sem opt-out e, para a
+ * vendedora, conferência de carteira, idempotência, kill-switch, tetos —
+ * tudo registrado com quem disparou; discagem só no fim e só Twilio
+ * com env completa (e só para o dono).
  */
 export async function dispararLigacaoSinal(
   ctx: { usuarioId: string; pessoaChave: string; papel: string },
   body: unknown,
   deps: DepsLigacaoSinal,
 ): Promise<ResultadoAcaoSinal> {
-  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
-    return { ok: false, status: 403, erro: 'Ligação-sinal só a chave do dono (Ultron) dispara. O agente da pessoa não dispara ligação.' }
+  const ehDono = podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)
+  const ehVendedora = !ehDono && podeSinalWhatsappVendedora(ctx.papel, ctx.pessoaChave)
+  if (!ehDono && !ehVendedora) {
+    return { ok: false, status: 403, erro: 'Ligação-sinal: dono/Ultron dispara amplo; vendedora só sinal WhatsApp de emergência para a própria carteira (v20). Este papel não dispara.' }
+  }
+  if (ehVendedora) {
+    const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>
+    if (b.canal !== 'WHATSAPP_EVOLUTION' || b.emergencia !== true) {
+      return { ok: false, status: 403, erro: 'Vendedora só dispara sinal pelo WhatsApp de emergência (canal WHATSAPP_EVOLUTION com emergencia: true) para lead/cliente/conversa da própria carteira. Twilio/telefone é só do dono/Ultron.' }
+    }
   }
   const entrada = validarEntradaLigacaoSinal(body)
   if (!entrada.ok) return { ok: false, status: 400, erro: entrada.erro }
   const { pessoaId, tipoDestino, motivo, idempotenciaChave, canal } = entrada.dados
+  if (ehVendedora && tipoDestino === 'EQUIPE') {
+    return { ok: false, status: 403, erro: 'Vendedora não sinaliza equipe/dono/colega: só lead/cliente/conversa da própria carteira, pelo WhatsApp de emergência.' }
+  }
 
-  const resolvido = await deps.resolverDestino(ctx.usuarioId, pessoaId, tipoDestino)
+  const resolvido = await deps.resolverDestino(
+    ctx.usuarioId, pessoaId, tipoDestino, ehVendedora ? ctx.pessoaChave : null,
+  )
   if (!resolvido.ok) return resolvido
   const destino = resolvido.destino
+  if (ehVendedora && destino.vendedorCarteiraId !== ctx.pessoaChave) {
+    return { ok: false, status: 403, erro: 'Destino fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi ofertado.' }
+  }
   const agora = deps.agora()
   const provedor = provedorDoCanal(canal, deps.env)
   const cfgTwilio = canal === 'TWILIO' ? configTwilio(deps.env) : null
@@ -178,6 +205,7 @@ export async function dispararLigacaoSinal(
       const canalExistente = (existente.detalhe as { canal?: string } | null)?.canal ?? 'TWILIO'
       const mesmoPedido = existente.pessoaDestino === destino.pessoaDestino
         && existente.motivo === motivo && canalExistente === canal
+        && existente.criadoPorPessoa === ctx.pessoaChave && existente.criadoPorPapel === ctx.papel
       return mesmoPedido ? { tipo: 'existente', registro: existente } : { tipo: 'conflito' }
     }
     const base = {
@@ -191,15 +219,15 @@ export async function dispararLigacaoSinal(
       idempotenciaChave,
       custoEstimadoCentavos: 0,
       provedorRefId: null,
-      criadoPorPessoa: 'EQUIPE',
-      criadoPorPapel: 'DONO',
+      criadoPorPessoa: ctx.pessoaChave,
+      criadoPorPapel: ctx.papel,
     }
     const kill = killSwitchLigacaoSinal(deps.env, await repo.lerConfigDesligada(ctx.usuarioId))
     const killWhatsapp = canal === 'WHATSAPP_EVOLUTION' && killSwitchWhatsappSinal(deps.env)
     if (kill.desligada || killWhatsapp) {
       const registro = await repo.criar({
         ...base, estado: 'BLOQUEADA_KILLSWITCH',
-        detalhe: { ...detalheBase(destino, provedor, canal), killSwitchFonte: killWhatsapp ? 'ENV_WHATSAPP' : kill.fonte },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx), killSwitchFonte: killWhatsapp ? 'ENV_WHATSAPP' : kill.fonte },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
@@ -210,21 +238,21 @@ export async function dispararLigacaoSinal(
     if (teto.bloqueado) {
       const registro = await repo.criar({
         ...base, estado: teto.estado,
-        detalhe: { ...detalheBase(destino, provedor, canal), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
     if (provedor === 'MOCK') {
       const registro = await repo.criar({
         ...base, estado: 'SIMULADA',
-        detalhe: { ...detalheBase(destino, provedor, canal), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
+        detalhe: { ...detalheBase(destino, provedor, canal, ctx), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
       })
       return { tipo: 'registrado', registro, discar: false }
     }
     // Twilio/WhatsApp emergência: registra DISCANDO sob a trava (conta para
     // os tetos) e disca/oferta fora dela.
     const registro = await repo.criar({
-      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal),
+      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal, ctx),
     })
     return { tipo: 'registrado', registro, discar: true }
   })
@@ -239,7 +267,7 @@ export async function dispararLigacaoSinal(
   let registro = decisao.registro
   if (decisao.discar && canal === 'WHATSAPP_EVOLUTION') {
     const r = deps.dispararWhatsappEmergencia
-      ? await deps.dispararWhatsappEmergencia(ctx.usuarioId, destino).catch(e => ({
+      ? await deps.dispararWhatsappEmergencia(ctx.usuarioId, destino, ctx).catch(e => ({
           ok: false, erro: sanitizarErroProvedor(e instanceof Error ? e.message : 'Falha no canal WhatsApp.'),
         } as ResultadoWhatsappSinal))
       : { ok: false, erro: 'Canal WhatsApp de emergência não configurado neste servidor.' } as ResultadoWhatsappSinal
@@ -247,7 +275,7 @@ export async function dispararLigacaoSinal(
       ? await deps.repo.atualizar(registro.id, {
           estado: 'OFERTADA', provedorRefId: r.refId ?? null,
           detalhe: {
-            ...detalheBase(destino, provedor, canal),
+            ...detalheBase(destino, provedor, canal, ctx),
             confirmacao: 'NAO_CONFIRMADA_EVOLUTION',
             mensagemAlertaEnviada: r.mensagemEnviada === true,
             aviso: 'Evolution aceitou a oferta, mas não confirma que tocou nem que atenderam (implementação não confiável). Mensagem de alerta enviada em seguida.',
@@ -255,7 +283,7 @@ export async function dispararLigacaoSinal(
         })
       : await deps.repo.atualizar(registro.id, {
           estado: 'FALHA',
-          detalhe: { ...detalheBase(destino, provedor, canal), erroProvedor: sanitizarErroProvedor(r.erro ?? 'Falha no canal WhatsApp.'), retryAutomatico: false },
+          detalhe: { ...detalheBase(destino, provedor, canal, ctx), erroProvedor: sanitizarErroProvedor(r.erro ?? 'Falha no canal WhatsApp.'), retryAutomatico: false },
         })
   } else if (decisao.discar && cfgTwilio) {
     const chamada = await discarTwilio(cfgTwilio, destino.telefoneE164, deps.fetchFn)
@@ -263,7 +291,7 @@ export async function dispararLigacaoSinal(
       ? await deps.repo.atualizar(registro.id, { estado: chamada.estado, provedorRefId: chamada.refId })
       : await deps.repo.atualizar(registro.id, {
           estado: 'FALHA',
-          detalhe: { ...detalheBase(destino, provedor, canal), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
+          detalhe: { ...detalheBase(destino, provedor, canal, ctx), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
         })
   }
   const bloqueado = registro.estado.startsWith('BLOQUEADA_')
