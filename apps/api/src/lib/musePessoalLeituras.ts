@@ -21,6 +21,10 @@ import {
 import { escritasPonteMuse, operacoesPonteMuse } from './musePessoalOpenApi'
 import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSocial'
 import { pendenciaDaVenda } from './musePessoalCrm'
+import {
+  codificarCursorHistorico, filtroCursorHistorico, previaUrlConversa,
+  sequenciaAtualPonte, type CursorHistorico,
+} from './ponteEventos'
 
 export interface CtxPonte {
   tokenId: string
@@ -473,6 +477,11 @@ export async function lerWhatsapp(ctx: CtxPonte, p: ParamsPonte, pessoaId: strin
   const donoAssistente = new Map(assistentes.map(a => [a.id, nomes.get(a.vendedorId) ?? null]))
   return mascararProfundo({
     pessoaId: alvo.pessoaId ?? 'EQUIPE',
+    tempoReal: {
+      eventosEm: '/pro-labore/muse-pessoal/eventos',
+      sequenciaAtual: await sequenciaAtualPonte(ctx.usuarioId),
+      comoUsar: 'Long-poll: GET /eventos?desde=<ultimaSequencia>&esperaSegundos=25 devolve na hora mensagem nova, recibo, mídia, transcrição, diretiva e mensagem entre agentes, retomando por sequência sem perder. Histórico integral em GET /whatsapp/conversas/:id/mensagens. O servidor não acorda agente parado: a consulta periódica reconcilia.',
+    },
     sessoes: assistentes.map(a => ({
       responsavel: nomes.get(a.vendedorId) ?? null, status: a.status,
       numero: mascararTelefone(a.numeroWhatsapp), conectadoEm: a.conectadoEm, ultimoEventoEm: a.ultimoEventoEm,
@@ -496,27 +505,109 @@ export async function lerWhatsapp(ctx: CtxPonte, p: ParamsPonte, pessoaId: strin
   })
 }
 
-export async function lerConversaDetalhe(ctx: CtxPonte, conversaId: string) {
+export interface OpcoesHistoricoConversa {
+  cursor?: CursorHistorico | null
+  /** anterior = mensagens mais antigas que o cursor; posterior = mais novas. */
+  direcao?: 'anterior' | 'posterior'
+  limite?: number
+  /** Origem pública da API para montar previaUrl da mídia. */
+  origem?: string
+}
+
+/**
+ * Histórico integral paginado da conversa (Doutrina v14): sem teto de 20 e
+ * sem corte de texto. Página padrão = mais recentes (ordem cronológica na
+ * resposta); cursorAnterior busca as mais antigas, cursorPosterior as mais
+ * novas que a página — (criadoEm, id) estável mesmo com timestamps iguais.
+ * Cada mensagem traz id, timestamps, recibo (ou desconhecido), mídia com
+ * previaUrl temporária e estado/texto da transcrição do áudio.
+ */
+export async function lerHistoricoConversa(ctx: CtxPonte, conversaId: string, opcoes: OpcoesHistoricoConversa = {}) {
   const assistentes = await assistentesDoAlvo(ctx, ctx.escopoDados === 'PROPRIO' ? ctx.vendedorId : null)
   const conversa = await prisma.assistenteConversa.findFirst({
     where: { id: conversaId, assistenteId: { in: assistentes.map(a => a.id) } },
     select: {
-      id: true, nomeContato: true, status: true, nota: true, resultado: true, origem: true, leadId: true,
+      id: true, assistenteId: true, nomeContato: true, status: true, nota: true, resultado: true, origem: true, leadId: true,
       ultimaMensagemEm: true, aguardandoVendedorEm: true, assumidaEm: true, encerradaEm: true,
-      mensagens: { orderBy: { criadoEm: 'desc' }, take: 20, select: { remetente: true, texto: true, origem: true, criadoEm: true } },
     },
   })
   if (!conversa) return { erro: 'NAO_ENCONTRADO' as const }
+  const limite = Math.min(200, Math.max(1, Math.floor(opcoes.limite ?? 50)))
+  const direcao = opcoes.direcao ?? 'anterior'
+  const cursor = opcoes.cursor ?? null
+  // Sem cursor: página mais recente. Com cursor anterior: mais antigas que
+  // ele (busca desc e inverte). Com cursor posterior: mais novas (asc).
+  const buscandoAntigas = !cursor || direcao === 'anterior'
+  const [total, linhas] = await Promise.all([
+    prisma.assistenteMensagem.count({ where: { conversaId: conversa.id } }),
+    prisma.assistenteMensagem.findMany({
+      where: { conversaId: conversa.id, ...(cursor ? filtroCursorHistorico(cursor, direcao) : {}) },
+      orderBy: buscandoAntigas ? [{ criadoEm: 'desc' }, { id: 'desc' }] : [{ criadoEm: 'asc' }, { id: 'asc' }],
+      take: limite + 1,
+      select: {
+        id: true, remetente: true, texto: true, origem: true, tipoMidia: true,
+        criadoEm: true, enviadaEm: true, reciboStatus: true, reciboEm: true, pessoaId: true,
+        midia: {
+          select: {
+            id: true, tipo: true, mime: true, duracaoSeg: true, tamanho: true, nomeArquivo: true, status: true,
+            transcricaoStatus: true, transcricaoTexto: true, transcricaoErro: true, transcricaoEm: true,
+          },
+        },
+      },
+    }),
+  ])
+  const temMaisNaDirecao = linhas.length > limite
+  const paginaBruta = temMaisNaDirecao ? linhas.slice(0, limite) : linhas
+  const pagina = buscandoAntigas ? [...paginaBruta].reverse() : paginaBruta
+  const primeira = pagina[0]
+  const ultima = pagina[pagina.length - 1]
+  const cursorDe = (m: { criadoEm: Date; id: string } | undefined) =>
+    m ? codificarCursorHistorico({ criadoEmMs: m.criadoEm.getTime(), id: m.id }) : null
+  // Há página do outro lado? Sem cursor, a página é a mais recente: não há
+  // posterior. Com cursor, o outro lado existe se a página não é vazia e
+  // (na direção buscada sobrou linha ou viemos de uma página vizinha).
+  const temAnterior = buscandoAntigas ? temMaisNaDirecao : !!cursor && pagina.length > 0
+  const temPosterior = buscandoAntigas ? !!cursor && pagina.length > 0 : temMaisNaDirecao
+  const mensagens = pagina.map(m => {
+    const previa = m.midia && opcoes.origem
+      ? previaUrlConversa(opcoes.origem, { usuarioId: ctx.usuarioId, midiaId: m.midia.id, conversaId: conversa.id, pessoa: ctx.pessoaChave })
+      : null
+    return {
+      id: m.id, autor: m.remetente, texto: m.texto, origem: m.origem,
+      tipoMidia: m.tipoMidia ?? m.midia?.tipo ?? null,
+      criadoEm: m.criadoEm, enviadaEm: m.enviadaEm,
+      recibo: m.reciboStatus ? { status: m.reciboStatus, em: m.reciboEm } : { status: 'DESCONHECIDO', em: null },
+      midia: m.midia ? {
+        id: m.midia.id, tipo: m.midia.tipo, mime: m.midia.mime, duracaoSeg: m.midia.duracaoSeg,
+        tamanho: m.midia.tamanho, nomeArquivo: m.midia.nomeArquivo, status: m.midia.status,
+        previaUrl: previa?.previaUrl ?? null, previaExpiraEm: previa?.previaExpiraEm ?? null,
+        transcricao: m.midia.tipo === 'AUDIO'
+          ? { status: m.midia.transcricaoStatus, texto: m.midia.transcricaoTexto, erro: m.midia.transcricaoErro, em: m.midia.transcricaoEm }
+          : null,
+      } : null,
+    }
+  })
   return mascararProfundo({
     id: conversa.id, contato: mascararNome(conversa.nomeContato), status: conversa.status, nota: conversa.nota,
     resultado: conversa.resultado, origem: conversa.origem, leadId: conversa.leadId,
     ultimaMensagemEm: conversa.ultimaMensagemEm, aguardandoVendedorEm: conversa.aguardandoVendedorEm,
     assumidaEm: conversa.assumidaEm, encerradaEm: conversa.encerradaEm,
-    trechosRecentes: [...conversa.mensagens].reverse().map(m => ({
-      autor: m.remetente, texto: m.texto.slice(0, 500), origem: m.origem, criadoEm: m.criadoEm,
-    })),
-    aviso: 'Só trechos recentes mascarados (teto 20); conversa integral e mídia nunca saem.',
+    historico: {
+      total, limite, direcao: cursor ? direcao : 'recentes',
+      mensagens,
+      temAnterior, temPosterior,
+      cursorAnterior: temAnterior ? cursorDe(primeira) : null,
+      cursorPosterior: temPosterior ? cursorDe(ultima) : null,
+      comoPaginar: 'Histórico integral persistido no ARIES (a Evolution não sincroniza histórico antigo: syncFullHistory desligado). Para as mais antigas: GET /whatsapp/conversas/:id/mensagens?cursor=<cursorAnterior>&direcao=anterior. Para as mais novas: direcao=posterior com cursorPosterior. Texto integral, sem corte; mídia em previaUrl (15 min, revalidada na abertura).',
+    },
+    // Compatibilidade: trechosRecentes agora é a página integral, sem teto/corte.
+    trechosRecentes: mensagens,
+    aviso: 'Histórico integral paginado da própria carteira (Doutrina v14): total, cursores anterior/posterior, recibo e mídia com prévia temporária. Eventos em tempo real em GET /pro-labore/muse-pessoal/eventos.',
   })
+}
+
+export async function lerConversaDetalhe(ctx: CtxPonte, conversaId: string, opcoes: OpcoesHistoricoConversa = {}) {
+  return lerHistoricoConversa(ctx, conversaId, opcoes)
 }
 
 // ---------- Aba 5: Disparo ----------

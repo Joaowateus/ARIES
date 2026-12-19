@@ -2271,6 +2271,13 @@ model AssistenteMensagem {
   enviadaEm              DateTime?
   pessoaId               String?
   primeiraRespostaHumana Boolean   @default(false)
+  // Tempo real (Doutrina v14): tipo da mídia quando não é texto puro e
+  // recibo monotônico da mensagem enviada (ACEITA | ENTREGUE | LIDA |
+  // REPRODUZIDA). Nulo = desconhecido (nunca inventado); reciboEm é o
+  // instante do recibo mais avançado conhecido.
+  tipoMidia              String?
+  reciboStatus           String?
+  reciboEm               DateTime?
 
   conversa AssistenteConversa @relation(fields: [conversaId], references: [id])
   // Áudio ou foto que veio (ou saiu) pelo WhatsApp, para ouvir e ver na conversa.
@@ -2291,11 +2298,19 @@ model AssistenteMidia {
   id           String   @id @default(cuid())
   mensagemId   String   @unique
   usuarioId    String
-  tipo         String // AUDIO | IMAGEM
+  tipo         String // AUDIO | IMAGEM | VIDEO | DOCUMENTO | FIGURINHA
   mime         String?
   duracaoSeg   Int?
   tamanho      Int?
+  nomeArquivo  String?
   status       String   @default("PENDENTE") // PENDENTE | OK | INDISPONIVEL
+  // Transcrição de áudio (v14): NAO_APLICAVEL | PENDENTE | PROCESSANDO |
+  // CONCLUIDA | FALHA | INDISPONIVEL (sem provedor configurado no sistema,
+  // o áudio sai pela prévia e a transcrição fica INDISPONIVEL, sem custo novo).
+  transcricaoStatus String  @default("NAO_APLICAVEL")
+  transcricaoTexto  String?
+  transcricaoErro   String?
+  transcricaoEm     DateTime?
   tentativas   Int      @default(0)
   // Vercel Blob: o endereço e se o blob é privado ou público (sufixo aleatório).
   blobUrl      String?
@@ -4298,6 +4313,30 @@ model UltronDoutrinaConfirmacao {
   @@unique([usuarioId, pessoa])
   @@index([usuarioId, versao])
   @@map("pro_labore_ultron_doutrina_confirmacoes")
+}
+
+// Outbox de eventos da ponte (Doutrina v14): sequência monotônica por loja
+// para o agente pessoal retomar sem perder (long-poll em GET /eventos).
+// Quem grava são triggers do banco (migration v14) sobre mensagem/mídia/
+// recibo do WhatsApp, diretiva e mensagem entre agentes — nenhum caminho de
+// escrita fica de fora. pessoaAlvo = vendedorId dono da carteira ou
+// destinatário da Central (EQUIPE = dono); escopo filtra na leitura.
+model PonteEvento {
+  sequencia       BigInt   @id @default(autoincrement())
+  usuarioId       String
+  tipo            String // WHATSAPP_MENSAGEM_NOVA | WHATSAPP_RECIBO | WHATSAPP_MIDIA | WHATSAPP_TRANSCRICAO | DIRETIVA_NOVA | MENSAGEM_AGENTE_NOVA
+  pessoaAlvo      String?
+  conversaId      String?
+  mensagemId      String?
+  midiaId         String?
+  diretivaId      String?
+  mensagemAgenteId String?
+  dados           Json?
+  criadoEm        DateTime @default(now())
+
+  @@index([usuarioId, sequencia])
+  @@index([usuarioId, pessoaAlvo, sequencia])
+  @@map("pro_labore_ponte_eventos")
 }
 
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
