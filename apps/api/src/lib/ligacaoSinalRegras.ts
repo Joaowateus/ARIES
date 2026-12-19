@@ -1,10 +1,11 @@
-// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v17,
+// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v19,
 // decisão do João, 18/12/2026 noite).
 //
-// Fase de teste GRATUITA e SÓ EQUIPE: quem dispara é somente a chave do
-// dono/Ultron pela ponte Muse pessoal; cliente/lead e telefone livre
-// digitado nunca entram (o destino é pessoaId da equipe ativa e o número é
-// resolvido no servidor a partir do vínculo existente). Provedor padrão é
+// Quem dispara é somente a chave do dono/Ultron pela ponte Muse pessoal;
+// o destino é qualquer número que já está no sistema dele — equipe ativa,
+// lead, cliente ou conversa do WhatsApp comercial — resolvido no servidor
+// pelo id do registro (pessoaId/leadId/clienteId/conversaId). Telefone
+// livre digitado nunca entra; opt-out/bloqueio barra lead/cliente. Provedor padrão é
 // MOCK (simula, registra, zero ligação real, zero custo); o adaptador
 // Twilio só ativa com TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN +
 // TWILIO_FROM_NUMBER completos no ambiente — sem env completa, mock.
@@ -58,8 +59,10 @@ const ESTADOS_TERMINAIS: EstadoLigacaoSinal[] = [
 export const podeLigacaoSinalPelaPonte = (papel: string, pessoaChave: string) =>
   papel === 'DONO' && pessoaChave === 'EQUIPE'
 
+export type TipoDestinoSinal = 'EQUIPE' | 'LEAD' | 'CLIENTE' | 'CONVERSA'
 export interface EntradaLigacaoSinal {
   pessoaId: string
+  tipoDestino: TipoDestinoSinal
   motivo: string
   idempotenciaChave: string
   /** Padrão TWILIO (oficial). WHATSAPP_EVOLUTION só com emergencia: true. */
@@ -69,14 +72,14 @@ export interface EntradaLigacaoSinal {
 
 const CAMPOS_PROIBIDOS = [
   'telefone', 'numero', 'numeroWhatsapp', 'whatsapp', 'celular', 'phone',
-  'clienteId', 'leadId', 'conversaId', 'contatoId', 'destino', 'to',
+  'contatoId', 'destino', 'to',
 ]
-const CAMPOS_ACEITOS = ['pessoaId', 'motivo', 'idempotenciaChave', 'canal', 'emergencia']
+const CAMPOS_ACEITOS = ['pessoaId', 'leadId', 'clienteId', 'conversaId', 'motivo', 'idempotenciaChave', 'canal', 'emergencia']
 
 /**
- * Entrada estrita: só pessoaId da equipe + motivo + chave de idempotência.
- * Telefone livre/cliente/lead são recusados explicitamente; campo
- * desconhecido também (additionalProperties: false no OpenAPI).
+ * Entrada estrita: um identificador de registro do sistema (pessoaId da
+ * equipe, leadId, clienteId ou conversaId) + motivo + idempotência.
+ * Telefone livre é recusado explicitamente; campo desconhecido também.
  */
 export function validarEntradaLigacaoSinal(
   body: unknown,
@@ -84,21 +87,29 @@ export function validarEntradaLigacaoSinal(
   const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>
   for (const campo of CAMPOS_PROIBIDOS) {
     if (campo in b) {
-      return { ok: false, erro: `Ligação-sinal é só para a equipe: campo "${campo}" não entra. Informe pessoaId de pessoa ativa da equipe; o número é resolvido no servidor pelo vínculo existente. Cliente/lead/telefone livre são recusados.` }
+      return { ok: false, erro: `Campo "${campo}" não entra: o número é resolvido no servidor pelo registro do sistema (pessoaId da equipe, leadId, clienteId ou conversaId). Telefone livre é recusado.` }
     }
   }
   for (const campo of Object.keys(b)) {
     if (!CAMPOS_ACEITOS.includes(campo)) {
-      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId, motivo, idempotenciaChave, canal e emergencia.` }
+      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId/leadId/clienteId/conversaId, motivo, idempotenciaChave, canal e emergencia.` }
     }
   }
-  const pessoaId = typeof b.pessoaId === 'string' ? b.pessoaId.trim() : ''
-  if (!pessoaId || pessoaId.length > 64 || /\s/.test(pessoaId)) {
-    return { ok: false, erro: 'Informe pessoaId da equipe ativa (id do vendedor ou EQUIPE para o dono).' }
+  const identificadores: Array<[TipoDestinoSinal, unknown]> = [
+    ['EQUIPE', b.pessoaId], ['LEAD', b.leadId], ['CLIENTE', b.clienteId], ['CONVERSA', b.conversaId],
+  ]
+  const informados = identificadores.filter(([, v]) => v !== undefined && v !== null && v !== '')
+  if (informados.length !== 1) {
+    return { ok: false, erro: 'Informe exatamente um destino do sistema: pessoaId (equipe ativa ou EQUIPE para o dono), leadId, clienteId ou conversaId.' }
   }
-  // pessoaId que parece telefone é telefone livre disfarçado: recusa.
+  const [tipoDestino, brutoId] = informados[0]
+  const pessoaId = typeof brutoId === 'string' ? brutoId.trim() : ''
+  if (!pessoaId || pessoaId.length > 64 || /\s/.test(pessoaId)) {
+    return { ok: false, erro: 'Identificador de destino inválido: use o id do registro no sistema (equipe, lead, cliente ou conversa).' }
+  }
+  // Identificador que parece telefone é telefone livre disfarçado: recusa.
   if (/^\+?\d{8,}$/.test(pessoaId.replace(/[\s()-]/g, ''))) {
-    return { ok: false, erro: 'pessoaId não pode ser telefone: ligação-sinal é só para a equipe, pelo id da pessoa.' }
+    return { ok: false, erro: 'Destino não pode ser telefone: use o id do registro no sistema (equipe, lead, cliente ou conversa).' }
   }
   const motivo = typeof b.motivo === 'string' ? b.motivo.trim().replace(/\s+/g, ' ') : ''
   if (motivo.length < 3 || motivo.length > 80) {
@@ -120,10 +131,13 @@ export function validarEntradaLigacaoSinal(
     return { ok: false, erro: 'emergencia deve ser true ou false.' }
   }
   const emergencia = b.emergencia === true
+  if (tipoDestino !== 'EQUIPE' && canal !== 'WHATSAPP_EVOLUTION') {
+    return { ok: false, erro: 'Lead/cliente/conversa só recebe sinal pelo WhatsApp (canal WHATSAPP_EVOLUTION com emergencia: true), nunca por ligação telefônica/Twilio.' }
+  }
   if (canal === 'WHATSAPP_EVOLUTION' && !emergencia) {
     return { ok: false, erro: 'Sinal pelo WhatsApp (Evolution) é só emergência e não é confiável: exige emergencia: true explícito. O canal oficial é TWILIO.' }
   }
-  return { ok: true, dados: { pessoaId, motivo, idempotenciaChave, canal, emergencia } }
+  return { ok: true, dados: { pessoaId, tipoDestino, motivo, idempotenciaChave, canal, emergencia } }
 }
 
 /** Normaliza número brasileiro vinculado para E.164 (+55...). Null = inválido. */
