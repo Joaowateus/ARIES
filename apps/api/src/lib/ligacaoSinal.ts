@@ -191,7 +191,192 @@ async function destinoEquipe(usuarioId: string, pessoaId: string): Promise<Resul
   let pessoaDestino: string
   let pessoaVinculo: string
   if (ehDono) {
-    // Identidade: sem fallback fuzzy por nome; nunca numero de outra pessoa.
+    const dono = await prisma.proLaboreUsuario.findUnique({ where: { id: usuarioId }, select: { nome: true } })
+    if (!dono) return { ok: false, status: 404, erro: 'Dono não encontrado nesta operação.' }
+    nomeDestino = dono.nome
+    pessoaDestino = 'EQUIPE'
+    pessoaVinculo = 'DONO'
+  } else {
+    const vendedor = await prisma.vendedor.findFirst({
+      where: { id: pessoaId, usuarioId, ativo: true }, select: { id: true, nome: true },
+    })
+    if (!vendedor) return null
+    nomeDestino = vendedor.nome
+    pessoaDestino = vendedor.id
+    pessoaVinculo = vendedor.id
+  }
+  const vinculo = await prisma.agenteVinculo.findFirst({
+    where: { pessoa: pessoaVinculo, numero: { not: null }, verificadoEm: { not: null }, agente: { usuarioId } },
+    select: { numero: true },
+  })
+  const doVinculo = normalizarTelefoneBR(vinculo?.numero)
+  if (doVinculo) return { ok: true, destino: { pessoaDestino, tipoDestino: 'EQUIPE', nomeDestino, telefoneE164: doVinculo, fonteNumero: 'AGENTE_VINCULO' } }
+  if (!ehDono) {
+    const assistente = await prisma.assistenteComercial.findUnique({
+      where: { vendedorId: pessoaDestino }, select: { numeroWhatsapp: true },
+    })
+    const doAssistente = normalizarTelefoneBR(assistente?.numeroWhatsapp)
+    if (doAssistente) return { ok: true, destino: { pessoaDestino, tipoDestino: 'EQUIPE', nomeDestino, telefoneE164: doAssistente, fonteNumero: 'ASSISTENTE_COMERCIAL' } }
+  }
+  return {
+    ok: false, status: 422,
+    erro: 'Pessoa da equipe sem número vinculado válido (AgenteVinculo verificado ou WhatsApp conectado). Vincule o número dela primeiro; nada foi discado nem simulado.',
+  }
+}
+
+const leadDaCarteira = (lead: {
+  vendedorId: string | null; responsavelFechamentoId: string | null; responsavelQualificacaoId: string | null
+}, carteira: string) =>
+  lead.vendedorId === carteira || lead.responsavelFechamentoId === carteira
+  || lead.responsavelQualificacaoId === carteira
+
+async function destinoLead(
+  usuarioId: string, leadId: string, carteiraVendedorId?: string | null,
+): Promise<ResultadoDestino | null> {
+  const lead = await prisma.lead.findFirst({
+    where: { id: leadId, usuarioId },
+    select: {
+      id: true, nomeCliente: true, telefone: true, conversaId: true,
+      vendedorId: true, responsavelFechamentoId: true, responsavelQualificacaoId: true,
+    },
+  })
+  if (!lead) return null
+  if (carteiraVendedorId && !leadDaCarteira(lead, carteiraVendedorId)) {
+    return { ok: false, status: 403, erro: 'Lead fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
+  }
+  let telefone = normalizarTelefoneBR(lead.telefone)
+  let fonte: 'LEAD_CRM' | 'CONVERSA_WHATSAPP' = 'LEAD_CRM'
+  if (!telefone) {
+    const conversa = await prisma.assistenteConversa.findFirst({
+      where: {
+        ...(lead.conversaId ? { id: lead.conversaId } : { leadId: lead.id }),
+        assistente: {
+          vendedor: { usuarioId, ...(carteiraVendedorId ? { id: carteiraVendedorId } : {}) },
+        },
+      },
+      orderBy: { ultimaMensagemEm: 'desc' },
+      select: { numeroContato: true },
+    })
+    telefone = normalizarTelefoneBR(conversa?.numeroContato)
+    fonte = 'CONVERSA_WHATSAPP'
+  }
+  if (!telefone) return { ok: false, status: 422, erro: 'Lead sem telefone válido no sistema. Nada foi enfileirado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: lead.id, tipoDestino: 'LEAD', nomeDestino: lead.nomeCliente, telefoneE164: telefone, fonteNumero: fonte, vendedorCarteiraId: carteiraVendedorId ?? lead.vendedorId ?? lead.responsavelFechamentoId ?? lead.responsavelQualificacaoId } }
+}
+
+async function destinoCliente(
+  usuarioId: string, clienteId: string, carteiraVendedorId?: string | null,
+): Promise<ResultadoDestino | null> {
+  const cliente = await prisma.cliente.findFirst({
+    where: { id: clienteId, usuarioId },
+    select: { id: true, nome: true, telefone: true, bloqueado: true },
+  })
+  if (!cliente) return null
+  if (carteiraVendedorId) {
+    const leadDela = await prisma.lead.findFirst({
+      where: {
+        usuarioId, clienteId: cliente.id,
+        OR: [
+          { vendedorId: carteiraVendedorId },
+          { responsavelFechamentoId: carteiraVendedorId },
+          { responsavelQualificacaoId: carteiraVendedorId },
+        ],
+      },
+      select: { id: true },
+    })
+    if (!leadDela) {
+      return { ok: false, status: 403, erro: 'Cliente fora da sua carteira (sem lead seu vinculado): vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
+    }
+  }
+  if (cliente.bloqueado) return { ok: false, status: 403, erro: 'Cliente bloqueado / pediu para não ser contatado (opt-out). Ligação não enfileirada.' }
+  const telefone = normalizarTelefoneBR(cliente.telefone)
+  if (!telefone) return { ok: false, status: 422, erro: 'Cliente sem telefone válido no sistema. Nada foi enfileirado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: cliente.id, tipoDestino: 'CLIENTE', nomeDestino: cliente.nome, telefoneE164: telefone, fonteNumero: 'CLIENTE_CRM', vendedorCarteiraId: carteiraVendedorId ?? null } }
+}
+
+async function destinoConversa(
+  usuarioId: string, conversaId: string, carteiraVendedorId?: string | null,
+): Promise<ResultadoDestino | null> {
+  const conversa = await prisma.assistenteConversa.findFirst({
+    where: { id: conversaId, assistente: { vendedor: { usuarioId } } },
+    select: {
+      id: true, nomeContato: true, numeroContato: true, followParado: true,
+      assistente: { select: { vendedorId: true } },
+    },
+  })
+  if (!conversa) return null
+  if (carteiraVendedorId && conversa.assistente.vendedorId !== carteiraVendedorId) {
+    return { ok: false, status: 403, erro: 'Conversa fora da sua carteira: vendedora só sinaliza lead/cliente/conversa próprios. Nada foi enfileirado.' }
+  }
+  if (conversa.followParado === 'PEDIU_PARAR') {
+    return { ok: false, status: 403, erro: 'Este contato pediu para parar as mensagens (opt-out). Ligação não enfileirada.' }
+  }
+  const telefone = normalizarTelefoneBR(conversa.numeroContato)
+  if (!telefone) return { ok: false, status: 422, erro: 'Conversa sem número válido no sistema. Nada foi enfileirado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: conversa.id, tipoDestino: 'CONVERSA', nomeDestino: conversa.nomeContato, telefoneE164: telefone, fonteNumero: 'CONVERSA_WHATSAPP', vendedorCarteiraId: conversa.assistente.vendedorId } }
+}
+
+export async function resolverDestinoSinal(
+  usuarioId: string, pessoaId: string, tipoDestino: TipoDestinoSinal = 'EQUIPE',
+  carteiraVendedorId?: string | null,
+): Promise<ResultadoDestino> {
+  // Vendedora (v20): equipe nunca entra, mesmo se o id coincidir com registro.
+  if (carteiraVendedorId && tipoDestino === 'EQUIPE') {
+    return { ok: false, status: 403, erro: 'Vendedora não sinaliza equipe/dono/colega: só lead/cliente/conversa da própria carteira.' }
+  }
+  const tentativas: Array<() => Promise<ResultadoDestino | null>> =
+    tipoDestino === 'LEAD' ? [() => destinoLead(usuarioId, pessoaId, carteiraVendedorId)]
+    : tipoDestino === 'CLIENTE' ? [() => destinoCliente(usuarioId, pessoaId, carteiraVendedorId)]
+    : tipoDestino === 'CONVERSA' ? [() => destinoConversa(usuarioId, pessoaId, carteiraVendedorId)]
+    : [
+        () => destinoEquipe(usuarioId, pessoaId),
+        () => destinoLead(usuarioId, pessoaId),
+        () => destinoCliente(usuarioId, pessoaId),
+        () => destinoConversa(usuarioId, pessoaId),
+      ]
+  for (const tentar of tentativas) {
+    const r = await tentar()
+    if (r) return r
+  }
+  return {
+    ok: false, status: 404,
+    erro: 'Destino não encontrado nos números do sistema (equipe ativa, lead, cliente ou conversa). Telefone livre é recusado.',
+  }
+}
+
+/** Compatibilidade: nome anterior da resolução de destino. */
+export const resolverDestinoEquipeSinal = resolverDestinoSinal
+
+/**
+ * Instância Evolution para MENSAGEM (nunca para ofertar chamada — o stub
+ * /call/offer foi desativado na v22): vendedora usa o WhatsApp comercial
+ * dela; dono, o agente/comercial dele. Sem instância, falha honesta.
+ */
+async function instanciaMensagemWhatsapp(
+  usuarioId: string, origem?: { pessoaChave: string; papel: string },
+): Promise<string | null> {
+  let instancia = process.env.WHATSAPP_SINAL_INSTANCIA?.trim() || null
+  if (origem?.papel === 'VENDEDOR') {
+    const dela = await prisma.assistenteComercial.findUnique({
+      where: { vendedorId: origem.pessoaChave },
+      select: { instancia: true, status: true, vendedor: { select: { usuarioId: true, ativo: true } } },
+    })
+    return dela?.instancia && dela.status === 'CONECTADO'
+      && dela.vendedor.usuarioId === usuarioId && dela.vendedor.ativo
+      ? dela.instancia : null
+  }
+  if (instancia) return instancia
+  const agente = await prisma.agenteWhatsapp.findUnique({
+    where: { usuarioId }, select: { instancia: true, status: true },
+  })
+  if (agente?.instancia && agente.status === 'CONECTADO') return agente.instancia
+  // Identidade: sem fallback fuzzy por nome; nunca numero de outra pessoa.
   return null
 }
 
