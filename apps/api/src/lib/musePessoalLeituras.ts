@@ -21,6 +21,7 @@ import {
 import { escritasPonteMuse, operacoesPonteMuse } from './musePessoalOpenApi'
 import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSocial'
 import { pendenciaDaVenda } from './musePessoalCrm'
+import { avaliarSaudeSessao } from './whatsappSaudeRegras'
 import { agregarDemandaEstoque, normalizarModelo } from './modeloNormalizacao'
 import {
   codificarCursorHistorico, filtroCursorHistorico, previaUrlConversa,
@@ -459,8 +460,9 @@ export async function lerWhatsapp(ctx: CtxPonte, p: ParamsPonte, pessoaId: strin
   const nomes = await nomeEquipe(ctx.usuarioId)
   if (!ids.length) return { pessoaId: alvo.pessoaId ?? 'EQUIPE', resumo: semDados('Nenhum assistente de WhatsApp vinculado.'), conversas: { itens: [], temMais: false, proximoCursor: null } }
   const base = { assistenteId: { in: ids } }
-  const [porStatus, conversas, primeiras] = await Promise.all([
+  const [porStatus, conversasSemLead, conversas, primeiras] = await Promise.all([
     prisma.assistenteConversa.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+    prisma.assistenteConversa.count({ where: { ...base, tipo: 'LEAD', leadId: null } }),
     prisma.assistenteConversa.findMany({
       where: { ...base, ...filtroCursorMuse(p.cursor), ...(p.filtros.status ? { status: p.filtros.status } : {}), ...(p.q ? { nomeContato: { contains: p.q, mode: 'insensitive' } } : {}) } as never,
       orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }], take: p.limite + 1,
@@ -483,13 +485,24 @@ export async function lerWhatsapp(ctx: CtxPonte, p: ParamsPonte, pessoaId: strin
       sequenciaAtual: await sequenciaAtualPonte(ctx.usuarioId),
       comoUsar: 'Long-poll: GET /eventos?desde=<ultimaSequencia>&esperaSegundos=25 devolve na hora mensagem nova, recibo, mídia, transcrição, diretiva e mensagem entre agentes, retomando por sequência sem perder. Histórico integral em GET /whatsapp/conversas/:id/mensagens. O servidor não acorda agente parado: a consulta periódica reconcilia.',
     },
-    sessoes: assistentes.map(a => ({
-      responsavel: nomes.get(a.vendedorId) ?? null, status: a.status,
-      numero: mascararTelefone(a.numeroWhatsapp), conectadoEm: a.conectadoEm, ultimoEventoEm: a.ultimoEventoEm,
-      atendimentoAutomatico: a.atendimentoAutomatico,
-    })),
+    // Item 7: status gravado não é verdade. saude/statusEfetivo/confiavel
+    // vêm de avaliarSaudeSessao (stale/inconsistente nunca sai como
+    // CONECTADO confiável) e alerta diz a ação humana (reparear só com a
+    // pessoa presente, nunca automático).
+    sessoes: assistentes.map(a => {
+      const saude = avaliarSaudeSessao(a)
+      return {
+        responsavel: nomes.get(a.vendedorId) ?? null, status: a.status,
+        statusEfetivo: saude.statusEfetivo, saude: saude.saude, confiavel: saude.confiavel,
+        idadeUltimoEventoMin: saude.idadeUltimoEventoMin, alerta: saude.alerta,
+        numero: mascararTelefone(a.numeroWhatsapp), conectadoEm: a.conectadoEm, ultimoEventoEm: a.ultimoEventoEm,
+        atendimentoAutomatico: a.atendimentoAutomatico,
+      }
+    }),
     resumo: {
       porStatus: Object.fromEntries(porStatus.map(s => [s.status, s._count._all])),
+      conversasSemLead,
+      sessoesComAlerta: assistentes.filter(a => avaliarSaudeSessao(a).alerta).length,
       primeiraRespostaHumana: tempos.length
         ? { medianaMinutos: Math.round(mediana! * 10) / 10, dentroDe5Min: percentual(dentroSla, tempos.length), amostra: tempos.length, nota: 'Tempo corrido desde a abertura da conversa; SLA comercial exato está na Home.' }
         : semDados('Sem primeira resposta humana no período.'),
