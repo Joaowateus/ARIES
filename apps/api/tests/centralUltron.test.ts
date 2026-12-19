@@ -163,7 +163,7 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(proximaVersaoDoutrina(2), 21)
   assert.equal(proximaVersaoDoutrina(3), 21)
   assert.equal(proximaVersaoDoutrina(9), 21)
-  assert.equal(proximaVersaoDoutrina(20), 21)
+  assert.equal(proximaVersaoDoutrina(21), 22)
   assert.equal(proximaVersaoDoutrina(21), 22)
   const ok = validarPublicacaoDoutrina({
     titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
@@ -247,7 +247,7 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
   assert.equal(api.info.version, '20.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v20/)
+  assert.match(api.info.description, /Doutrina ARIES v21/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
@@ -376,7 +376,7 @@ test('CRM v10: isolamento — vendedor só a própria carteira, gestão a equipe
 })
 
 test('v10: super prompt, catálogo e OpenAPI expõem vendas-ano e CRM a pedido da dona', () => {
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v20/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v21/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /vendas-ano\?ano=2026/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /acoes\/crm\/mover-etapa/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem inventar nome\/telefone/)
@@ -546,7 +546,7 @@ test('v16: decidir e executar — Central facilita o trabalho, sem pergunta gen�
   assert.equal(DOUTRINA_ARIES_BASE.versao, 20)
   assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 20)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /v16 — decidir e executar/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v20/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v21/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /16\. DECIDIR E EXECUTAR/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /facilitar a minha função e o meu trabalho/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /atrapalha a mim e a atividade comercial/)

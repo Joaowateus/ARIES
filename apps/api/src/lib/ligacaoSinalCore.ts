@@ -249,8 +249,8 @@ export async function dispararLigacaoSinal(
       })
       return { tipo: 'registrado', registro, discar: false }
     }
-    // Twilio/WhatsApp emergência: registra DISCANDO sob a trava (conta para
-    // os tetos) e disca/oferta fora dela.
+    // Twilio/WhatsApp emergência: registra DISCANDO sob a trava e
+    // disca/oferta fora dela (WhatsApp sem teto desde a v21).
     const registro = await repo.criar({
       ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor, canal, ctx),
     })
@@ -345,7 +345,7 @@ export async function statusLigacaoSinal(
           pessoaDia: contadores.whatsappPessoaDia ?? 0,
           totalDia: contadores.whatsappTotalDia ?? 0,
         },
-        aviso: 'Emergência somente, exige emergencia:true. Evolution não confirma que tocou/atenderam; estado OFERTADA nunca é ATENDIDA.',
+        aviso: 'Sem teto de quantidade/intervalo (v21); exige emergencia:true e opt-out barra. Evolution não confirma que tocou/atenderam; estado OFERTADA nunca é ATENDIDA.',
       },
       aviso: provedor === 'MOCK'
         ? 'Mock ativo: simula e registra, zero ligação real e zero custo. Twilio só ativa com TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_FROM_NUMBER completos.'

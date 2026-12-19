@@ -313,23 +313,23 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
   assert.equal(normalizarTelefoneBR(null), null)
 })
 
-test('v20 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill só dono', () => {
+test('v21 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill só dono', () => {
   assert.equal(DOUTRINA_ARIES_BASE.versao, 20)
   assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 20)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v20 — sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v20/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v21 — sinal WhatsApp sem teto para Ellen e Naiza/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v21/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /20\. SINAL WHATSAPP LIBERADO PARA A VENDEDORA/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /NÃO dispara ligação/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sinal não confirma nada/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /OFERTADA não é TOCANDO nem ATENDIDA/)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Sinal WhatsApp liberado para a vendedora (v20')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
-  assert.match(aba?.descricao ?? '', /Sinal WhatsApp da vendedora \(v20\)/)
-  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v20')))
+  assert.match(aba?.descricao ?? '', /Sinal WhatsApp da vendedora sem teto \(v21\)/)
+  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v21')))
 
   const apiDono = openApiPonteMuse('DONO') as any
   assert.equal(apiDono.info.version, '20.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v20 \(sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
+  assert.match(apiDono.info.description, /Doutrina ARIES v21 \(sinal WhatsApp liberado para as vendedoras Ellen e Naiza/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.deepEqual(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-papeis'], ['DONO', 'VENDEDOR'])
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
@@ -380,12 +380,13 @@ test('v18 WhatsApp emergência: exige emergencia:true, só dono, OFERTADA sem co
     assert.equal(ok.dados.provedor, 'WHATSAPP_EVOLUTION')
     assert.match(String(ok.dados.aviso), /não confirma que tocou/)
   }
-  // Teto próprio: 1/pessoa/dia no canal WhatsApp.
+  // v21: sem teto — segundo sinal no mesmo dia/mesma pessoa também oferta.
   const segundo = await dispararLigacaoSinal(DONO,
     { pessoaId: 'EQUIPE', motivo: 'OUTRA', idempotenciaChave: 'whats-dono-2', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
-  assert.equal(chamou, 1)
-  if (segundo.ok) assert.equal(segundo.dados.estado, 'BLOQUEADA_TETO')
-  assert.equal(registros.filter(r => r.estado === 'OFERTADA').length, 1)
+  assert.equal(chamou, 2)
+  if (segundo.ok) assert.equal(segundo.dados.estado, 'OFERTADA')
+  assert.equal(registros.filter(r => r.estado === 'OFERTADA').length, 2)
+  assert.equal(registros.filter(r => r.estado === 'BLOQUEADA_TETO').length, 0)
   const status = await statusLigacaoSinal(DONO, 10, d)
   if (status.ok) {
     const w = status.dados.whatsappEmergencia as { configurado: boolean }
@@ -462,10 +463,12 @@ test('v20 vendedora própria carteira: lead/cliente/conversa OFERTADA com audito
   assert.equal(origens.length, 1)
   const donoMesmaChave = await dispararLigacaoSinal(DONO, pedidoVend('vend-lead-1'), d)
   assert.equal(donoMesmaChave.status, 409)
-  // Teto WhatsApp 1/pessoa/dia vale para ela também.
+  // v21: sem teto para a vendedora — segunda ligação no mesmo dia oferta.
   const segundo = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-2', { motivo: 'OUTRO' }), d)
-  assert.equal(segundo.ok && segundo.dados.estado, 'BLOQUEADA_TETO')
-  assert.equal(origens.length, 1)
+  assert.equal(segundo.ok && segundo.dados.estado, 'OFERTADA')
+  const terceiro = await dispararLigacaoSinal(VENDEDORA, pedidoVend('vend-lead-3', { motivo: 'OUTRO' }), d)
+  assert.equal(terceiro.ok && terceiro.dados.estado, 'OFERTADA')
+  assert.equal(origens.length, 3)
 
   const b = repoMemoria()
   const db = deps(b.repo, { dispararWhatsappEmergencia: async () => ({ ok: true, mensagemEnviada: true }) })
