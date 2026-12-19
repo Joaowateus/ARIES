@@ -2304,13 +2304,21 @@ model AssistenteMidia {
   tamanho      Int?
   nomeArquivo  String?
   status       String   @default("PENDENTE") // PENDENTE | OK | INDISPONIVEL
-  // Transcrição de áudio (v14): NAO_APLICAVEL | PENDENTE | PROCESSANDO |
-  // CONCLUIDA | FALHA | INDISPONIVEL (sem provedor configurado no sistema,
-  // o áudio sai pela prévia e a transcrição fica INDISPONIVEL, sem custo novo).
+  // Transcrição de áudio (v14 estado; v15 fila local gratuita): NAO_APLICAVEL
+  // | PENDENTE | PROCESSANDO | CONCLUIDA | FALHA | INDISPONIVEL (arquivo
+  // indisponível). Áudio nasce PENDENTE e o worker externo (faster-whisper
+  // small int8, infra/transcricao-worker) reserva com lease e conclui/falha
+  // pelos endpoints /transcricao-worker — sem custo de API de terceiro.
   transcricaoStatus String  @default("NAO_APLICAVEL")
   transcricaoTexto  String?
   transcricaoErro   String?
   transcricaoEm     DateTime?
+  transcricaoTentativas Int @default(0)
+  transcricaoLeaseAte   DateTime?
+  transcricaoWorkerId   String?
+  transcricaoModelo     String?
+  transcricaoIdioma     String?
+  transcricaoDuracaoSeg Float?
   tentativas   Int      @default(0)
   // Vercel Blob: o endereço e se o blob é privado ou público (sufixo aleatório).
   blobUrl      String?
@@ -2323,6 +2331,8 @@ model AssistenteMidia {
   mensagem AssistenteMensagem @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
 
   @@index([status, criadoEm])
+  @@index([transcricaoStatus, status, criadoEm])
+  @@index([transcricaoStatus, transcricaoLeaseAte])
   @@map("pro_labore_assistente_midias")
 }
 

@@ -33,18 +33,15 @@ export function avancarRecibo(atual: string | null | undefined, novo: ReciboStat
 export const ESTADOS_TRANSCRICAO = ['NAO_APLICAVEL', 'PENDENTE', 'PROCESSANDO', 'CONCLUIDA', 'FALHA', 'INDISPONIVEL'] as const
 
 /**
- * Há provedor de transcrição configurado no sistema? Hoje não há nenhum
- * (a IA do sistema é texto): sem provedor, o áudio sai pela prévia e a
- * transcrição fica INDISPONIVEL — nenhum custo novo é inventado. Se um dia
- * TRANSCRICAO_PROVEDOR for configurado com implementação, o estado inicial
- * vira PENDENTE e o worker move para PROCESSANDO/CONCLUIDA/FALHA.
+ * Transcrição local gratuita (v15): todo áudio nasce PENDENTE na fila do
+ * Postgres e o worker externo (faster-whisper small int8 no servidor da
+ * Evolution/Oracle) move para PROCESSANDO/CONCLUIDA/FALHA pelos endpoints
+ * /transcricao-worker. Sem worker no ar, fica PENDENTE — estado honesto,
+ * nenhum texto inventado e nenhum custo de API de terceiro. INDISPONIVEL
+ * só quando o arquivo do áudio não existe mais.
  */
-export function provedorTranscricaoConfigurado(): boolean {
-  return !!(process.env.TRANSCRICAO_PROVEDOR?.trim() && process.env.TRANSCRICAO_API_KEY?.trim())
-}
 export function estadoInicialTranscricao(tipoMidia: string): string {
-  if (tipoMidia !== 'AUDIO') return 'NAO_APLICAVEL'
-  return provedorTranscricaoConfigurado() ? 'PENDENTE' : 'INDISPONIVEL'
+  return tipoMidia === 'AUDIO' ? 'PENDENTE' : 'NAO_APLICAVEL'
 }
 
 export const TIPOS_EVENTO_PONTE = [

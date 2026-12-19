@@ -68,6 +68,7 @@ import { comAutor } from './lib/autorAuditoria'
 import proLaboreFollowRoutes from './routes/proLaboreFollow'
 import proLaboreLeadNotasRoutes from './routes/proLaboreLeadNotas'
 import proLaboreAssistenteMidiaRoutes from './routes/proLaboreAssistenteMidia'
+import proLaboreTranscricaoWorkerRoutes from './routes/proLaboreTranscricaoWorker'
 import proLaboreProcessoRoutes from './routes/proLaboreProcesso'
 import proLaboreLigacoesRoutes from './routes/proLaboreLigacoes'
 import proLaboreAssistenteConhecimentoRoutes from './routes/proLaboreAssistenteConhecimento'
@@ -127,7 +128,7 @@ app.use(requestId)
 // requireProLaboreAuth.
 app.use((req, _res, next) => {
   const p = req.path
-  const origem = /webhook/i.test(p) ? 'INTEGRACAO' : /cron|\/rotinas\/|\/jobs?\//i.test(p) ? 'AUTOMACAO' : 'SISTEMA'
+  const origem = /webhook/i.test(p) ? 'INTEGRACAO' : /cron|\/rotinas\/|\/jobs?\/|transcricao-worker/i.test(p) ? 'AUTOMACAO' : 'SISTEMA'
   comAutor({ origem }, () => next())
 })
 
@@ -174,6 +175,7 @@ app.use(rateLimit({
   // sai pelo mesmo IP, e o apresentador manda o ponteiro várias vezes por
   // segundo — rotas autenticadas, fora do limite por IP.
   skip: req => req.path.startsWith('/pro-labore/assistente/webhook/') || req.path.startsWith('/pro-labore/agente/webhook/')
+    || req.path.startsWith('/pro-labore/transcricao-worker/')
     || /^\/pro-labore\/apresentacoes\/[^/]+\/(transmissao|estado|palco)$/.test(req.path),
 }))
 
@@ -280,6 +282,7 @@ app.use('/pro-labore', proLaboreDailyRoutes)
 app.use('/pro-labore', proLaboreFollowRoutes)
 app.use('/pro-labore', proLaboreLeadNotasRoutes)
 app.use('/pro-labore', proLaboreAssistenteMidiaRoutes)
+app.use('/pro-labore', proLaboreTranscricaoWorkerRoutes)
 app.use('/pro-labore', proLaboreProcessoRoutes)
 app.use('/pro-labore', proLaboreLigacoesRoutes)
 app.use('/pro-labore', proLaboreAssistenteConhecimentoRoutes)
