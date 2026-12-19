@@ -20,7 +20,7 @@
 //    A pedido direto da dona (pedidoDona), o agente envia WhatsApp comercial
 //    texto/mídia, liga cadência e cria/inicia disparo pelos serviços
 //    existentes, no escopo do papel, com opt-out, anti-ban e auditoria.
-import { Router, Request, Response, NextFunction } from 'express'
+import { Router, Request, Response, NextFunction, urlencoded } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
 import { prisma } from '../lib/prisma'
@@ -67,6 +67,13 @@ import {
   lerConhecimento, lerConhecimentoBusca, lerConhecimentoIndicador,
   lerConhecimentoIndicadores, lerConhecimentoVerbeteVersoes,
 } from '../lib/musePessoalConhecimento'
+import {
+  atualizarStatusTwilioSinal, definirKillSwitchLigacaoSinal, depsLigacaoSinalPadrao,
+  dispararLigacaoSinal, statusLigacaoSinal,
+} from '../lib/ligacaoSinal'
+import {
+  assinaturaTwilioValida, configTwilio, tokenWebhookValido,
+} from '../lib/ligacaoSinalRegras'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -1720,8 +1727,60 @@ router.post('/muse-pessoal/acoes/social/conversas/:id/responder', ...basePonte, 
   await responderAcao(req, res, 'acoes/social/conversas/responder', () => responderConversaSocialAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
 })
 
+// Ligação-sinal só equipe, só dono/Ultron (Doutrina v17): chamada
+// perdida/alerta gratuita de teste. Mock por padrão (simula, registra,
+// zero ligação real/custo); Twilio só com env completa. Cliente/lead/
+// telefone livre nunca entram — destino é pessoaId da equipe ativa e o
+// número sai do vínculo existente. Tetos duros, kill-switch e
+// idempotência no serviço; bloqueio também fica registrado.
+router.post('/muse-pessoal/acoes/ligacao-sinal', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal', () => dispararLigacaoSinal(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+const lerStatusLigacaoSinal = async (req: Request, res: Response) => {
+  const limite = limiteMuse(req.query.limite)
+  if (limite === null) { res.status(400).json({ error: 'limite deve ser de 1 a 100.' }); return }
+  await responderAcao(req, res, 'acoes/ligacao-sinal/status', () => statusLigacaoSinal(req.musePessoal!, limite, depsLigacaoSinalPadrao()))
+}
+router.get('/muse-pessoal/acoes/ligacao-sinal', ...basePonte, exigeAba('central-ultron'), lerStatusLigacaoSinal)
+router.get('/muse-pessoal/acoes/ligacao-sinal/status', ...basePonte, exigeAba('central-ultron'), lerStatusLigacaoSinal)
+router.post('/muse-pessoal/acoes/ligacao-sinal/kill-switch', ...basePonte, exigeAba('central-ultron'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/ligacao-sinal/kill-switch', () => definirKillSwitchLigacaoSinal(req.musePessoal!, req.body ?? {}, depsLigacaoSinalPadrao()))
+})
+
+// Webhook de status do Twilio (sem chave pessoal: quem autentica é o token
+// secreto na URL + assinatura X-Twilio-Signature quando presente). Sem
+// Twilio configurado, 503 honesto — mock nunca chama isto.
+const limiteWebhookSinal = rateLimit({
+  windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `ligacao-sinal-webhook:${ipKeyGenerator(req.ip ?? '')}`,
+  message: { error: 'Muitas chamadas de webhook. Aguarde um minuto.' },
+})
+router.post('/ligacao-sinal/twilio/status', limiteWebhookSinal, urlencoded({ extended: false }), async (req, res) => {
+  semCache(res)
+  const cfg = configTwilio(process.env)
+  if (!cfg) { res.status(503).json({ error: 'Twilio não configurado (mock ativo).' }); return }
+  if (!tokenWebhookValido(cfg.webhookToken, req.query.token)) {
+    res.status(401).json({ error: 'Token do webhook inválido.' }); return
+  }
+  const params = Object.fromEntries(
+    Object.entries((req.body ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]),
+  )
+  const assinatura = req.get('x-twilio-signature')
+  if (assinatura) {
+    const base = (process.env.API_PUBLIC_URL?.trim() || `${req.protocol}://${req.get('host') ?? ''}`).replace(/\/+$/, '')
+    const url = `${base}/pro-labore/ligacao-sinal/twilio/status?token=${encodeURIComponent(cfg.webhookToken)}`
+    if (!assinaturaTwilioValida(cfg.authToken, url, params, assinatura)) {
+      res.status(401).json({ error: 'Assinatura do webhook inválida.' }); return
+    }
+  }
+  const r = await atualizarStatusTwilioSinal(params.CallSid ?? '', params.CallStatus ?? '', depsLigacaoSinalPadrao())
+    .catch(() => ({ ok: false } as const))
+  // 200 mesmo sem registro casado: o Twilio não deve reenviar em loop.
+  res.json({ ok: r.ok, ...(r.ok ? { estado: r.estado } : {}) })
+})
+
 router.all('/muse-pessoal/*splat', ...basePonte, (_req: Request, res: Response) => {
-  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10).' })
+  res.status(405).json({ error: 'A ponte do Muse pessoal lê as abas do catálogo (/pro-labore/muse-pessoal/catalogo), escreve na Central Ultron (confirmar diretiva/mensagem/Doutrina, mensagem entre agentes com destinatários/conversa/resposta/aprendizado opt-in, criar diretiva com a chave do dono) e, a pedido direto da dona, executa ações comerciais: POST /acoes/whatsapp, /acoes/cadencia, /acoes/disparo e GET /acoes/midias com prévia temporária de 15 min para a dona ver antes do envio, GET /vendas-ano com a base do ano isolada e, a pedido da dona, CRM/funil em POST /acoes/crm/* (Doutrina v10); ligação-sinal só equipe e só chave do dono em POST /acoes/ligacao-sinal (Doutrina v17, mock por padrão).' })
 })
 
 export default router

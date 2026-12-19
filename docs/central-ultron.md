@@ -518,3 +518,55 @@ bundle/RAM da função serverless):
   emprego (nenhuma ameaça de demissão/perder trabalho).
 - Sem migration nem endpoint novo: só texto de Doutrina/regras/catálogo/
   OpenAPI/super prompt. Rollback: reverter o merge volta a v15.
+
+## Doutrina v17 — ligação-sinal só equipe, só Ultron/dono (18/12/2026)
+
+- Decisão do João: ligação-sinal (chamada perdida/alerta) **gratuita de
+  teste**, **só equipe, sem cliente**, disparável **somente pela chave do
+  dono/Ultron** na ponte Muse pessoal. O agente da pessoa não dispara
+  ligação; sinal não confirma nada (confirmação é RECEBIDA/CONCLUIDA).
+- Endpoints (só dono; nem listados no catálogo/OpenAPI/escritasPermitidas
+  dos demais papéis — operações `somenteDono` filtradas por papel):
+  `POST /pro-labore/muse-pessoal/acoes/ligacao-sinal`
+  `{pessoaId, motivo, idempotenciaChave}`,
+  `GET /pro-labore/muse-pessoal/acoes/ligacao-sinal` e `.../status`
+  (provedor, kill-switch, tetos/contadores, histórico mascarado),
+  `POST /pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch`
+  `{desligada}`. Webhook Twilio:
+  `POST /pro-labore/ligacao-sinal/twilio/status?token=...` (token secreto
+  na URL + assinatura `X-Twilio-Signature` validada quando presente).
+- Destino: `pessoaId` de vendedor ativo ou `EQUIPE` (dono); número
+  resolvido no servidor — 1) `AgenteVinculo.numero` verificado
+  (`pessoa = vendedorId` ou `'DONO'`), 2) `AssistenteComercial.numeroWhatsapp`.
+  Cliente/lead/telefone livre são recusados (campo proibido = 400, pessoa
+  fora da equipe = 404, sem número vinculado = 422). O registro guarda só
+  últimos 4 dígitos + hash, nunca o número puro.
+- Provedor padrão **MOCK**: simula, registra `SIMULADA`, zero ligação
+  real, zero custo. Adaptador Twilio pronto atrás de env
+  (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`;
+  opcionais `API_PUBLIC_URL`, `LIGACAO_SINAL_WEBHOOK_TOKEN`,
+  `LIGACAO_SINAL_HASH_SEGREDO`): sem env completa, mock. Com Twilio:
+  `Calls.json` com `Timeout` de 12 s (toca e desliga), TwiML curto
+  identificando o ARIES se atender, `StatusCallback` atualizando o
+  estado; erro do provedor = `FALHA` registrada, sem retry automático.
+- Tetos duros no código: 3 sinais/pessoa/dia, 20/dia no total, 75 no
+  total do trial (só discagem real conta), intervalo mínimo de 10 min
+  mesma pessoa/motivo, idempotência por chave (repetir não redisca;
+  mesma chave com outra pessoa/motivo = 409). Excedeu =
+  `BLOQUEADA_TETO` registrada, sem discar. Decisão + registro sob trava
+  consultiva por loja (sem corrida entre disparos simultâneos).
+- Kill-switch: config persistida (`pro_labore_ligacao_sinal_config`,
+  dono liga/desliga pela ponte) e env que vence a config
+  (`LIGACAO_SINAL_DESLIGADA=1` ou `LIGACAO_SINAL_ATIVA=0` bloqueia tudo;
+  padrão ligada para mock). Desligado = `BLOQUEADA_KILLSWITCH` registrada.
+- Migration aditiva `20270106120000_ligacao_sinal_v17`
+  (`pro_labore_ligacoes_sinal` + `pro_labore_ligacao_sinal_config`);
+  catálogo, OpenAPI 17.0.0, Doutrina base v17, livro de regras e super
+  prompt (seção 17) atualizados. Rollback: reverter o merge; as tabelas
+  podem ficar e a env do kill-switch bloqueia sem deploy.
+- **Bloqueio para ligação real grátis:** não existe conta Twilio ainda.
+  Criar a conta trial exige verificação de e-mail + telefone do João
+  (30 dias, sem cartão, 75 min de voz, só até 5 números verificados do
+  país de cadastro — Brasil suportado —, número trial compartilhado),
+  verificar os números da equipe e configurar as três envs Twilio na
+  Vercel. Até lá, tudo é mock.

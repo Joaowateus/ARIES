@@ -5806,3 +5806,48 @@ model HomeConfigPessoa {
   @@index([usuarioId])
   @@map("pro_labore_home_config_pessoa")
 }
+
+// Ligação-sinal só equipe, só dono/Ultron (Doutrina ARIES v17, 18/12/2026):
+// chamada perdida/alerta gratuita de teste. Provedor padrão MOCK (simula e
+// registra, zero ligação real/custo); Twilio só com env completa. Destino é
+// pessoa da equipe ativa resolvida no servidor pelo número vinculado —
+// cliente/lead/telefone livre nunca entram e o número puro não é guardado
+// (só últimos 4 + hash). Bloqueio por teto/kill-switch também registra.
+model LigacaoSinal {
+  id                      String   @id @default(cuid())
+  usuarioId               String
+  pessoaDestino           String // vendedorId ou EQUIPE (dono)
+  nomeDestino             String
+  telefoneMascarado       String // "** ****-**1234" (só últimos 4)
+  telefoneHash            String?
+  motivo                  String
+  provedor                String // MOCK | TWILIO
+  estado                  String // SIMULADA | DISCANDO | TOCANDO | NAO_ATENDIDA | ATENDIDA | OCUPADO | FALHA | BLOQUEADA_TETO | BLOQUEADA_KILLSWITCH
+  idempotenciaChave       String
+  custoEstimadoCentavos   Int      @default(0)
+  provedorRefId           String? // CallSid do Twilio, quando houver
+  criadoPorPessoa         String   @default("EQUIPE") // só a chave do dono/Ultron
+  criadoPorPapel          String   @default("DONO")
+  detalhe                 Json? // sem PII: fonte do número, teto, erro sanitizado
+  criadoEm                DateTime @default(now())
+  atualizadoEm            DateTime @updatedAt
+
+  @@unique([usuarioId, idempotenciaChave])
+  @@index([usuarioId, criadoEm])
+  @@index([usuarioId, pessoaDestino, criadoEm])
+  @@index([usuarioId, provedor, estado])
+  @@index([provedorRefId])
+  @@map("pro_labore_ligacoes_sinal")
+}
+
+// Kill-switch persistido da ligação-sinal (dono liga/desliga pela ponte).
+// Env LIGACAO_SINAL_DESLIGADA=1 (ou LIGACAO_SINAL_ATIVA=0) vence a config.
+model LigacaoSinalConfig {
+  usuarioId     String   @id
+  desligada     Boolean  @default(false)
+  atualizadoPor String?
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  @@map("pro_labore_ligacao_sinal_config")
+}

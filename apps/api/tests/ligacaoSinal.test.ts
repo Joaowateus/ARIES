@@ -1,0 +1,330 @@
+// Ligação-sinal só equipe, só dono/Ultron (Doutrina v17): regras puras +
+// serviço com repositório em memória. Nenhum teste disca de verdade:
+// Twilio é exercitado só com fetch falso e env de mentira.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import {
+  dispararLigacaoSinal, definirKillSwitchLigacaoSinal, statusLigacaoSinal,
+  atualizarStatusTwilioSinal, type DepsLigacaoSinal, type RegistroLigacaoSinal,
+  type RepoLigacaoSinal, type ResultadoDestino,
+} from '../src/lib/ligacaoSinalCore'
+import {
+  ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, assinaturaTwilioValida,
+  configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, killSwitchLigacaoSinal,
+  normalizarTelefoneBR, podeLigacaoSinalPelaPonte, provedorLigacaoSinal,
+  validarEntradaLigacaoSinal,
+} from '../src/lib/ligacaoSinalRegras'
+import { DOUTRINA_ARIES_BASE, LIVRO_REGRAS_CORPORATIVAS, SUPER_PROMPT_AGENTE_ARIES } from '../src/lib/centralUltron'
+import { ABAS_MUSE, DEFINICOES_MUSE } from '../src/lib/musePessoalCatalogo'
+import { escritasPonteMuse, openApiPonteMuse, operacoesPonteMuse } from '../src/lib/musePessoalOpenApi'
+
+const DONO = { usuarioId: 'loja1', pessoaChave: 'EQUIPE', papel: 'DONO' }
+const AGORA = new Date('2026-12-18T23:00:00Z') // 20h em Belém
+
+function repoMemoria() {
+  const registros: RegistroLigacaoSinal[] = []
+  let config: boolean | null = null
+  let seq = 0
+  const repo: RepoLigacaoSinal = {
+    comTrava: async (_usuarioId, fn) => fn(repo),
+    buscarPorIdempotencia: async (usuarioId, chave) =>
+      registros.find(r => r.usuarioId === usuarioId && r.idempotenciaChave === chave) ?? null,
+    lerConfigDesligada: async () => config,
+    gravarConfigDesligada: async (_usuarioId, desligada) => { config = desligada },
+    contadores: async (usuarioId, pessoaDestino, motivo, inicioDia) => {
+      const contam = registros.filter(r => r.usuarioId === usuarioId && ESTADOS_QUE_CONTAM.includes(r.estado as never))
+      const doDia = contam.filter(r => r.criadoEm >= inicioDia)
+      const ultimo = contam
+        .filter(r => r.pessoaDestino === pessoaDestino && r.motivo === motivo)
+        .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
+      return {
+        pessoaDia: doDia.filter(r => r.pessoaDestino === pessoaDestino).length,
+        totalDia: doDia.length,
+        trialTotal: registros.filter(r =>
+          r.usuarioId === usuarioId && r.provedor === 'TWILIO' && ESTADOS_TRIAL.includes(r.estado as never)).length,
+        ultimoMesmoMotivoEm: ultimo?.criadoEm ?? null,
+      }
+    },
+    criar: async dados => {
+      const registro: RegistroLigacaoSinal = {
+        ...dados, id: `sinal-${++seq}`, criadoEm: AGORA, atualizadoEm: AGORA,
+      }
+      registros.push(registro)
+      return registro
+    },
+    atualizar: async (id, dados) => {
+      const registro = registros.find(r => r.id === id)!
+      Object.assign(registro, dados)
+      return registro
+    },
+    historico: async (usuarioId, limite) =>
+      registros.filter(r => r.usuarioId === usuarioId).slice(-limite).reverse(),
+    buscarPorProvedorRef: async ref => registros.find(r => r.provedorRefId === ref) ?? null,
+  }
+  return { repo, registros }
+}
+
+const destinoEquipe = async (_usuarioId: string, pessoaId: string): Promise<ResultadoDestino> =>
+  pessoaId === 'vendedora1' || pessoaId === 'EQUIPE'
+    ? { ok: true, destino: { pessoaDestino: pessoaId, nomeDestino: 'Pessoa Equipe', telefoneE164: '+5591987654321', fonteNumero: 'AGENTE_VINCULO' } }
+    : { ok: false, status: 404, erro: 'Pessoa não encontrada na equipe ativa.' }
+
+function deps(repo: RepoLigacaoSinal, extra: Partial<DepsLigacaoSinal> = {}): DepsLigacaoSinal {
+  return {
+    repo,
+    resolverDestino: destinoEquipe,
+    env: {},
+    agora: () => AGORA,
+    fetchFn: (async () => { throw new Error('fetch não deveria ser chamado no mock') }) as typeof fetch,
+    ...extra,
+  }
+}
+
+const pedido = (chave: string, motivo = 'TESTE') => ({ pessoaId: 'vendedora1', motivo, idempotenciaChave: chave })
+
+test('v17 só dono: vendedor/supervisor/social não disparam, não leem status, não mexem no kill-switch', async () => {
+  assert.equal(podeLigacaoSinalPelaPonte('DONO', 'EQUIPE'), true)
+  assert.equal(podeLigacaoSinalPelaPonte('DONO', 'vendedora1'), false)
+  for (const papel of ['VENDEDOR', 'SUPERVISOR', 'SOCIAL_MEDIA']) {
+    assert.equal(podeLigacaoSinalPelaPonte(papel, 'vendedora1'), false, papel)
+    const { repo, registros } = repoMemoria()
+    const ctx = { usuarioId: 'loja1', pessoaChave: 'vendedora1', papel }
+    assert.equal((await dispararLigacaoSinal(ctx, pedido('chave-teste-1'), deps(repo))).status, 403, papel)
+    assert.equal((await statusLigacaoSinal(ctx, 10, deps(repo))).status, 403, papel)
+    assert.equal((await definirKillSwitchLigacaoSinal(ctx, { desligada: true }, deps(repo))).status, 403, papel)
+    assert.equal(registros.length, 0, papel)
+  }
+})
+
+test('v17 cliente/telefone livre recusados: campo proibido, pessoaId-telefone e fora da equipe', async () => {
+  for (const body of [
+    { pessoaId: 'vendedora1', motivo: 'TESTE', idempotenciaChave: 'chave-teste-1', telefone: '91987654321' },
+    { pessoaId: 'vendedora1', motivo: 'TESTE', idempotenciaChave: 'chave-teste-1', clienteId: 'c1' },
+    { pessoaId: 'vendedora1', motivo: 'TESTE', idempotenciaChave: 'chave-teste-1', leadId: 'l1' },
+    { pessoaId: '+5591987654321', motivo: 'TESTE', idempotenciaChave: 'chave-teste-1' },
+    { pessoaId: '91987654321', motivo: 'TESTE', idempotenciaChave: 'chave-teste-1' },
+    { motivo: 'TESTE', idempotenciaChave: 'chave-teste-1' },
+    { pessoaId: 'vendedora1', motivo: 'TESTE' },
+    { pessoaId: 'vendedora1', motivo: 'liga 91 98765-4321', idempotenciaChave: 'chave-teste-1' },
+  ]) assert.equal(validarEntradaLigacaoSinal(body).ok, false, JSON.stringify(body))
+
+  const { repo, registros } = repoMemoria()
+  const fora = await dispararLigacaoSinal(DONO, { pessoaId: 'cliente-qualquer', motivo: 'TESTE', idempotenciaChave: 'chave-teste-2' }, deps(repo))
+  assert.equal(fora.status, 404)
+  const livre = await dispararLigacaoSinal(DONO, { ...pedido('chave-teste-3'), telefone: '91987654321' }, deps(repo))
+  assert.equal(livre.status, 400)
+  assert.equal(registros.length, 0)
+})
+
+test('v17 mock não disca: simula, registra mascarado, custo zero, fetch nunca chamado', async () => {
+  const { repo, registros } = repoMemoria()
+  let chamouFetch = false
+  const r = await dispararLigacaoSinal(DONO, pedido('chave-mock-1'), deps(repo, {
+    fetchFn: (async () => { chamouFetch = true; throw new Error('não') }) as typeof fetch,
+  }))
+  assert.equal(r.ok, true)
+  assert.equal(r.status, 201)
+  if (r.ok) {
+    assert.equal(r.dados.estado, 'SIMULADA')
+    assert.equal(r.dados.provedor, 'MOCK')
+    assert.equal(r.dados.custoEstimadoCentavos, 0)
+    assert.equal(r.dados.telefoneMascarado, '** ****-**4321')
+    assert.doesNotMatch(JSON.stringify(r.dados), /98765/)
+  }
+  assert.equal(chamouFetch, false)
+  assert.equal(registros.length, 1)
+  assert.doesNotMatch(JSON.stringify(registros[0]), /5591987654321/)
+  assert.ok(registros[0].telefoneHash)
+})
+
+test('v17 idempotência: repetir a chave não redisca; mesma chave outro motivo = 409', async () => {
+  const { repo, registros } = repoMemoria()
+  const um = await dispararLigacaoSinal(DONO, pedido('chave-idem-1'), deps(repo))
+  const dois = await dispararLigacaoSinal(DONO, pedido('chave-idem-1'), deps(repo))
+  assert.equal(um.ok && dois.ok, true)
+  if (dois.ok) assert.equal(dois.dados.idempotente, true)
+  assert.equal(registros.length, 1)
+  const conflito = await dispararLigacaoSinal(DONO, pedido('chave-idem-1', 'OUTRO_MOTIVO'), deps(repo))
+  assert.equal(conflito.status, 409)
+  assert.equal(registros.length, 1)
+})
+
+test('v17 kill-switch: config persistida e env bloqueiam e registram sem discar', async () => {
+  const { repo, registros } = repoMemoria()
+  const desligar = await definirKillSwitchLigacaoSinal(DONO, { desligada: true }, deps(repo))
+  assert.equal(desligar.ok, true)
+  const bloqueado = await dispararLigacaoSinal(DONO, pedido('chave-kill-1'), deps(repo))
+  assert.equal(bloqueado.ok, true)
+  if (bloqueado.ok) assert.equal(bloqueado.dados.estado, 'BLOQUEADA_KILLSWITCH')
+  await definirKillSwitchLigacaoSinal(DONO, { desligada: false }, deps(repo))
+  const liberado = await dispararLigacaoSinal(DONO, pedido('chave-kill-2'), deps(repo))
+  assert.equal(liberado.ok && liberado.dados.estado, 'SIMULADA')
+
+  // Env vence a config ligada.
+  assert.deepEqual(killSwitchLigacaoSinal({ LIGACAO_SINAL_DESLIGADA: '1' }, false), { desligada: true, fonte: 'ENV' })
+  assert.deepEqual(killSwitchLigacaoSinal({ LIGACAO_SINAL_ATIVA: '0' }, false), { desligada: true, fonte: 'ENV' })
+  assert.deepEqual(killSwitchLigacaoSinal({}, true), { desligada: true, fonte: 'CONFIG' })
+  assert.deepEqual(killSwitchLigacaoSinal({}, false), { desligada: false, fonte: null })
+  const porEnv = await dispararLigacaoSinal(DONO, pedido('chave-kill-3'), deps(repo, { env: { LIGACAO_SINAL_DESLIGADA: '1' } }))
+  assert.equal(porEnv.ok && porEnv.dados.estado, 'BLOQUEADA_KILLSWITCH')
+  assert.equal(registros.filter(r => r.estado === 'BLOQUEADA_KILLSWITCH').length, 2)
+})
+
+test('v17 tetos: pessoa/dia, intervalo mesma pessoa/motivo, total/dia e trial', async () => {
+  // Intervalo: segundo sinal mesmo motivo em <10 min bloqueia; motivo novo passa.
+  const a = repoMemoria()
+  await dispararLigacaoSinal(DONO, pedido('chave-int-1'), deps(a.repo))
+  const repetido = await dispararLigacaoSinal(DONO, pedido('chave-int-2'), deps(a.repo))
+  assert.equal(repetido.ok && repetido.dados.estado, 'BLOQUEADA_TETO')
+  const outroMotivo = await dispararLigacaoSinal(DONO, pedido('chave-int-3', 'DIRETIVA_PENDENTE'), deps(a.repo))
+  assert.equal(outroMotivo.ok && outroMotivo.dados.estado, 'SIMULADA')
+
+  // Pessoa/dia: 3 sinais contam, o 4º (motivo novo) bloqueia.
+  const terceiro = await dispararLigacaoSinal(DONO, pedido('chave-int-4', 'FOLLOW_UP'), deps(a.repo))
+  assert.equal(terceiro.ok && terceiro.dados.estado, 'SIMULADA')
+  const quarto = await dispararLigacaoSinal(DONO, pedido('chave-int-5', 'URGENCIA'), deps(a.repo))
+  assert.equal(quarto.ok && quarto.dados.estado, 'BLOQUEADA_TETO')
+  assert.equal(a.registros.filter(r => r.estado === 'SIMULADA').length, TETOS_LIGACAO_SINAL.maxPessoaDia)
+
+  // Total/dia e trial: semeia contadores no limite via registros diretos.
+  const b = repoMemoria()
+  for (let i = 0; i < TETOS_LIGACAO_SINAL.maxTotalDia; i++) {
+    await b.repo.criar({
+      usuarioId: 'loja1', pessoaDestino: `pessoa-${i}`, nomeDestino: 'Equipe', telefoneMascarado: '** ****-**0000',
+      telefoneHash: null, motivo: 'TESTE', provedor: 'MOCK', estado: 'SIMULADA',
+      idempotenciaChave: `semeado-dia-${i}`, custoEstimadoCentavos: 0, provedorRefId: null,
+      criadoPorPessoa: 'EQUIPE', criadoPorPapel: 'DONO', detalhe: null,
+    })
+  }
+  const totalDia = await dispararLigacaoSinal(DONO, pedido('chave-total-1'), deps(b.repo))
+  assert.equal(totalDia.ok && totalDia.dados.estado, 'BLOQUEADA_TETO')
+
+  const c = repoMemoria()
+  for (let i = 0; i < TETOS_LIGACAO_SINAL.maxTrialTotal; i++) {
+    await c.repo.criar({
+      usuarioId: 'loja1', pessoaDestino: `pessoa-${i}`, nomeDestino: 'Equipe', telefoneMascarado: '** ****-**0000',
+      telefoneHash: null, motivo: 'TESTE', provedor: 'TWILIO', estado: 'NAO_ATENDIDA',
+      idempotenciaChave: `semeado-trial-${i}`, custoEstimadoCentavos: 0, provedorRefId: `CA${i}`,
+      criadoPorPessoa: 'EQUIPE', criadoPorPapel: 'DONO', detalhe: null,
+    })
+  }
+  // Mock não consome trial: mesmo com trial cheio, simula (outro dia p/ não bater total/dia).
+  const mockComTrialCheio = await dispararLigacaoSinal(DONO, pedido('chave-trial-mock'), deps(c.repo, {
+    agora: () => new Date(AGORA.getTime() + 24 * 3600e3),
+  }))
+  assert.equal(mockComTrialCheio.ok && mockComTrialCheio.dados.estado, 'SIMULADA')
+})
+
+test('v17 Twilio sem env completa não ativa; com env disca via fetch falso e webhook atualiza', async () => {
+  assert.equal(provedorLigacaoSinal({}), 'MOCK')
+  assert.equal(provedorLigacaoSinal({ TWILIO_ACCOUNT_SID: 'ACx' }), 'MOCK')
+  assert.equal(provedorLigacaoSinal({ TWILIO_ACCOUNT_SID: 'ACx', TWILIO_AUTH_TOKEN: 'tok' }), 'MOCK')
+  assert.equal(provedorLigacaoSinal({ TWILIO_ACCOUNT_SID: 'ACx', TWILIO_AUTH_TOKEN: 'tok', TWILIO_FROM_NUMBER: 'lixo' }), 'MOCK')
+  const env = { TWILIO_ACCOUNT_SID: 'ACteste', TWILIO_AUTH_TOKEN: 'token-teste', TWILIO_FROM_NUMBER: '+5591900000000' }
+  assert.equal(provedorLigacaoSinal(env), 'TWILIO')
+  const cfg = configTwilio(env)!
+  const corpo = corpoChamadaTwilio(cfg, '+5591987654321')
+  assert.equal(corpo.get('Timeout'), '12')
+  assert.match(corpo.get('Twiml') ?? '', /ARIES/)
+  assert.match(corpo.get('StatusCallback') ?? '', /ligacao-sinal\/twilio\/status\?token=/)
+
+  const { repo, registros } = repoMemoria()
+  let urlChamada = ''
+  const fetchFalso = (async (url: string) => {
+    urlChamada = String(url)
+    return { ok: true, status: 201, json: async () => ({ sid: 'CA123', status: 'queued' }) }
+  }) as unknown as typeof fetch
+  const r = await dispararLigacaoSinal(DONO, pedido('chave-twilio-1'), deps(repo, { env, fetchFn: fetchFalso }))
+  assert.match(urlChamada, /api\.twilio\.com.*Calls\.json/)
+  assert.equal(r.ok && r.dados.estado, 'DISCANDO')
+  assert.equal(r.ok && r.dados.provedor, 'TWILIO')
+  assert.equal(registros[0].provedorRefId, 'CA123')
+
+  // Webhook: tocando -> não atendida; fora de ordem não regride.
+  assert.equal((await atualizarStatusTwilioSinal('CA123', 'ringing', { repo })).estado, 'TOCANDO')
+  assert.equal((await atualizarStatusTwilioSinal('CA123', 'no-answer', { repo })).estado, 'NAO_ATENDIDA')
+  assert.equal((await atualizarStatusTwilioSinal('CA123', 'ringing', { repo })).estado, 'NAO_ATENDIDA')
+  assert.equal(estadoDoStatusTwilio('busy'), 'OCUPADO')
+  assert.equal(estadoDoStatusTwilio('completed'), 'ATENDIDA')
+  assert.equal(estadoDoStatusTwilio('desconhecido'), null)
+
+  // Assinatura do webhook confere e adulterada não passa.
+  const url = cfg.callbackUrl
+  const params = { CallSid: 'CA123', CallStatus: 'ringing' }
+  const dados = url + Object.keys(params).sort().map(k => `${k}${params[k as keyof typeof params]}`).join('')
+  const assinatura = createHmac('sha1', env.TWILIO_AUTH_TOKEN).update(dados).digest('base64')
+  assert.equal(assinaturaTwilioValida(env.TWILIO_AUTH_TOKEN, url, params, assinatura), true)
+  assert.equal(assinaturaTwilioValida(env.TWILIO_AUTH_TOKEN, url, params, 'adulterada'), false)
+})
+
+test('v17 erro do provedor vira FALHA registrada, sem retry e sem PII no detalhe', async () => {
+  const env = { TWILIO_ACCOUNT_SID: 'ACteste', TWILIO_AUTH_TOKEN: 'token-teste', TWILIO_FROM_NUMBER: '+5591900000000' }
+  const { repo, registros } = repoMemoria()
+  let chamadas = 0
+  const fetchErro = (async () => {
+    chamadas++
+    return { ok: false, status: 400, json: async () => ({ code: 21211, message: 'Invalid To number +5591987654321' }) }
+  }) as unknown as typeof fetch
+  const r = await dispararLigacaoSinal(DONO, pedido('chave-falha-1'), deps(repo, { env, fetchFn: fetchErro }))
+  assert.equal(chamadas, 1)
+  assert.equal(r.ok && r.dados.estado, 'FALHA')
+  assert.doesNotMatch(JSON.stringify(registros[0].detalhe), /98765/)
+})
+
+test('v17 status/histórico do dono: mock declarado, tetos e histórico mascarado', async () => {
+  const { repo } = repoMemoria()
+  await dispararLigacaoSinal(DONO, pedido('chave-status-1'), deps(repo))
+  const r = await statusLigacaoSinal(DONO, 10, deps(repo))
+  assert.equal(r.ok, true)
+  if (r.ok) {
+    assert.equal(r.dados.provedorAtivo, 'MOCK')
+    assert.equal(r.dados.twilioConfigurado, false)
+    assert.equal((r.dados.tetos as Record<string, unknown>).maxPessoaDia, 3)
+    assert.equal((r.dados.historico as unknown[]).length, 1)
+    assert.doesNotMatch(JSON.stringify(r.dados), /98765/)
+  }
+})
+
+test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
+  assert.equal(normalizarTelefoneBR('91987654321'), '+5591987654321')
+  assert.equal(normalizarTelefoneBR('+55 91 98765-4321'), '+5591987654321')
+  assert.equal(normalizarTelefoneBR('123'), null)
+  assert.equal(normalizarTelefoneBR(null), null)
+})
+
+test('v17 Doutrina, catálogo e OpenAPI: só dono vê ligação-sinal; demais nem listam', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 17)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 17)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v17 — ligação-sinal só equipe, só Ultron\/dono dispara/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v17/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /17\. LIGAÇÃO-SINAL — SÓ EQUIPE, SÓ ULTRON\/DONO DISPARA/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /NÃO dispara ligação/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /sinal não confirma nada/)
+  assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Ligação-sinal só equipe, só Ultron/dono dispara (v17)')))
+  const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
+  assert.match(aba?.descricao ?? '', /Ligação-sinal \(v17\)/)
+  assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal'))
+
+  const apiDono = openApiPonteMuse('DONO') as any
+  assert.equal(apiDono.info.version, '17.0.0')
+  assert.match(apiDono.info.description, /Doutrina ARIES v17 \(ligação-sinal só equipe, só Ultron\/dono/)
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
+  assert.equal(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-somente-dono'], true)
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'].post)
+  const corpo = apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post.requestBody.content['application/json'].schema
+  assert.deepEqual(Object.keys(corpo.properties).sort(), ['idempotenciaChave', 'motivo', 'pessoaId'])
+  assert.equal(corpo.additionalProperties, false)
+
+  for (const papel of ['VENDEDOR', 'SUPERVISOR', 'SOCIAL_MEDIA', undefined]) {
+    const api = openApiPonteMuse(papel) as any
+    assert.equal(api.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'], undefined, String(papel))
+    assert.equal(api.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'], undefined, String(papel))
+    assert.ok(!operacoesPonteMuse(papel).some(o => o.caminho.includes('ligacao-sinal')), String(papel))
+    assert.ok(!escritasPonteMuse(papel).some(o => o.caminho.includes('ligacao-sinal')), String(papel))
+    // Criar diretiva (somenteDono antigo) também só aparece para o dono.
+    assert.ok(!escritasPonteMuse(papel).some(o => o.metodo === 'POST' && o.caminho.endsWith('/diretivas')), String(papel))
+  }
+  assert.ok(escritasPonteMuse('DONO').some(o => o.caminho.endsWith('/acoes/ligacao-sinal')))
+})
