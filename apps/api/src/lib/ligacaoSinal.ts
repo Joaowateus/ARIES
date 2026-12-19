@@ -3,6 +3,7 @@
 // ativa pelo número vinculado existente e deps padrão. O núcleo
 // (travas, tetos, mock/Twilio, webhook) mora em ligacaoSinalCore.ts.
 import { prisma } from './prisma'
+import { enviarTexto, evolutionConfigurada, ofertarChamadaSinalWhatsapp } from './whatsappEvolution'
 import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, normalizarTelefoneBR } from './ligacaoSinalRegras'
 import type {
   DepsLigacaoSinal, RepoLigacaoSinal, ResultadoDestino,
@@ -36,7 +37,7 @@ function repoComCliente(cliente: ClienteSinal, raiz: RepoLigacaoSinal): RepoLiga
       })
     },
     contadores: async (usuarioId, pessoaDestino, motivo, inicioDia) => {
-      const [pessoaDia, totalDia, trialTotal, ultimo] = await Promise.all([
+      const [pessoaDia, totalDia, trialTotal, ultimo, whatsappPessoaDia, whatsappTotalDia, whatsappUltimo] = await Promise.all([
         pessoaDestino
           ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, estado: { in: [...ESTADOS_QUE_CONTAM] }, criadoEm: { gte: inicioDia } } })
           : Promise.resolve(0),
@@ -48,8 +49,22 @@ function repoComCliente(cliente: ClienteSinal, raiz: RepoLigacaoSinal): RepoLiga
               orderBy: { criadoEm: 'desc' }, select: { criadoEm: true },
             })
           : Promise.resolve(null),
+        pessoaDestino
+          ? cliente.ligacaoSinal.count({ where: { usuarioId, pessoaDestino, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] }, criadoEm: { gte: inicioDia } } })
+          : Promise.resolve(0),
+        cliente.ligacaoSinal.count({ where: { usuarioId, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] }, criadoEm: { gte: inicioDia } } }),
+        pessoaDestino && motivo
+          ? cliente.ligacaoSinal.findFirst({
+              where: { usuarioId, pessoaDestino, motivo, provedor: 'WHATSAPP_EVOLUTION', estado: { in: [...ESTADOS_QUE_CONTAM] } },
+              orderBy: { criadoEm: 'desc' }, select: { criadoEm: true },
+            })
+          : Promise.resolve(null),
       ])
-      return { pessoaDia, totalDia, trialTotal, ultimoMesmoMotivoEm: ultimo?.criadoEm ?? null }
+      return {
+        pessoaDia, totalDia, trialTotal, ultimoMesmoMotivoEm: ultimo?.criadoEm ?? null,
+        whatsappPessoaDia, whatsappTotalDia,
+        whatsappUltimoMesmoMotivoEm: whatsappUltimo?.criadoEm ?? null,
+      }
     },
     criar: dados => cliente.ligacaoSinal.create({ data: dados as never }),
     atualizar: (id, dados) => cliente.ligacaoSinal.update({ where: { id }, data: dados as never }),
@@ -125,10 +140,44 @@ export async function resolverDestinoEquipeSinal(usuarioId: string, pessoaId: st
   }
 }
 
+/**
+ * Canal WhatsApp de EMERGÊNCIA (Evolution atual): oferta de chamada pela
+ * instância do agente/comercial do dono + mensagem de alerta logo depois.
+ * Não confirma toque/atendimento (estado OFERTADA). Só equipe (destino já
+ * resolvido), só Ultron (trava no núcleo), tetos/kill-switch no núcleo.
+ */
+export async function dispararWhatsappEmergenciaPadrao(
+  usuarioId: string, destino: { telefoneE164: string },
+) {
+  if (!evolutionConfigurada()) {
+    return { ok: false, erro: 'Evolution não configurada (EVOLUTION_API_URL/EVOLUTION_API_KEY).' }
+  }
+  const agente = await prisma.agenteWhatsapp.findUnique({
+    where: { usuarioId }, select: { instancia: true, status: true },
+  })
+  if (!agente?.instancia || agente.status !== 'CONECTADO') {
+    return { ok: false, erro: 'WhatsApp comercial/agente do dono não está conectado na Evolution.' }
+  }
+  const numero = destino.telefoneE164.replace(/\D/g, '')
+  const oferta = await ofertarChamadaSinalWhatsapp(agente.instancia, numero, 12)
+  let mensagemEnviada = false
+  try {
+    await enviarTexto(
+      agente.instancia, numero,
+      'Sinal ARIES (emergência): preciso falar contigo agora. Confere a Central Ultron e responde confirmando.',
+      0, 15_000,
+    )
+    mensagemEnviada = true
+  } catch { /* oferta registrada; mensagem é reforço, falha não apaga o sinal */ }
+  return { ok: true, refId: oferta.refId, mensagemEnviada }
+}
+
 export const depsLigacaoSinalPadrao = (): DepsLigacaoSinal => ({
   repo: repoLigacaoSinalPrisma,
   resolverDestino: resolverDestinoEquipeSinal,
   env: process.env,
   agora: () => new Date(),
   fetchFn: fetch,
+  dispararWhatsappEmergencia: dispararWhatsappEmergenciaPadrao,
+  whatsappEmergenciaConfigurado: evolutionConfigurada,
 })

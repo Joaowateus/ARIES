@@ -38,9 +38,16 @@ function repoMemoria() {
       const ultimo = contam
         .filter(r => r.pessoaDestino === pessoaDestino && r.motivo === motivo)
         .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
+      const whats = contam.filter(r => r.provedor === 'WHATSAPP_EVOLUTION')
+      const ultimoW = whats
+        .filter(r => r.pessoaDestino === pessoaDestino && r.motivo === motivo)
+        .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
       return {
         pessoaDia: doDia.filter(r => r.pessoaDestino === pessoaDestino).length,
         totalDia: doDia.length,
+        whatsappPessoaDia: doDia.filter(r => r.provedor === 'WHATSAPP_EVOLUTION' && r.pessoaDestino === pessoaDestino).length,
+        whatsappTotalDia: doDia.filter(r => r.provedor === 'WHATSAPP_EVOLUTION').length,
+        whatsappUltimoMesmoMotivoEm: ultimoW?.criadoEm ?? null,
         trialTotal: registros.filter(r =>
           r.usuarioId === usuarioId && r.provedor === 'TWILIO' && ESTADOS_TRIAL.includes(r.estado as never)).length,
         ultimoMesmoMotivoEm: ultimo?.criadoEm ?? null,
@@ -297,10 +304,10 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
 })
 
 test('v17 Doutrina, catálogo e OpenAPI: só dono vê ligação-sinal; demais nem listam', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 17)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 17)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 18)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 18)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /v17 — ligação-sinal só equipe, só Ultron\/dono dispara/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v17/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v18/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /17\. LIGAÇÃO-SINAL — SÓ EQUIPE, SÓ ULTRON\/DONO DISPARA/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /NÃO dispara ligação/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sinal não confirma nada/)
@@ -310,14 +317,14 @@ test('v17 Doutrina, catálogo e OpenAPI: só dono vê ligação-sinal; demais ne
   assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal'))
 
   const apiDono = openApiPonteMuse('DONO') as any
-  assert.equal(apiDono.info.version, '17.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v17 \(ligação-sinal só equipe, só Ultron\/dono/)
+  assert.equal(apiDono.info.version, '18.0.0')
+  assert.match(apiDono.info.description, /Doutrina ARIES v18 \(sinal WhatsApp de emergência/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.equal(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-somente-dono'], true)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/kill-switch'].post)
   const corpo = apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post.requestBody.content['application/json'].schema
-  assert.deepEqual(Object.keys(corpo.properties).sort(), ['idempotenciaChave', 'motivo', 'pessoaId'])
+  assert.deepEqual(Object.keys(corpo.properties).sort(), ['canal', 'emergencia', 'idempotenciaChave', 'motivo', 'pessoaId'])
   assert.equal(corpo.additionalProperties, false)
 
   for (const papel of ['VENDEDOR', 'SUPERVISOR', 'SOCIAL_MEDIA', undefined]) {
@@ -330,4 +337,56 @@ test('v17 Doutrina, catálogo e OpenAPI: só dono vê ligação-sinal; demais ne
     assert.ok(!escritasPonteMuse(papel).some(o => o.metodo === 'POST' && o.caminho.endsWith('/diretivas')), String(papel))
   }
   assert.ok(escritasPonteMuse('DONO').some(o => o.caminho.endsWith('/acoes/ligacao-sinal')))
+})
+
+
+test('v18 WhatsApp emergência: exige emergencia:true, só dono, OFERTADA sem confirmar atendimento', async () => {
+  const { repo, registros } = repoMemoria()
+  let chamou = 0
+  const d = deps(repo, {
+    dispararWhatsappEmergencia: async () => { chamou++; return { ok: true, refId: 'evo-1', mensagemEnviada: true } },
+    whatsappEmergenciaConfigurado: () => true,
+  })
+  const semFlag = await dispararLigacaoSinal(DONO,
+    { pessoaId: 'EQUIPE', motivo: 'EMERGENCIA', idempotenciaChave: 'whats-sem-flag-1', canal: 'WHATSAPP_EVOLUTION' }, d)
+  assert.equal(semFlag.status, 400)
+  assert.equal(chamou, 0)
+  const vendedor = await dispararLigacaoSinal(
+    { usuarioId: 'loja1', pessoaChave: 'vendedora1', papel: 'VENDEDOR' },
+    { pessoaId: 'EQUIPE', motivo: 'EMERGENCIA', idempotenciaChave: 'whats-vendedor-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
+  assert.equal(vendedor.status, 403)
+  const ok = await dispararLigacaoSinal(DONO,
+    { pessoaId: 'EQUIPE', motivo: 'EMERGENCIA', idempotenciaChave: 'whats-dono-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
+  assert.equal(ok.status, 201)
+  assert.equal(chamou, 1)
+  if (ok.ok) {
+    assert.equal(ok.dados.estado, 'OFERTADA')
+    assert.equal(ok.dados.provedor, 'WHATSAPP_EVOLUTION')
+    assert.match(String(ok.dados.aviso), /não confirma que tocou/)
+  }
+  // Teto próprio: 1/pessoa/dia no canal WhatsApp.
+  const segundo = await dispararLigacaoSinal(DONO,
+    { pessoaId: 'EQUIPE', motivo: 'OUTRA', idempotenciaChave: 'whats-dono-2', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
+  assert.equal(chamou, 1)
+  if (segundo.ok) assert.equal(segundo.dados.estado, 'BLOQUEADA_TETO')
+  assert.equal(registros.filter(r => r.estado === 'OFERTADA').length, 1)
+  const status = await statusLigacaoSinal(DONO, 10, d)
+  if (status.ok) {
+    const w = status.dados.whatsappEmergencia as { configurado: boolean }
+    assert.equal(w.configurado, true)
+    assert.equal(status.dados.canalOficial, 'TWILIO')
+  }
+})
+
+test('v18 WhatsApp emergência: kill-switch env próprio bloqueia sem ofertar', async () => {
+  const { repo } = repoMemoria()
+  let chamou = 0
+  const d = deps(repo, {
+    env: { WHATSAPP_SINAL_DESLIGADA: '1' },
+    dispararWhatsappEmergencia: async () => { chamou++; return { ok: true } },
+  })
+  const r = await dispararLigacaoSinal(DONO,
+    { pessoaId: 'EQUIPE', motivo: 'EMERGENCIA', idempotenciaChave: 'whats-kill-1', canal: 'WHATSAPP_EVOLUTION', emergencia: true }, d)
+  assert.equal(chamou, 0)
+  if (r.ok) assert.equal(r.dados.estado, 'BLOQUEADA_KILLSWITCH')
 })

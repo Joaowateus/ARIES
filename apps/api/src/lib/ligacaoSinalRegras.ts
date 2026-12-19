@@ -24,21 +24,31 @@ export const TETOS_LIGACAO_SINAL = {
 
 export const ESTADOS_LIGACAO_SINAL = [
   'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
-  'FALHA', 'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
+  'OFERTADA', 'FALHA', 'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
 ] as const
 export type EstadoLigacaoSinal = (typeof ESTADOS_LIGACAO_SINAL)[number]
-export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO'
+/** TWILIO é o canal oficial; WHATSAPP_EVOLUTION é emergência (não confiável). */
+export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO' | 'WHATSAPP_EVOLUTION'
+export type CanalLigacaoSinal = 'TWILIO' | 'WHATSAPP_EVOLUTION'
+
+/** Tetos próprios e mais duros do canal WhatsApp de emergência. */
+export const TETOS_WHATSAPP_SINAL = {
+  maxPessoaDia: 1,
+  maxTotalDia: 5,
+  intervaloMinimoMinutos: 60,
+  duracaoSegundos: 12,
+} as const
 
 /** Tentativa que conta para teto pessoa/dia, total/dia e intervalo. */
 export const ESTADOS_QUE_CONTAM: EstadoLigacaoSinal[] = [
-  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'FALHA',
+  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
 ]
 /** Discagem real que consome o trial (mock e falha pré-discagem não consomem). */
 export const ESTADOS_TRIAL: EstadoLigacaoSinal[] = [
   'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
 ]
 const ESTADOS_TERMINAIS: EstadoLigacaoSinal[] = [
-  'SIMULADA', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'FALHA',
+  'SIMULADA', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'OFERTADA', 'FALHA',
   'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
 ]
 
@@ -50,13 +60,16 @@ export interface EntradaLigacaoSinal {
   pessoaId: string
   motivo: string
   idempotenciaChave: string
+  /** Padrão TWILIO (oficial). WHATSAPP_EVOLUTION só com emergencia: true. */
+  canal: CanalLigacaoSinal
+  emergencia: boolean
 }
 
 const CAMPOS_PROIBIDOS = [
   'telefone', 'numero', 'numeroWhatsapp', 'whatsapp', 'celular', 'phone',
   'clienteId', 'leadId', 'conversaId', 'contatoId', 'destino', 'to',
 ]
-const CAMPOS_ACEITOS = ['pessoaId', 'motivo', 'idempotenciaChave']
+const CAMPOS_ACEITOS = ['pessoaId', 'motivo', 'idempotenciaChave', 'canal', 'emergencia']
 
 /**
  * Entrada estrita: só pessoaId da equipe + motivo + chave de idempotência.
@@ -74,7 +87,7 @@ export function validarEntradaLigacaoSinal(
   }
   for (const campo of Object.keys(b)) {
     if (!CAMPOS_ACEITOS.includes(campo)) {
-      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId, motivo e idempotenciaChave.` }
+      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId, motivo, idempotenciaChave, canal e emergencia.` }
     }
   }
   const pessoaId = typeof b.pessoaId === 'string' ? b.pessoaId.trim() : ''
@@ -96,7 +109,19 @@ export function validarEntradaLigacaoSinal(
   if (!/^[A-Za-z0-9._:-]{8,120}$/.test(idempotenciaChave)) {
     return { ok: false, erro: 'idempotenciaChave obrigatória (8–120 caracteres: letras, números, ponto, hífen, sublinhado, dois-pontos). Repetir a mesma chave não disca de novo.' }
   }
-  return { ok: true, dados: { pessoaId, motivo, idempotenciaChave } }
+  const canalBruto = b.canal === undefined ? 'TWILIO' : b.canal
+  if (canalBruto !== 'TWILIO' && canalBruto !== 'WHATSAPP_EVOLUTION') {
+    return { ok: false, erro: 'canal deve ser TWILIO (oficial, padrão) ou WHATSAPP_EVOLUTION (emergência).' }
+  }
+  const canal = canalBruto as CanalLigacaoSinal
+  if (b.emergencia !== undefined && typeof b.emergencia !== 'boolean') {
+    return { ok: false, erro: 'emergencia deve ser true ou false.' }
+  }
+  const emergencia = b.emergencia === true
+  if (canal === 'WHATSAPP_EVOLUTION' && !emergencia) {
+    return { ok: false, erro: 'Sinal pelo WhatsApp (Evolution) é só emergência e não é confiável: exige emergencia: true explícito. O canal oficial é TWILIO.' }
+  }
+  return { ok: true, dados: { pessoaId, motivo, idempotenciaChave, canal, emergencia } }
 }
 
 /** Normaliza número brasileiro vinculado para E.164 (+55...). Null = inválido. */
@@ -146,6 +171,11 @@ export function killSwitchLigacaoSinal(
   return { desligada: false, fonte: null }
 }
 
+/** Kill-switch próprio do canal WhatsApp de emergência (env). */
+export function killSwitchWhatsappSinal(env: Record<string, string | undefined>): boolean {
+  return verdadeEnv(env.WHATSAPP_SINAL_DESLIGADA) || falsidadeEnv(env.WHATSAPP_SINAL_ATIVA)
+}
+
 // ---------- Provedor: mock padrão, Twilio só com env completa ----------
 
 export interface ConfigTwilio {
@@ -189,6 +219,10 @@ export function configTwilio(env: Record<string, string | undefined>): ConfigTwi
 export const provedorLigacaoSinal = (env: Record<string, string | undefined>): ProvedorLigacaoSinal =>
   configTwilio(env) ? 'TWILIO' : 'MOCK'
 
+export const provedorDoCanal = (
+  canal: CanalLigacaoSinal, env: Record<string, string | undefined>,
+): ProvedorLigacaoSinal => canal === 'WHATSAPP_EVOLUTION' ? 'WHATSAPP_EVOLUTION' : provedorLigacaoSinal(env)
+
 /** TwiML curto: se a pessoa atender o sinal, identifica o ARIES e desliga. */
 export const TWIML_LIGACAO_SINAL =
   '<Response><Say language="pt-BR">Aqui é o ARIES, sinal de alerta. Confere teu WhatsApp e a Central Ultron.</Say><Hangup/></Response>'
@@ -227,7 +261,7 @@ export function estadoDoStatusTwilio(status: string | null | undefined): EstadoL
 }
 
 const ORDEM_ESTADO: Record<string, number> = {
-  DISCANDO: 1, TOCANDO: 2, NAO_ATENDIDA: 3, OCUPADO: 3, FALHA: 3, ATENDIDA: 4,
+  DISCANDO: 1, TOCANDO: 2, NAO_ATENDIDA: 3, OCUPADO: 3, FALHA: 3, ATENDIDA: 4, OFERTADA: 5,
   SIMULADA: 5, BLOQUEADA_TETO: 5, BLOQUEADA_KILLSWITCH: 5,
 }
 
@@ -268,6 +302,10 @@ export interface ContadoresLigacaoSinal {
   totalDia: number
   trialTotal: number
   ultimoMesmoMotivoEm: Date | null
+  /** Contadores só do canal WhatsApp de emergência. */
+  whatsappPessoaDia?: number
+  whatsappTotalDia?: number
+  whatsappUltimoMesmoMotivoEm?: Date | null
 }
 
 export type BloqueioLigacaoSinal =
@@ -282,6 +320,19 @@ export type BloqueioLigacaoSinal =
 export function avaliarTetosLigacaoSinal(
   contadores: ContadoresLigacaoSinal, provedor: ProvedorLigacaoSinal, agora: Date,
 ): BloqueioLigacaoSinal {
+  if (provedor === 'WHATSAPP_EVOLUTION') {
+    if ((contadores.whatsappPessoaDia ?? 0) >= TETOS_WHATSAPP_SINAL.maxPessoaDia) {
+      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'PESSOA_DIA', erro: `Teto de emergência WhatsApp de ${TETOS_WHATSAPP_SINAL.maxPessoaDia} sinal por pessoa/dia atingido. Nada foi ofertado. Use o canal oficial Twilio.` }
+    }
+    if ((contadores.whatsappTotalDia ?? 0) >= TETOS_WHATSAPP_SINAL.maxTotalDia) {
+      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'TOTAL_DIA', erro: `Teto de emergência WhatsApp de ${TETOS_WHATSAPP_SINAL.maxTotalDia} sinais/dia no total atingido. Nada foi ofertado.` }
+    }
+    const ultimoW = contadores.whatsappUltimoMesmoMotivoEm
+    if (ultimoW && agora.getTime() - ultimoW.getTime() < TETOS_WHATSAPP_SINAL.intervaloMinimoMinutos * 60_000) {
+      return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'INTERVALO', erro: `Intervalo mínimo de ${TETOS_WHATSAPP_SINAL.intervaloMinimoMinutos} minutos no canal WhatsApp de emergência para a mesma pessoa/motivo. Nada foi ofertado.` }
+    }
+    return { bloqueado: false }
+  }
   if (contadores.pessoaDia >= TETOS_LIGACAO_SINAL.maxPessoaDia) {
     return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'PESSOA_DIA', erro: `Teto de ${TETOS_LIGACAO_SINAL.maxPessoaDia} sinais por pessoa/dia atingido. Nada foi discado.` }
   }

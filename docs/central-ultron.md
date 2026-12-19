@@ -570,3 +570,23 @@ bundle/RAM da função serverless):
   país de cadastro — Brasil suportado —, número trial compartilhado),
   verificar os números da equipe e configurar as três envs Twilio na
   Vercel. Até lá, tudo é mock.
+
+## Doutrina v18 — sinal WhatsApp de emergência (19/12/2026)
+
+- Decisão do João: ter os dois canais — **Twilio oficial** e a
+  **possibilidade** de sinal pelo WhatsApp atual (Evolution) para
+  emergência, mesmo não sendo confiável.
+- Mesmo endpoint `POST /acoes/ligacao-sinal`, só dono/Ultron, só equipe:
+  `{pessoaId, motivo, idempotenciaChave, canal: "WHATSAPP_EVOLUTION",
+  emergencia: true}`. Sem `emergencia: true` = 400. Cliente/lead/telefone
+  livre continuam recusados; agente da pessoa não dispara.
+- Fluxo: oferta `POST /call/offer/:instancia` (12 s, sem vídeo) pela
+  instância do agente/comercial do dono + mensagem de alerta logo depois.
+  Estado **`OFERTADA`**: a Evolution pode aceitar sem tocar e não confirma
+  atendimento — nunca vira TOCANDO/ATENDIDA. Erro = `FALHA`, sem retry.
+- Tetos próprios: 1/pessoa/dia, 5/dia no total, intervalo de 60 min mesma
+  pessoa/motivo, idempotência. Kill-switch geral (config/env) e próprio
+  (`WHATSAPP_SINAL_DESLIGADA=1` ou `WHATSAPP_SINAL_ATIVA=0`).
+- Sem migration (provedor/estado são texto): provedor
+  `WHATSAPP_EVOLUTION`, estado `OFERTADA`. Doutrina v18, OpenAPI 18.0.0.
+  Rollback: reverter o merge ou `WHATSAPP_SINAL_DESLIGADA=1` na Vercel.
