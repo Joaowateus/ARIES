@@ -253,6 +253,12 @@ export async function processarWebhookAssistente(segredo: string, corpo: unknown
   }
   if (evento !== 'messages.upsert') return 200
 
+  // v28: o webhook que chegou É a prova de vida — grava ANTES de tratar as
+  // mensagens. Com atenção a partir de 60min sem evento, sessão quieta que
+  // recebe mensagem voltaria ATENCAO na leitura de saúde dentro do
+  // tratamento e a resposta rápida/agente não executaria (ativação quebrada
+  // por silêncio, não por queda). Evento recebido = sessão viva agora.
+  await prisma.assistenteComercial.update({ where: { id: assistente.id }, data: { ultimoEventoEm: new Date() } }).catch(() => {})
   const midias: MidiaRecebida[] = []
   for (const m of lerMensagens(c.data)) {
     try {

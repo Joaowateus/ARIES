@@ -24,7 +24,10 @@ export const CANAIS_AUTORIZACAO_RESPOSTA_AUTO = [
 ] as const
 export type CanalAutorizacaoRespostaAuto = (typeof CANAIS_AUTORIZACAO_RESPOSTA_AUTO)[number]
 
-export const ATORES_RESPOSTA_AUTO = ['AGENTE_PESSOAL', 'ROBO_INTERNO'] as const
+// MOTOR (v28): motor Baileys reserva do Ultron, que responde fora do ARIES
+// quando a Evolution está morta. Ele não envia pelo servidor — só REGISTRA
+// o claim (ator MOTOR) p/ histórico/aviso/tetos; envio livre continua fora.
+export const ATORES_RESPOSTA_AUTO = ['AGENTE_PESSOAL', 'ROBO_INTERNO', 'MOTOR'] as const
 export type AtorRespostaAuto = (typeof ATORES_RESPOSTA_AUTO)[number]
 
 export const STATUS_CLAIM_RESPOSTA_AUTO = [
@@ -204,6 +207,24 @@ export function estadoExecucaoRespostaAuto(
   if (p.killSwitch || respostaAutomaticaDesligadaEnv(env)) return 'KILL_SWITCH'
   if (!p.ativo) return 'INATIVA'
   return sessaoSaudavel && !p.pendenteAtivacao ? 'EXECUTANDO' : 'PENDENTE_SESSAO'
+}
+
+/**
+ * Pode executar AGORA (v28): EXECUTANDO sozinho não basta — fora da
+ * janela/dias/fuso da política nada responde sozinho, e o status dizia
+ * podeExecutarAgora: true de madrugada/fora do horário (antes "24h").
+ * Reflete política ativa + sessão saudável + sem kill-switch + dentro do
+ * horário/dias no fuso da política, neste instante.
+ */
+export function podeExecutarAgoraRespostaAuto(
+  p: PoliticaRespostaAuto | null | undefined,
+  sessaoSaudavel: boolean,
+  agora = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!p) return false
+  return estadoExecucaoRespostaAuto(p, sessaoSaudavel, env) === 'EXECUTANDO'
+    && dentroDoHorarioPolitica(p, agora)
 }
 
 /**
@@ -439,4 +460,136 @@ export function claimLiberadoParaNovoAtor(
     return !!expira && expira.getTime() <= agora.getTime()
   }
   return false
+}
+
+// ---------- Registro do motor reserva (v28) ----------
+// O motor Baileys pareado responde fora do ARIES quando a Evolution está
+// morta (a mensagem nem entra no servidor). Sem registro, essa resposta
+// ficava sem claim, sem aviso e sem histórico — agente/servidor podiam
+// responder de novo por cima. Este endpoint é SÓ registro de claim (ator
+// MOTOR): não envia nada, não aceita pedido de envio, não devolve token.
+// Idempotente pela mensagem externa (id do WhatsApp da mensagem do
+// cliente): replay devolve o mesmo claim, divergência é conflito.
+// Destino final entra mascarado/hash (ou cru só p/ o servidor mascarar e
+// descartar — nunca gravado); texto entra como hash (ou cru só p/ hash).
+
+export const TIPOS_REGISTRO_MOTOR = [
+  'SAUDACAO', 'QUALIFICACAO', 'ESCALACAO', 'AGRADECIMENTO', 'AUDIO', 'MIDIA', 'TEXTO', 'OUTRO',
+] as const
+export type TipoRegistroMotor = (typeof TIPOS_REGISTRO_MOTOR)[number]
+
+export interface EntradaRegistroMotor {
+  pessoaId: string
+  /** Id externo (WhatsApp) da mensagem do cliente que disparou a resposta. */
+  mensagemExternaId: string
+  /** REIVINDICADA = claim antes de enviar; ENVIADA/FALHA = registro do fato. */
+  status: 'REIVINDICADA' | 'ENVIADA' | 'FALHA'
+  tipo: TipoRegistroMotor
+  /** Destino final cru (número/JID): servidor mascara+hash e descarta. */
+  destinoFinal: string | null
+  destinoMascarado: string | null
+  destinoHash: string | null
+  /** Texto cru só p/ o servidor hashear e descartar; ou textoHash pronto. */
+  texto: string | null
+  textoHash: string | null
+  /** Vínculo opcional quando o motor conhece os ids do ARIES. */
+  conversaId: string | null
+  mensagemGatilhoId: string | null
+  /** Id externo da resposta enviada pelo motor, quando já enviada. */
+  respostaExternaId: string | null
+  motivo: string | null
+}
+
+const HEX = /^[a-f0-9]{16,64}$/i
+const ID_EXTERNO = /^[\w.:@-]{8,128}$/
+
+export function validarRegistroMotorRespostaAuto(
+  body: unknown,
+): { ok: true; dados: EntradaRegistroMotor } | { ok: false; erro: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  // Registro nunca é envio: nada de pedido/aprovação/assinatura aqui.
+  for (const campo of ['assinatura', 'autor', 'remetente', 'pedidoDona', 'aprovacaoToken', 'midiaId', 'legenda', 'telefoneLivre']) {
+    if (b[campo] !== undefined) {
+      return { ok: false, erro: `Campo ${campo} recusado no registro do motor: este endpoint só registra claim (ator MOTOR) do que o motor reserva já fez/vai fazer fora do ARIES — não envia, não aprova e não assina nada.` }
+    }
+  }
+  const limpo = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null
+  const pessoaId = limpo(b.pessoaId, 40)
+  if (!pessoaId) return { ok: false, erro: 'Informe pessoaId (dona do número que o motor atendeu).' }
+  const mensagemExternaId = limpo(b.mensagemExternaId, 128)
+  if (!mensagemExternaId || !ID_EXTERNO.test(mensagemExternaId)) {
+    return { ok: false, erro: 'Informe mensagemExternaId (id do WhatsApp da mensagem do cliente, 8-128 caracteres): é a chave de idempotência do claim do motor.' }
+  }
+  const statusBruto = typeof b.status === 'string' ? b.status.toUpperCase() : 'REIVINDICADA'
+  if (!['REIVINDICADA', 'ENVIADA', 'FALHA'].includes(statusBruto)) {
+    return { ok: false, erro: 'status deve ser REIVINDICADA (claim antes de enviar), ENVIADA ou FALHA (registro do fato).' }
+  }
+  const tipoBruto = typeof b.tipo === 'string' ? b.tipo.toUpperCase() : 'TEXTO'
+  if (!(TIPOS_REGISTRO_MOTOR as readonly string[]).includes(tipoBruto)) {
+    return { ok: false, erro: `tipo deve ser um de: ${TIPOS_REGISTRO_MOTOR.join(', ')}.` }
+  }
+  const destinoFinal = limpo(b.destinoFinal, 40)
+  const destinoMascarado = limpo(b.destinoMascarado, 40)
+  const destinoHash = limpo(b.destinoHash, 64)
+  if (destinoHash && !HEX.test(destinoHash)) {
+    return { ok: false, erro: 'destinoHash deve ser hex de 16-64 caracteres (hash do destino final, nunca o número cru gravado).' }
+  }
+  if (!destinoFinal && !(destinoMascarado && destinoHash)) {
+    return { ok: false, erro: 'Informe destinoFinal (o servidor mascara, hasheia e descarta o cru) ou destinoMascarado + destinoHash do destino final.' }
+  }
+  if (destinoFinal && destinoFinal.replace(/\D/g, '').length < 10) {
+    return { ok: false, erro: 'destinoFinal sem dígitos suficientes p/ mascarar/hash com segurança.' }
+  }
+  const texto = limpo(b.texto, TEXTO_RESPOSTA_AUTO_MAX)
+  if (typeof b.texto === 'string' && b.texto.trim().length > TEXTO_RESPOSTA_AUTO_MAX) {
+    return { ok: false, erro: `texto de no máximo ${TEXTO_RESPOSTA_AUTO_MAX} caracteres (só p/ hash; o servidor não grava o texto).` }
+  }
+  const textoHash = limpo(b.textoHash, 64)
+  if (textoHash && !HEX.test(textoHash)) {
+    return { ok: false, erro: 'textoHash deve ser hex de 16-64 caracteres.' }
+  }
+  if (!texto && !textoHash) {
+    return { ok: false, erro: 'Informe textoHash (preferido) ou texto (o servidor hasheia e descarta): claim sem hash do conteúdo não é auditável.' }
+  }
+  const respostaExternaId = limpo(b.respostaExternaId, 128)
+  if (respostaExternaId && !ID_EXTERNO.test(respostaExternaId)) {
+    return { ok: false, erro: 'respostaExternaId inválido (8-128 caracteres).' }
+  }
+  return {
+    ok: true,
+    dados: {
+      pessoaId, mensagemExternaId,
+      status: statusBruto as EntradaRegistroMotor['status'],
+      tipo: tipoBruto as TipoRegistroMotor,
+      destinoFinal, destinoMascarado, destinoHash,
+      texto, textoHash,
+      conversaId: limpo(b.conversaId, 40),
+      mensagemGatilhoId: limpo(b.mensagemGatilhoId, 40),
+      respostaExternaId,
+      motivo: limpo(b.motivo, 300),
+    },
+  }
+}
+
+export function validarConclusaoMotorRespostaAuto(
+  body: unknown,
+): { ok: true; dados: { status: 'ENVIADA' | 'FALHA'; respostaExternaId: string | null; motivo: string | null } } | { ok: false; erro: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const statusBruto = typeof b.status === 'string' ? b.status.toUpperCase() : ''
+  if (!['ENVIADA', 'FALHA'].includes(statusBruto)) {
+    return { ok: false, erro: 'Conclusão do claim do motor exige status ENVIADA ou FALHA.' }
+  }
+  const respostaExternaId = typeof b.respostaExternaId === 'string' && b.respostaExternaId.trim()
+    ? b.respostaExternaId.trim().slice(0, 128) : null
+  if (respostaExternaId && !ID_EXTERNO.test(respostaExternaId)) {
+    return { ok: false, erro: 'respostaExternaId inválido (8-128 caracteres).' }
+  }
+  return {
+    ok: true,
+    dados: {
+      status: statusBruto as 'ENVIADA' | 'FALHA', respostaExternaId,
+      motivo: typeof b.motivo === 'string' && b.motivo.trim() ? b.motivo.trim().slice(0, 300) : null,
+    },
+  }
 }

@@ -30,16 +30,18 @@ import {
   tokenPreviaMidia, verificarTokenPreviaMidia,
 } from './musePessoalPreviaMidia'
 import {
-  avaliarEscopoSeguro, avaliarRespostaAutomatica, estadoExecucaoRespostaAuto,
+  avaliarEscopoSeguro, avaliarRespostaAutomatica, dentroDoHorarioPolitica,
+  estadoExecucaoRespostaAuto, podeExecutarAgoraRespostaAuto,
   relogioNaPolitica, validarAtivacaoGlobalRespostaAuto,
-  validarPoliticaRespostaAuto, validarRespostaAutomatica,
+  validarConclusaoMotorRespostaAuto, validarPoliticaRespostaAuto,
+  validarRegistroMotorRespostaAuto, validarRespostaAutomatica,
 } from './respostaAutomaticaRegras'
 import {
   ativarRespostaAutomaticaTodos, avisarRespostaAutomatica, concluirClaim,
-  contagensRespostaAuto, definirKillSwitchRespostaAuto,
+  concluirClaimMotor, contagensRespostaAuto, definirKillSwitchRespostaAuto,
   definirPoliticaRespostaAuto, lerPoliticaRespostaAuto,
   listarPoliticasRespostaAuto, reconciliarPendenteAtivacao,
-  reivindicarResposta, saudeSessaoDaPessoa, sessaoSaudavel,
+  registrarClaimMotor, reivindicarResposta, saudeSessaoDaPessoa, sessaoSaudavel,
   type PoliticaLinha,
 } from './respostaAutomatica'
 
@@ -891,17 +893,26 @@ export async function statusRespostaAutomaticaAgente(
       select: {
         id: true, conversaId: true, mensagemGatilhoId: true, ator: true, status: true,
         motivo: true, politicaVersao: true, respostaMensagemId: true, criadoEm: true,
+        mensagemExternaId: true, destinoMascarado: true, tipoMensagem: true,
       },
     }).catch(() => []),
   ])
   const politica = await reconciliarPendenteAtivacao(politicaLida, sessaoSaudavel(sessao))
   const estadoExecucao = estadoExecucaoRespostaAuto(politica, sessaoSaudavel(sessao))
+  // v28: podeExecutarAgora reflete janela/dias/fuso da política NESTE
+  // instante — EXECUTANDO fora do horário não executa agora (antes dizia
+  // true fora do horário, como se fosse 24h).
+  const agora = new Date()
+  const dentroDoHorario = politica ? dentroDoHorarioPolitica(politica, agora) : false
+  const podeExecutarAgora = podeExecutarAgoraRespostaAuto(politica, sessaoSaudavel(sessao), agora)
   return { ok: true, status: 200, dados: {
     pessoa, politica: dtoPoliticaRespostaAuto(politica),
     sessao: dtoSessaoRespostaAuto(sessao), claims,
-    podeAtivar: true, podeExecutarAgora: estadoExecucao === 'EXECUTANDO',
+    podeAtivar: true, podeExecutarAgora, dentroDoHorario,
     estadoExecucao,
-    aviso: estadoExecucao === 'EXECUTANDO'
+    aviso: estadoExecucao === 'EXECUTANDO' && !dentroDoHorario
+      ? `Ativa e com sessão saudável, mas FORA do horário/dias da política (${politica?.fusoHorario}): podeExecutarAgora false, nada responde sozinho até abrir a janela.`
+      : estadoExecucao === 'EXECUTANDO'
       ? 'Ativa e executando dentro de horário/tetos/escopo seguro; robô interno cede no horário da política.'
       : estadoExecucao === 'PENDENTE_SESSAO'
         ? 'Política ATIVA, execução pendente de sessão saudável (stale/caída não finge saudável): nada responde sozinho e o robô interno não cede até a sessão voltar.'
@@ -1208,5 +1219,95 @@ export async function responderAutomaticoWhatsappAgente(
     claimId: claim.claim.id, politicaId: politica!.id, politicaVersao: politica!.versao,
     mensagemGatilhoId, hashConteudo,
     aviso: 'Resposta automática enviada e registrada; agente pessoal/Central avisados. Robô interno não responde esta mensagem (claim único).',
+  } }
+}
+
+// ---------- Registro do motor reserva (v28, ator MOTOR) ----------
+// Só a chave do dono/Ultron (mesmo padrão do worker de ligação): o motor
+// Baileys pareado responde fora do ARIES quando a Evolution está morta e
+// REGISTRA aqui o claim — histórico, aviso agente pessoal/Central e tetos
+// passam a enxergar a resposta. Este endpoint não envia nada, não aceita
+// pedido de envio e não devolve token: envio livre continua proibido.
+
+const dtoClaimMotor = (c: {
+  id: string; pessoa: string; ator: string; status: string
+  conversaId: string | null; mensagemGatilhoId: string | null
+  mensagemExternaId: string | null; destinoMascarado: string | null
+  destinoHash: string | null; tipoMensagem: string | null
+  hashConteudo: string | null; respostaExternaId: string | null
+  politicaId: string | null; politicaVersao: number | null
+  motivo: string | null; expiraEm: Date | null; criadoEm: Date
+}) => ({
+  claimId: c.id, pessoa: c.pessoa, ator: c.ator, status: c.status,
+  conversaId: c.conversaId, mensagemGatilhoId: c.mensagemGatilhoId,
+  mensagemExternaId: c.mensagemExternaId, destinoMascarado: c.destinoMascarado,
+  destinoHash: c.destinoHash, tipo: c.tipoMensagem, textoHash: c.hashConteudo,
+  respostaExternaId: c.respostaExternaId,
+  politicaId: c.politicaId, politicaVersao: c.politicaVersao,
+  motivo: c.motivo, expiraEm: c.expiraEm, criadoEm: c.criadoEm,
+})
+
+async function avisarClaimMotor(
+  usuarioId: string,
+  claim: { id: string; pessoa: string; conversaId: string | null; status: string; tipoMensagem: string | null; destinoMascarado: string | null },
+): Promise<void> {
+  if (claim.status !== 'ENVIADA' && claim.status !== 'FALHA') return
+  await avisarRespostaAutomatica({
+    usuarioId, pessoa: claim.pessoa, conversaId: claim.conversaId ?? '-',
+    claimId: claim.id, estado: claim.status,
+    detalhe: claim.status === 'ENVIADA'
+      ? `Motor reserva (Baileys pareado, fora do ARIES/Evolution) respondeu automaticamente${claim.tipoMensagem ? ` (${claim.tipoMensagem})` : ''} para destino ${claim.destinoMascarado ?? 'mascarado'}: claim ator MOTOR registrado, conta nos tetos e ninguém responde esta mensagem de novo. Continue a conversa sem repetir a resposta do motor.`
+      : 'Motor reserva (Baileys pareado) tentou responder fora do ARIES e falhou: claim ator MOTOR registrado como FALHA; a conversa precisa de atendimento da pessoa/agente.',
+  }).catch(() => undefined)
+}
+
+export async function registrarMotorRespostaAutomaticaAgente(
+  ctx: CtxPonte, body: unknown,
+): Promise<ResultadoAcao> {
+  if (!(ctx.papel === 'DONO' && ctx.pessoaChave === 'EQUIPE')) {
+    return erro(403, 'REGISTRO_MOTOR_SOMENTE_DONO: registrar claim do motor reserva é só pela chave do dono/Ultron (worker do motor); agente de pessoa não registra em nome do motor.')
+  }
+  const v = validarRegistroMotorRespostaAuto(body)
+  if (!v.ok) return erro(400, v.erro)
+  const alvo = await prisma.vendedor.findFirst({
+    where: { id: v.dados.pessoaId, usuarioId: ctx.usuarioId, ativo: true }, select: { id: true },
+  }).catch(() => null)
+  if (!alvo) return erro(404, 'Pessoa não encontrada na equipe ativa desta loja.')
+  const r = await registrarClaimMotor({ usuarioId: ctx.usuarioId, entrada: v.dados })
+  if (!r.ok) {
+    return { ok: false, status: r.status, erro: r.erro, dados: r.claim ? dtoClaimMotor(r.claim) : undefined }
+  }
+  // Aviso Central só quando o fato nasce aqui (criação ENVIADA/FALHA ou
+  // conclusão via replay): replay idêntico não reavisa.
+  if (r.concluidoAgora) {
+    await avisarClaimMotor(ctx.usuarioId, r.claim)
+  }
+  return { ok: true, status: r.reaproveitado ? 200 : 201, dados: {
+    ...dtoClaimMotor(r.claim), reaproveitado: r.reaproveitado, enviadoPeloServidor: false,
+    aviso: r.claim.status === 'REIVINDICADA'
+      ? 'Claim do motor registrado (REIVINDICADA): um responde só. Envie pelo motor e conclua em POST /acoes/whatsapp/resposta-automatica/motor-registro/:claimId/concluir com ENVIADA/FALHA.'
+      : 'Resposta do motor registrada no histórico (ator MOTOR), conta nos tetos e agente pessoal/Central avisados. Servidor não enviou nada.',
+  } }
+}
+
+export async function concluirMotorRespostaAutomaticaAgente(
+  ctx: CtxPonte, claimId: string, body: unknown,
+): Promise<ResultadoAcao> {
+  if (!(ctx.papel === 'DONO' && ctx.pessoaChave === 'EQUIPE')) {
+    return erro(403, 'REGISTRO_MOTOR_SOMENTE_DONO: concluir claim do motor reserva é só pela chave do dono/Ultron.')
+  }
+  const v = validarConclusaoMotorRespostaAuto(body)
+  if (!v.ok) return erro(400, v.erro)
+  const r = await concluirClaimMotor({
+    usuarioId: ctx.usuarioId, claimId, status: v.dados.status,
+    respostaExternaId: v.dados.respostaExternaId, motivo: v.dados.motivo,
+  })
+  if (!r.ok) {
+    return { ok: false, status: r.status, erro: r.erro, dados: r.claim ? dtoClaimMotor(r.claim) : undefined }
+  }
+  if (!r.reaproveitado) await avisarClaimMotor(ctx.usuarioId, r.claim)
+  return { ok: true, status: 200, dados: {
+    ...dtoClaimMotor(r.claim), reaproveitado: r.reaproveitado, enviadoPeloServidor: false,
+    aviso: 'Claim do motor concluído e registrado; agente pessoal/Central avisados. Servidor não enviou nada.',
   } }
 }

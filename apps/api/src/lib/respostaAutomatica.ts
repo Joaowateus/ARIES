@@ -6,13 +6,14 @@
 // O envio em si fica em musePessoalAcoes.ts reutilizando
 // a aprovação registrada da v23 (token assinado amarrado a política +
 // gatilho + hash) — nunca o motor livre de mensagens.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
+import { hashNumeroRemetente, mascararNumeroRemetente } from './identidadeEnvio'
 import { avaliarSaudeSessao, type AvaliacaoSessao } from './whatsappSaudeRegras'
 import {
   CLAIM_EXPIRA_MIN, POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora,
   claimLiberadoParaNovoAtor, estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
-  type AtorRespostaAuto, type EntradaPoliticaRespostaAuto,
+  type AtorRespostaAuto, type EntradaPoliticaRespostaAuto, type EntradaRegistroMotor,
   type EstadoExecucaoRespostaAuto, type PoliticaRespostaAuto,
 } from './respostaAutomaticaRegras'
 
@@ -344,14 +345,19 @@ export interface ClaimLinha {
   pessoa: string
   politicaId: string | null
   politicaVersao: number | null
-  conversaId: string
-  mensagemGatilhoId: string
+  conversaId: string | null
+  mensagemGatilhoId: string | null
   ator: string
   status: string
   motivo: string | null
   hashConteudo: string | null
   idempotenciaChave: string | null
   respostaMensagemId: string | null
+  mensagemExternaId: string | null
+  destinoMascarado: string | null
+  destinoHash: string | null
+  tipoMensagem: string | null
+  respostaExternaId: string | null
   expiraEm: Date | null
   criadoEm: Date
   atualizadoEm: Date
@@ -361,6 +367,8 @@ const selectClaim = {
   id: true, usuarioId: true, pessoa: true, politicaId: true, politicaVersao: true,
   conversaId: true, mensagemGatilhoId: true, ator: true, status: true, motivo: true,
   hashConteudo: true, idempotenciaChave: true, respostaMensagemId: true,
+  mensagemExternaId: true, destinoMascarado: true, destinoHash: true,
+  tipoMensagem: true, respostaExternaId: true,
   expiraEm: true, criadoEm: true, atualizadoEm: true,
 } as const
 
@@ -400,7 +408,7 @@ export async function reivindicarResposta(args: {
     const claim = await prisma.respostaAutomaticaClaim.create({
       data: dados, select: selectClaim,
     }) as ClaimLinha
-    return { ok: true, claim, reaproveitado: false }
+    return { ok: true, claim, reaproveitado: false, concluidoAgora: entrada.status !== 'REIVINDICADA' }
   } catch {
     // Unicidade do gatilho (ou da idempotência): lê o vencedor e decide.
   }
@@ -464,6 +472,143 @@ export async function concluirClaim(
   }).catch(() => undefined)
 }
 
+/**
+ * Registro do claim do motor reserva (v28, ator MOTOR): o motor Baileys
+ * responde fora do ARIES quando a Evolution está morta. Isto NÃO envia
+ * nada — só grava o claim p/ histórico, aviso Central e tetos, idempotente
+ * pela mensagem externa do cliente. Replay idêntico devolve o mesmo claim
+ * (reaproveitado, sem reavisar); replay divergente é conflito e não
+ * sobrescreve. Destino/texto crus são mascarados/hasheados e descartados.
+ * Claim REIVINDICADA expira como os demais (motor que some não trava a
+ * conversa p/ sempre); ENVIADA nunca é assumida por outro ator.
+ */
+export async function registrarClaimMotor(args: {
+  usuarioId: string
+  entrada: EntradaRegistroMotor
+  agora?: Date
+}): Promise<
+  | { ok: true; claim: ClaimLinha; reaproveitado: boolean; concluidoAgora: boolean }
+  | { ok: false; status: number; erro: string; claim: ClaimLinha | null }
+> {
+  const { usuarioId, entrada } = args
+  const agora = args.agora ?? new Date()
+  const politica = await lerPoliticaRespostaAuto(usuarioId, entrada.pessoaId)
+  const destinoMascarado = entrada.destinoFinal
+    ? mascararNumeroRemetente(entrada.destinoFinal)
+    : entrada.destinoMascarado
+  const destinoHash = entrada.destinoFinal
+    ? hashNumeroRemetente(entrada.destinoFinal)
+    : entrada.destinoHash?.toLowerCase()
+  const hashConteudo = entrada.texto
+    ? createHash('sha256').update(entrada.texto).digest('hex').slice(0, 32)
+    : entrada.textoHash?.toLowerCase()
+  const dados = {
+    usuarioId, pessoa: entrada.pessoaId,
+    politicaId: politica?.id ?? null, politicaVersao: politica?.versao ?? null,
+    conversaId: entrada.conversaId, mensagemGatilhoId: entrada.mensagemGatilhoId,
+    ator: 'MOTOR', status: entrada.status,
+    motivo: entrada.motivo, hashConteudo,
+    idempotenciaChave: `motor:${entrada.mensagemExternaId}`.slice(0, 80),
+    respostaMensagemId: null,
+    mensagemExternaId: entrada.mensagemExternaId,
+    destinoMascarado, destinoHash, tipoMensagem: entrada.tipo,
+    respostaExternaId: entrada.respostaExternaId,
+    expiraEm: entrada.status === 'REIVINDICADA'
+      ? new Date(agora.getTime() + CLAIM_EXPIRA_MIN * 60_000) : null,
+  }
+  try {
+    const claim = await prisma.respostaAutomaticaClaim.create({
+      data: dados, select: selectClaim,
+    }) as ClaimLinha
+    return { ok: true, claim, reaproveitado: false }
+  } catch {
+    // Unicidade (mensagem externa, gatilho ou idempotência): lê o vencedor.
+  }
+  const existente = await prisma.respostaAutomaticaClaim.findFirst({
+    where: {
+      OR: [
+        { usuarioId, pessoa: entrada.pessoaId, mensagemExternaId: entrada.mensagemExternaId },
+        ...(entrada.mensagemGatilhoId ? [{ mensagemGatilhoId: entrada.mensagemGatilhoId }] : []),
+      ],
+    },
+    select: selectClaim,
+  }).catch(() => null) as ClaimLinha | null
+  if (!existente) {
+    return { ok: false, status: 502, erro: 'CLAIM_MOTOR_INDISPONIVEL: não consegui registrar o claim do motor agora; tente de novo com a mesma mensagemExternaId.', claim: null }
+  }
+  if (existente.ator !== 'MOTOR') {
+    return {
+      ok: false, status: 409, claim: existente,
+      erro: `JA_RESPONDIDO: ${existente.ator} já tem claim desta mensagem (${existente.status}); um responde só — motor não responde por cima e o registro não sobrescreve.`,
+    }
+  }
+  const identico = existente.mensagemExternaId === entrada.mensagemExternaId
+    && existente.tipoMensagem === entrada.tipo
+    && existente.destinoHash === destinoHash
+    && existente.hashConteudo === hashConteudo
+  if (!identico) {
+    return {
+      ok: false, status: 409, claim: existente,
+      erro: 'CONFLITO_REGISTRO_MOTOR: já existe claim do motor p/ esta mensagem externa com tipo/destino/hash diferentes; registro original preservado, nada sobrescrito.',
+    }
+  }
+  // Replay que conclui um claim reivindicado (motor registrou antes de
+  // enviar e repete já ENVIADA/FALHA): conclui sem duplicar nem reavisar
+  // como novo — quem chama decide o aviso pelo reaproveitado/status.
+  if (existente.status === 'REIVINDICADA' && entrada.status !== 'REIVINDICADA') {
+    const concluido = await concluirClaimMotor({
+      usuarioId, claimId: existente.id, status: entrada.status,
+      respostaExternaId: entrada.respostaExternaId, motivo: entrada.motivo,
+    })
+    if (concluido.ok) return { ok: true, claim: concluido.claim, reaproveitado: true, concluidoAgora: !concluido.reaproveitado }
+  }
+  return { ok: true, claim: existente, reaproveitado: true, concluidoAgora: false }
+}
+
+/** Conclui claim REIVINDICADA do motor (ENVIADA/FALHA); idempotente. */
+export async function concluirClaimMotor(args: {
+  usuarioId: string
+  claimId: string
+  status: 'ENVIADA' | 'FALHA'
+  respostaExternaId?: string | null
+  motivo?: string | null
+}): Promise<
+  | { ok: true; claim: ClaimLinha; reaproveitado: boolean }
+  | { ok: false; status: number; erro: string; claim: ClaimLinha | null }
+> {
+  const existente = await prisma.respostaAutomaticaClaim.findFirst({
+    where: { id: args.claimId, usuarioId: args.usuarioId, ator: 'MOTOR' },
+    select: selectClaim,
+  }).catch(() => null) as ClaimLinha | null
+  if (!existente) {
+    return { ok: false, status: 404, erro: 'Claim do motor não encontrado neste usuário.', claim: null }
+  }
+  if (existente.status === args.status) {
+    return { ok: true, claim: existente, reaproveitado: true }
+  }
+  if (existente.status !== 'REIVINDICADA') {
+    return {
+      ok: false, status: 409, claim: existente,
+      erro: `Claim do motor já concluído como ${existente.status}; conclusão não muda o fato registrado.`,
+    }
+  }
+  const atualizado = await prisma.respostaAutomaticaClaim.updateMany({
+    where: { id: existente.id, status: 'REIVINDICADA', atualizadoEm: existente.atualizadoEm },
+    data: {
+      status: args.status, expiraEm: null,
+      respostaExternaId: args.respostaExternaId ?? existente.respostaExternaId,
+      motivo: args.motivo?.slice(0, 300) ?? existente.motivo,
+    },
+  }).catch(() => ({ count: 0 }))
+  if (!atualizado.count) {
+    return { ok: false, status: 409, erro: 'Claim do motor mudou no meio da conclusão; releia o status.', claim: existente }
+  }
+  const claim = await prisma.respostaAutomaticaClaim.findUnique({
+    where: { id: existente.id }, select: selectClaim,
+  }) as ClaimLinha
+  return { ok: true, claim, reaproveitado: false }
+}
+
 /** Contagens dos tetos: só respostas automáticas enviadas/reivindicadas. */
 export async function contagensRespostaAuto(args: {
   usuarioId: string
@@ -477,7 +622,8 @@ export async function contagensRespostaAuto(args: {
   // rápida do servidor (ROBO_INTERNO) contam juntos, ninguém fura o teto.
   const base = {
     usuarioId: args.usuarioId, pessoa: args.pessoa,
-    ator: { in: ['AGENTE_PESSOAL', 'ROBO_INTERNO'] },
+    // v28: resposta do motor reserva também conta no teto da política.
+    ator: { in: ['AGENTE_PESSOAL', 'ROBO_INTERNO', 'MOTOR'] },
     status: { in: ['ENVIADA', 'REIVINDICADA', 'ESCALADA'] },
   }
   const [ultimaHora, hoje, conversaHoje] = await Promise.all([

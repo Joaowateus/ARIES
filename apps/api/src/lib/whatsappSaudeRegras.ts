@@ -9,8 +9,16 @@
 // exatamente um lead candidato aberto na mesma carteira (ou sem dono).
 // Ambíguo, cruzado de carteira ou número da equipe nunca vincula sozinho.
 
-export const STALE_ATENCAO_HORAS = 12
-export const STALE_CRITICO_HORAS = 48
+// v28 (19/12/2026): sessão Evolution do João morreu sem evento e ficou
+// marcada SAUDAVEL por até 12h — o teste do cliente não respondeu e nada
+// avisou. Silêncio >60min já não comprova vida (ATENCAO, não confiável) e
+// >6h é STALE crítico. Silêncio não é queda provada: evento novo (mensagem/
+// webhook) volta SAUDAVEL na hora, então sessão quieta não perde ativação —
+// quem decide execução lê a saúde viva depois do evento que chegou.
+export const STALE_ATENCAO_MIN = 60
+/** Compat: atenção agora é 60min = 1h (antes 12h). */
+export const STALE_ATENCAO_HORAS = STALE_ATENCAO_MIN / 60
+export const STALE_CRITICO_HORAS = 6
 export const AGUARDANDO_QR_MAX_MIN = 60
 
 export type SaudeSessao = 'SAUDAVEL' | 'ATENCAO' | 'STALE' | 'INCONSISTENTE' | 'CAIDA' | 'DESCONECTADA' | 'AGUARDANDO' | 'SEM_EVENTO'
@@ -89,11 +97,11 @@ export function avaliarSaudeSessao(
       acaoHumana: 'Confirmar com a pessoa; provável repareamento com ela presente ou redistribuir a carteira.',
     } }
   }
-  if (idadeH > STALE_ATENCAO_HORAS) {
+  if ((idadeMin ?? 0) > STALE_ATENCAO_MIN) {
     return { ...base, saude: 'ATENCAO', statusEfetivo: 'CONECTADO', confiavel: false, alerta: {
       nivel: 'MEDIO', codigo: 'SEM_EVENTO_RECENTE',
-      mensagem: `Sem evento há ${Math.round(idadeH)}h: pode ser só silêncio, mas o status não está comprovado.`,
-      acaoHumana: 'Observar; se passar de 48h sem evento, confirmar a sessão com a pessoa.',
+      mensagem: `Sem evento há ${idadeMin} min: pode ser só silêncio, mas o CONECTADO não está comprovado (atenção a partir de ${STALE_ATENCAO_MIN} min sem evento).`,
+      acaoHumana: `Observar; se passar de ${STALE_CRITICO_HORAS}h sem evento, confirmar a sessão com a pessoa/Evolution. Evento novo volta a comprovar na hora.`,
     } }
   }
   return { ...base, saude: 'SAUDAVEL', statusEfetivo: 'CONECTADO', confiavel: true, alerta: null }
