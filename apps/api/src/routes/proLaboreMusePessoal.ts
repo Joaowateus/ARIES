@@ -53,7 +53,7 @@ import {
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
-import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, ativarTodosRespostaAutomaticaAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
+import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, ativarTodosRespostaAutomaticaAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, registrarMotorRespostaAutomaticaAgente, concluirMotorRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
 import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
 import {
@@ -1793,6 +1793,15 @@ router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica/kill-switch', ...b
 })
 router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica', () => responderAutomaticoWhatsappAgente(req.musePessoal!, req.body ?? {}))
+})
+// Registro do motor reserva (v28, ator MOTOR): só chave do dono/Ultron;
+// claim idempotente pela mensagem externa, destino mascarado/hash, texto
+// hash, aviso Central — o servidor não envia nada por aqui.
+router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica/motor-registro', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica/motor-registro', () => registrarMotorRespostaAutomaticaAgente(req.musePessoal!, req.body ?? {}))
+})
+router.post('/muse-pessoal/acoes/whatsapp/resposta-automatica/motor-registro/:claimId/concluir', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/whatsapp/resposta-automatica/motor-registro/concluir', () => concluirMotorRespostaAutomaticaAgente(req.musePessoal!, String(req.params.claimId), req.body ?? {}))
 })
 router.post('/muse-pessoal/acoes/cadencia', ...basePonte, exigeAba('whatsapp'), async (req, res) => {
   await responderAcao(req, res, 'acoes/cadencia', () => aplicarCadenciaAgente(req.musePessoal!, req.body ?? {}))

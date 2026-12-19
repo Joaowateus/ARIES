@@ -26,18 +26,22 @@ test('Ellen: CONECTADO com evento anterior à conexão nunca é confiável', () 
   assert.equal(r.alerta?.codigo, 'EVENTO_ANTERIOR_A_CONEXAO')
 })
 
-test('Naiza: evento hoje é saudável; João 9h sem evento ainda não é stale crítico', () => {
+test('v28: atenção a partir de 60min sem evento, stale crítico >6h (sessão morta não fica SAUDAVEL)', () => {
+  // Evento há 24min: saudável e confiável.
   assert.equal(avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-11-26T13:51:06Z', ultimoEventoEm: '2026-12-19T14:16:24Z' }, AGORA).saude, 'SAUDAVEL')
+  // 59min de silêncio: ainda comprovado; 61min: ATENCAO não confiável.
+  const s59 = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-19T13:41:00Z' }, AGORA)
+  assert.equal(s59.saude, 'SAUDAVEL'); assert.equal(s59.confiavel, true)
+  const s61 = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-19T13:39:00Z' }, AGORA)
+  assert.equal(s61.saude, 'ATENCAO'); assert.equal(s61.confiavel, false)
+  assert.equal(s61.alerta?.codigo, 'SEM_EVENTO_RECENTE')
+  // João 9h16 sem evento (caso real 19/12): STALE crítico, nunca SAUDAVEL.
   const joao = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-10-24T13:49:40Z', ultimoEventoEm: '2026-12-19T05:24:04Z' }, AGORA)
-  assert.equal(joao.saude, 'SAUDAVEL')
-  assert.equal(joao.confiavel, true)
-})
-
-test('CONECTADO sem evento há >48h vira STALE; 12-48h é atenção', () => {
-  const stale = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-10T00:00:00Z' }, AGORA)
-  assert.equal(stale.saude, 'STALE'); assert.equal(stale.statusEfetivo, 'CONECTADO_STALE')
-  const atencao = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-18T20:00:00Z' }, AGORA)
-  assert.equal(atencao.saude, 'ATENCAO'); assert.equal(atencao.confiavel, false)
+  assert.equal(joao.saude, 'STALE'); assert.equal(joao.confiavel, false)
+  assert.equal(joao.statusEfetivo, 'CONECTADO_STALE'); assert.equal(joao.alerta?.nivel, 'CRITICO')
+  // Fronteira 6h: 5h59 atenção, 6h01 stale.
+  assert.equal(avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-19T08:41:00Z' }, AGORA).saude, 'ATENCAO')
+  assert.equal(avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-01T00:00:00Z', ultimoEventoEm: '2026-12-19T08:39:00Z' }, AGORA).saude, 'STALE')
   const semEvento = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-18T00:00:00Z', ultimoEventoEm: null }, AGORA)
   assert.equal(semEvento.saude, 'SEM_EVENTO'); assert.equal(semEvento.confiavel, false)
 })

@@ -8,8 +8,9 @@ process.env.PRO_LABORE_JWT_SECRET = 'segredo-teste-resposta-automatica'
 import {
   POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora, avaliarEscopoSeguro,
   avaliarRespostaAutomatica, claimLiberadoParaNovoAtor, dentroDoHorarioPolitica,
-  estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
-  validarAtivacaoGlobalRespostaAuto, validarPoliticaRespostaAuto,
+  estadoExecucaoRespostaAuto, podeExecutarAgoraRespostaAuto, politicaGlobalJaAplicada,
+  validarAtivacaoGlobalRespostaAuto, validarConclusaoMotorRespostaAuto,
+  validarPoliticaRespostaAuto, validarRegistroMotorRespostaAuto,
   validarRespostaAutomatica, type PoliticaRespostaAuto,
 } from '../src/lib/respostaAutomaticaRegras'
 import {
@@ -235,13 +236,13 @@ test('ativa mas stale (v25): pendente não executa, robô não cede, estado hone
   assert.equal(estadoExecucaoRespostaAuto(null, true, {}), 'SEM_POLITICA')
 })
 
-test('Doutrina v27 publicada no código, super prompt e OpenAPI', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 27)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 27)
+test('Doutrina v28 publicada no código, super prompt e OpenAPI', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 28)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 28)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /v26/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /sem limitador de carteira/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /sem autorização individual/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v27/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v28/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem limitador de carteira/i)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /qualquer remetente/i)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /resposta-automatica\/ativar-todos/)
@@ -251,8 +252,8 @@ test('Doutrina v27 publicada no código, super prompt e OpenAPI', () => {
     info: { version: string; description: string }
     paths: Record<string, unknown>
   }
-  assert.equal(api.info.version, '27.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v27/)
+  assert.equal(api.info.version, '28.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v28/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica'])
   // ativar-todos é somenteDono: só aparece no OpenAPI da chave do dono.
   const apiDono = openApiPonteMuse('DONO') as { paths: Record<string, unknown> }
@@ -260,5 +261,64 @@ test('Doutrina v27 publicada no código, super prompt e OpenAPI', () => {
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/ativar-todos'])
   assert.equal(apiVendedora.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/ativar-todos'], undefined)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/politica'])
+  // motor-registro é somenteDono (registro do motor reserva, sem envio).
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/motor-registro'])
+  assert.equal(apiVendedora.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/motor-registro'], undefined)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /motor-registro/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /60 minutos/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/kill-switch'])
+})
+
+test('podeExecutarAgora (v28): reflete janela/dias/fuso, não é 24h', () => {
+  // Sábado 14:26 Belém dentro de 8h-18h seg-sáb: executa.
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, true, SABADO_TARDE, {}), true)
+  // Sábado 19h Belém (22Z): EXECUTANDO mas fora da janela — não executa agora.
+  assert.equal(estadoExecucaoRespostaAuto(politicaAtiva, true, {}), 'EXECUTANDO')
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, true, new Date('2026-12-19T22:00:00Z'), {}), false)
+  // Domingo 14:26 Belém: fora dos dias.
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, true, new Date('2026-12-20T17:26:00Z'), {}), false)
+  // Madrugada de sábado 03h Belém (06Z): fora da janela.
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, true, new Date('2026-12-19T06:00:00Z'), {}), false)
+  // Fuso da política manda: 21:30Z é 18:30 em Belém (fora) e 17:30 em Manaus (dentro).
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, true, new Date('2026-12-19T21:30:00Z'), {}), false)
+  const manaus = { ...politicaAtiva, fusoHorario: 'America/Manaus' }
+  assert.equal(podeExecutarAgoraRespostaAuto(manaus, true, new Date('2026-12-19T21:30:00Z'), {}), true)
+  // Sessão não saudável / kill-switch / sem política: nunca.
+  assert.equal(podeExecutarAgoraRespostaAuto(politicaAtiva, false, SABADO_TARDE, {}), false)
+  assert.equal(podeExecutarAgoraRespostaAuto({ ...politicaAtiva, killSwitch: true }, true, SABADO_TARDE, {}), false)
+  assert.equal(podeExecutarAgoraRespostaAuto(null, true, SABADO_TARDE, {}), false)
+})
+
+test('registro do motor (v28): claim idempotente sem envio livre, destino/texto só hash', () => {
+  const ok = validarRegistroMotorRespostaAuto({
+    pessoaId: 'joao', mensagemExternaId: '3EB0ABC123456789', status: 'ENVIADA',
+    tipo: 'SAUDACAO', destinoFinal: '5591987654321', textoHash: 'a'.repeat(32),
+  })
+  assert.equal(ok.ok, true)
+  if (ok.ok) {
+    assert.equal(ok.dados.tipo, 'SAUDACAO')
+    assert.equal(ok.dados.status, 'ENVIADA')
+  }
+  // Mascarado+hash prontos também valem; padrão é REIVINDICADA (claim antes).
+  const pre = validarRegistroMotorRespostaAuto({
+    pessoaId: 'joao', mensagemExternaId: '3EB0ABC123456789',
+    destinoMascarado: '** ****-**4321', destinoHash: 'b'.repeat(32), texto: 'Oi! Tudo bem?',
+  })
+  assert.equal(pre.ok, true)
+  if (pre.ok) assert.equal(pre.dados.status, 'REIVINDICADA')
+  // Recusas: sem id externo, sem destino, sem hash, tipo/status inválidos,
+  // e qualquer campo de envio/aprovação (registro não é envio livre).
+  const baseMotor = {
+    pessoaId: 'joao', mensagemExternaId: '3EB0ABC123456789',
+    destinoFinal: '5591987654321', textoHash: 'a'.repeat(32),
+  }
+  for (const extra of [
+    { mensagemExternaId: 'curto' }, { destinoFinal: null }, { textoHash: 'nao-hex' },
+    { tipo: 'DISPARO' }, { status: 'PENDENTE' }, { pedidoDona: true },
+    { aprovacaoToken: 'x' }, { assinatura: 'Ultron' }, { pessoaId: '' },
+  ]) {
+    assert.equal(validarRegistroMotorRespostaAuto({ ...baseMotor, ...extra }).ok, false, JSON.stringify(extra))
+  }
+  assert.equal(validarConclusaoMotorRespostaAuto({ status: 'ENVIADA' }).ok, true)
+  assert.equal(validarConclusaoMotorRespostaAuto({ status: 'REIVINDICADA' }).ok, false)
 })

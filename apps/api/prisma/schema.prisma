@@ -4405,14 +4405,21 @@ model RespostaAutomaticaClaim {
   pessoa            String // vendedorId dona da conversa/número
   politicaId        String?
   politicaVersao    Int?
-  conversaId        String
-  mensagemGatilhoId String    @unique // AssistenteMensagem do cliente
-  ator              String // AGENTE_PESSOAL | ROBO_INTERNO
+  conversaId        String? // nulo no registro do motor sem conversa no ARIES (v28)
+  mensagemGatilhoId String?   @unique // AssistenteMensagem do cliente
+  ator              String // AGENTE_PESSOAL | ROBO_INTERNO | MOTOR (v28)
   status            String    @default("REIVINDICADA") // REIVINDICADA | ENVIADA | ESCALADA | BLOQUEADA | FALHA | EXPIRADA
   motivo            String? // bloqueio/escalação/falha, sem PII
   hashConteudo      String?
   idempotenciaChave String?
   respostaMensagemId String?
+  // Registro do motor reserva (v28): id externo da mensagem do cliente é a
+  // idempotência; destino só mascarado/hash, texto só hash — nunca crus.
+  mensagemExternaId String?
+  destinoMascarado  String?
+  destinoHash       String?
+  tipoMensagem      String? // SAUDACAO | QUALIFICACAO | ESCALACAO | ... (motor)
+  respostaExternaId String?
   expiraEm          DateTime?
   criadoEm          DateTime  @default(now())
   atualizadoEm      DateTime  @updatedAt
@@ -4420,6 +4427,7 @@ model RespostaAutomaticaClaim {
   politica RespostaAutomaticaPolitica? @relation(fields: [politicaId], references: [id], onDelete: SetNull)
 
   @@unique([usuarioId, pessoa, idempotenciaChave])
+  @@unique([usuarioId, pessoa, mensagemExternaId], map: "ra_claims_usuario_pessoa_msg_externa_key")
   @@index([usuarioId, pessoa, status, criadoEm])
   @@index([conversaId, criadoEm])
   @@map("pro_labore_resposta_automatica_claims")
