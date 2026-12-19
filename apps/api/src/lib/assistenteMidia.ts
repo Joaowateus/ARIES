@@ -10,8 +10,8 @@ import { gravarNoBlob, lerDoBlob } from './armazenamento'
 import { logger } from './logger'
 import { baixarMidiaDaMensagem, evolutionConfigurada } from './whatsappEvolution'
 
-export type TipoMidia = 'AUDIO' | 'IMAGEM'
-export interface MidiaRecebida { providerId: string; tipo: TipoMidia; mime: string | null; segundos: number | null }
+export type TipoMidia = 'AUDIO' | 'IMAGEM' | 'VIDEO' | 'DOCUMENTO' | 'FIGURINHA'
+export interface MidiaRecebida { providerId: string; tipo: TipoMidia; mime: string | null; segundos: number | null; nomeArquivo?: string | null }
 
 // A resposta da Vercel não passa de 4,5 MB; áudio de voz e foto do WhatsApp ficam bem abaixo.
 const MAX_BYTES = 4 * 1024 * 1024
@@ -19,6 +19,8 @@ const MAX_TENTATIVAS = 3
 const EXTENSAO: Record<string, string> = {
   'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr',
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp',
+  'application/pdf': 'pdf',
 }
 
 async function guardar(usuarioId: string, midiaId: string, arquivo: { mime: string; dados: Buffer }) {
@@ -76,7 +78,16 @@ export async function registrarMidias(usuarioId: string, lista: MidiaRecebida[],
     const msg = await prisma.assistenteMensagem.findUnique({ where: { providerId: x.providerId }, select: { id: true, midia: { select: { id: true } } } })
     if (!msg || msg.midia) continue
     const m = await prisma.assistenteMidia.create({
-      data: { mensagemId: msg.id, usuarioId, tipo: x.tipo, mime: x.mime, duracaoSeg: x.segundos != null ? Math.round(x.segundos) : null },
+      data: {
+        mensagemId: msg.id, usuarioId, tipo: x.tipo, mime: x.mime,
+        duracaoSeg: x.segundos != null ? Math.round(x.segundos) : null,
+        nomeArquivo: x.nomeArquivo?.slice(0, 180) ?? null,
+        // Áudio nasce com estado de transcrição honesto (v14): sem provedor
+        // configurado no sistema, INDISPONIVEL — o arquivo sai pela prévia.
+        transcricaoStatus: x.tipo === 'AUDIO'
+          ? (process.env.TRANSCRICAO_PROVEDOR?.trim() && process.env.TRANSCRICAO_API_KEY?.trim() ? 'PENDENTE' : 'INDISPONIVEL')
+          : 'NAO_APLICAVEL',
+      },
       select: { id: true },
     }).catch(() => null) // webhook repetido ao mesmo tempo: o outro já registrou
     if (m) criadas.push(m.id)

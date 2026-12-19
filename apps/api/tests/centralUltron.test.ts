@@ -144,10 +144,10 @@ test('mensagem agente↔agente: permissão por papel e auditoria só do dono', (
 })
 
 test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatualizado', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 13)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 14)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /Antes de qualquer resposta/)
   assert.match(DOUTRINA_ARIES_BASE.leituraObrigatoria, /1 minuto/)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v13/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v14/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /agentes conversam entre si/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /base de conhecimento/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /WhatsApp comercial destravado/)
@@ -159,10 +159,10 @@ test('Doutrina ARIES versionada: leitura obrigatória, confirmação e desatuali
   assert.equal(doutrinaDesatualizada(1, 2), true)
   assert.equal(doutrinaDesatualizada(2, 3), true)
   assert.equal(doutrinaDesatualizada(3, 3), false)
-  assert.equal(proximaVersaoDoutrina(null), 14)
-  assert.equal(proximaVersaoDoutrina(2), 14)
-  assert.equal(proximaVersaoDoutrina(3), 14)
-  assert.equal(proximaVersaoDoutrina(9), 14)
+  assert.equal(proximaVersaoDoutrina(null), 15)
+  assert.equal(proximaVersaoDoutrina(2), 15)
+  assert.equal(proximaVersaoDoutrina(3), 15)
+  assert.equal(proximaVersaoDoutrina(9), 15)
   assert.equal(proximaVersaoDoutrina(20), 21)
   const ok = validarPublicacaoDoutrina({
     titulo: 'Doutrina ARIES v8', regras: '- regra um\n- regra dois',
@@ -210,7 +210,7 @@ test('consulta automática v8: alvo 1 minuto 24h sem janela comercial, limite ho
   ]) assert.match(SUPER_PROMPT_AGENTE_ARIES, trecho)
   assert.equal(HIERARQUIA_ULTRON.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
   assert.equal(DOUTRINA_ARIES_BASE.consultaAutomatica, CONSULTA_AUTOMATICA_DIRETIVAS)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 13)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 14)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('24h todos os dias, sem janela comercial')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('alvo de verificar a cada 1 minuto')))
   const aba = ABAS_MUSE.find(a => a.chave === 'central-ultron')
@@ -245,8 +245,8 @@ test('OpenAPI expõe GET da Central e POST de confirmação/mensagens', () => {
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /minha instrução permanente/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /openapi\.json/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /Conector somente GET|conector\/helper atual só expõe GET/)
-  assert.equal(api.info.version, '13.0.0')
-  assert.match(api.info.description, /Doutrina ARIES v13/)
+  assert.equal(api.info.version, '14.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v14/)
   assert.match(api.info.description, /24h todos os dias, sem janela comercial/)
   assert.match(api.paths['/pro-labore/muse-pessoal/diretivas/pendentes'].get.summary, /24h todos os dias, sem janela comercial/)
 })
@@ -375,7 +375,7 @@ test('CRM v10: isolamento — vendedor só a própria carteira, gestão a equipe
 })
 
 test('v10: super prompt, catálogo e OpenAPI expõem vendas-ano e CRM a pedido da dona', () => {
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v13/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v14/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /vendas-ano\?ano=2026/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /acoes\/crm\/mover-etapa/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem inventar nome\/telefone/)
@@ -429,7 +429,7 @@ test('v12 Social Media: OpenAPI da chave SM lista social + base de conhecimento 
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Agente pessoal do Social Media e base de conhecimento (v12)')))
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /BASE DE CONHECIMENTO DO SISTEMA \(v12\)/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /conhecimento\/busca\?q=termo/)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 13)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 14)
 })
 
 
@@ -515,7 +515,7 @@ test('v13 aprendizado: opt-in + sem PII obrigatórios, visibilidade por papel e 
 
 test('v13 catálogo/OpenAPI/super prompt expõem destinatários, conversa, resposta e aprendizados', () => {
   const api = openApiPonteMuse() as any
-  assert.equal(api.info.version, '13.0.0')
+  assert.equal(api.info.version, '14.0.0')
   for (const rota of ['/pro-labore/muse-pessoal/agentes/destinatarios', '/pro-labore/muse-pessoal/mensagens/conversas/{conversaId}', '/pro-labore/muse-pessoal/aprendizados']) {
     assert.ok(api.paths[rota]?.get, rota)
   }

@@ -62,6 +62,7 @@ import {
   lerSocialApp, atualizarPautaSocialAgente, moverPautaSocialAgente, niveisPonteSM, responderConversaSocialAgente,
 } from '../lib/musePessoalSocial'
 import { intervaloPrevia } from '../lib/musePessoalPreviaMidia'
+import { abrirPreviaConversa, decodificarCursorHistorico, lerEventosPonte } from '../lib/ponteEventos'
 import {
   lerConhecimento, lerConhecimentoBusca, lerConhecimentoIndicador,
   lerConhecimentoIndicadores, lerConhecimentoVerbeteVersoes,
@@ -1079,10 +1080,52 @@ router.get('/muse-pessoal/crm/leads/:id', ...basePonte, exigeAba('crm'), async (
 rotaAba('atividades', 'atividades', lerAtividades, '7d')
 rotaAba('agenda', 'atividades', lerAtividades, '7d')
 rotaAba('whatsapp', 'whatsapp', lerWhatsapp, '7d')
+// Histórico integral paginado da conversa (v14): cursor/direcao/limite na
+// query; sem cursor, a página mais recente. Texto integral, mídia com
+// previaUrl temporária, recibo e transcrição por mensagem.
+function opcoesHistorico(req: Request, res: Response) {
+  const cursor = decodificarCursorHistorico(req.query.cursor)
+  if (cursor === 'invalido') { res.status(400).json({ error: 'cursor inválido; use cursorAnterior/cursorPosterior da página anterior.' }); return null }
+  const direcao = req.query.direcao === 'posterior' ? 'posterior' as const : req.query.direcao === 'anterior' || req.query.direcao === undefined ? 'anterior' as const : null
+  if (!direcao) { res.status(400).json({ error: 'direcao deve ser anterior ou posterior.' }); return null }
+  const limiteBruto = Number(req.query.limite ?? 50)
+  if (!Number.isFinite(limiteBruto) || limiteBruto < 1 || limiteBruto > 100) { res.status(400).json({ error: 'limite deve ser de 1 a 100 por página (histórico integral via cursores).' }); return null }
+  return { cursor, direcao, limite: Math.floor(limiteBruto), origem: `${req.protocol}://${req.get('host') ?? ''}` }
+}
 router.get('/muse-pessoal/whatsapp/conversas/:id', ...basePonte, exigeAba('whatsapp'), async (req: Request, res: Response) => {
   const p = paramsPonte(req, res)
   if (!p) return
-  responderAba(res, 'whatsapp', req.musePessoal!, p, await lerConversaDetalhe(req.musePessoal!, String(req.params.id)))
+  const opcoes = opcoesHistorico(req, res)
+  if (!opcoes) return
+  responderAba(res, 'whatsapp', req.musePessoal!, p, await lerConversaDetalhe(req.musePessoal!, String(req.params.id), opcoes))
+})
+router.get('/muse-pessoal/whatsapp/conversas/:id/mensagens', ...basePonte, exigeAba('whatsapp'), async (req: Request, res: Response) => {
+  const p = paramsPonte(req, res)
+  if (!p) return
+  const opcoes = opcoesHistorico(req, res)
+  if (!opcoes) return
+  responderAba(res, 'whatsapp', req.musePessoal!, p, await lerConversaDetalhe(req.musePessoal!, String(req.params.id), opcoes))
+})
+// Eventos em tempo real (v14): outbox com sequência + long-poll. Aviso
+// imediato para o agente ativo; retomada por ultimaSequencia sem perder.
+// Social Media só recebe Central endereçada a ela; sem módulo assistente,
+// só Central. O servidor não acorda agente parado — polling reconcilia.
+router.get('/muse-pessoal/eventos', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const desde = Number(req.query.desde ?? 0)
+  const espera = Number(req.query.esperaSegundos ?? 0)
+  const limite = Number(req.query.limite ?? 50)
+  if (!Number.isFinite(desde) || desde < 0 || !Number.isFinite(espera) || espera < 0 || espera > 25 || !Number.isFinite(limite) || limite < 1 || limite > 200) {
+    res.status(400).json({ error: 'desde >= 0, esperaSegundos de 0 a 25 e limite de 1 a 200.' }); return
+  }
+  const somenteCentral = ctx.papel === 'SOCIAL_MEDIA' || !acessoAbaMuse('whatsapp', ctx).disponivel
+  const pagina = await lerEventosPonte(ctx, { desde, esperaSegundos: espera, limite, somenteCentral })
+  semCache(res)
+  res.json(mascararProfundo({
+    ...pagina,
+    comoRetomar: 'Guarde ultimaSequencia e chame de novo com desde=<ultimaSequencia>&esperaSegundos=25. Lacunas de sequência são normais. Ao receber WHATSAPP_MENSAGEM_NOVA/RECIBO/MIDIA/TRANSCRICAO, leia conversaEm; DIRETIVA_NOVA, diretivas/pendentes; MENSAGEM_AGENTE_NOVA, mensagens.',
+    limiteHonesto: 'O servidor não acorda agente parado: long-poll avisa na hora quem está ativo; fora isso, a consulta periódica (alvo 1 minuto) reconcilia sem perder, pela sequência.',
+  }))
 })
 rotaAba('disparo', 'disparo', lerDisparo)
 rotaAba('trafego', 'trafego', (ctx, p) => lerTrafego(ctx, p))
@@ -1588,6 +1631,35 @@ router.get('/muse-pessoal/acoes/midias/:id/previa', limitePrevia, async (req, re
   }).catch(() => undefined)
   if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
   if (r.tipo === 'redirecionar') { res.redirect(302, r.url); return }
+  const nomeSeguro = r.nome.replace(/[^\w.\- ()À-ú]/g, '').slice(0, 120) || 'arquivo'
+  res.set('Content-Type', r.mime)
+  res.set('Content-Disposition', `inline; filename="${nomeSeguro}"; filename*=UTF-8''${encodeURIComponent(r.nome)}`)
+  res.set('Accept-Ranges', 'bytes')
+  const intervalo = intervaloPrevia(req.headers.range, r.dados.length)
+  if (intervalo) {
+    res.status(206)
+    res.set('Content-Range', `bytes ${intervalo.inicio}-${intervalo.fim}/${r.dados.length}`)
+    res.set('Content-Length', String(intervalo.fim - intervalo.inicio + 1))
+    res.end(r.dados.subarray(intervalo.inicio, intervalo.fim + 1))
+    return
+  }
+  res.set('Content-Length', String(r.dados.length))
+  res.end(r.dados)
+})
+// Prévia temporária da mídia da conversa (v14): token de 15 min amarrado à
+// mídia+conversa+pessoa; abertura revalida pessoa ativa, módulo assistente
+// e carteira (vendedora só a própria). Sem cache/referrer, Range p/ áudio/vídeo.
+router.get('/muse-pessoal/whatsapp/midias/:id/previa', limitePrevia, async (req, res) => {
+  semCache(res)
+  res.set('Referrer-Policy', 'no-referrer')
+  res.set('X-Content-Type-Options', 'nosniff')
+  const r = await abrirPreviaConversa(String(req.params.id), req.query.token)
+    .catch(() => ({ ok: false, status: 502, erro: 'Não consegui abrir a prévia agora.' } as const))
+  await auditar({
+    usuarioId: null, pessoa: r.ok ? r.pessoa : null,
+    rota: 'whatsapp/midias/previa', resultado: r.ok ? 'PREVIA_ABERTA' : 'PREVIA_NEGADA',
+  }).catch(() => undefined)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
   const nomeSeguro = r.nome.replace(/[^\w.\- ()À-ú]/g, '').slice(0, 120) || 'arquivo'
   res.set('Content-Type', r.mime)
   res.set('Content-Disposition', `inline; filename="${nomeSeguro}"; filename*=UTF-8''${encodeURIComponent(r.nome)}`)

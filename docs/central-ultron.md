@@ -421,3 +421,41 @@ até reler e confirmar a v4. Rollback: reverter o merge (volta à v3).
   (colunas `conversaId|tipo|aprendizadoId` + tabela de aprendizados): código
   v12 ignora as colunas/tabela e nenhuma mensagem antiga se perde;
   aprendizados registrados permanecem no banco até decisão do João.
+
+## Doutrina v14 — WhatsApp comercial em tempo real (18/12/2026)
+
+Correção do problema relatado pelo agente da Ellen Cardoso (resposta no
+WhatsApp comercial invisível pela ponte, teto de 20 mensagens, corte de 500
+chars, mídia da conversa sem saída):
+
+- **Outbox de eventos** `pro_labore_ponte_eventos` com sequência monotônica,
+  alimentado por triggers do banco (migration
+  `20270104120000_whatsapp_tempo_real_v14`, só aditiva): mensagem nova,
+  recibo, mídia, transcrição, diretiva e mensagem entre agentes — nenhum
+  caminho de escrita fica de fora. `GET /pro-labore/muse-pessoal/eventos?desde=<ultimaSequencia>&esperaSegundos=25`
+  é long-poll com retomada por sequência sem perder (lacunas são normais).
+  Escopo: vendedora só a própria carteira, gestão conforme o papel, Social
+  Media só Central endereçada a ela (sem WhatsApp comercial). Limite
+  honesto: o servidor não acorda agente parado; long-poll avisa quem está
+  ativo e a consulta periódica reconcilia pela sequência.
+- **Histórico integral paginado** em
+  `GET /whatsapp/conversas/:id/mensagens` (total, `cursorAnterior`/
+  `cursorPosterior`, IDs, timestamps, texto sem corte; desempate
+  `(criadoEm, id)` estável com timestamps iguais). É o histórico persistido
+  no ARIES: a Evolution roda com `syncFullHistory: false`, então conversa
+  anterior à conexão não é importada.
+- **Mídia da conversa** (áudio, imagem, vídeo, documento, figurinha) é
+  baixada e registrada; cada mensagem traz `midia.previaUrl` temporária
+  (15 min), revalidando pessoa ativa, módulo assistente e carteira na
+  abertura, igual à biblioteca v9. Arquivo acima do teto de resposta da API
+  fica `INDISPONIVEL` com tamanho registrado.
+- **Recibos monotônicos** `ACEITA → ENTREGUE → LIDA → REPRODUZIDA` na
+  mensagem da conversa (webhook `MESSAGES_UPDATE`), duplicado/fora de ordem
+  sem regredir; sem recibo conhecido, `DESCONHECIDO` — nunca inventado.
+- **Transcrição de áudio** com estado (`PENDENTE`, `PROCESSANDO`,
+  `CONCLUIDA`, `FALHA`, `INDISPONIVEL`): não há provedor de transcrição no
+  sistema, então o áudio sai pela prévia e o estado fica `INDISPONIVEL`, sem
+  custo novo inventado. Configurar provedor no futuro move para `PENDENTE`.
+- Catálogo, OpenAPI (14.0.0), Doutrina base v14 e super prompt (seção 14)
+  atualizados. Rollback: reverter o merge; migration é aditiva e pode ficar
+  (triggers seguem gravando eventos, inofensivo) ou ser revertida à mão.

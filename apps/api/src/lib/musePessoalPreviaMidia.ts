@@ -104,3 +104,57 @@ export function intervaloPrevia(cabecalho: string | undefined, tamanho: number):
   if (!Number.isFinite(inicio) || !Number.isFinite(fim) || inicio > fim || inicio >= tamanho) return null
   return { inicio, fim }
 }
+
+// ---------- Prévia da mídia da conversa do WhatsApp (Doutrina v14) ----------
+// Mesmo desenho da biblioteca (v9), carga v2 amarrada também à conversa:
+// quem abre só vê aquela mídia daquela conversa, na janela de 15 minutos, e
+// a rota revalida pessoa ativa, módulo assistente e carteira a cada abertura.
+export interface CargaPreviaConversa {
+  v: 2
+  /** usuarioId da loja */
+  u: string
+  /** id da mídia da conversa (AssistenteMidia) */
+  m: string
+  /** conversa dona da mídia */
+  cv: string
+  /** pessoa da chave que pediu o histórico (vendedorId ou EQUIPE = dono) */
+  p: string
+  exp: number
+}
+
+const assinarConversa = (cargaB64: string, segredo: string) =>
+  createHmac('sha256', segredo).update(`previa-conversa:${cargaB64}`).digest('base64url')
+
+export function tokenPreviaConversa(
+  dados: { usuarioId: string; midiaId: string; conversaId: string; pessoa: string },
+  agora = new Date(),
+): { token: string; expiraEm: Date } | null {
+  const segredo = segredoPrevia()
+  if (!segredo) return null
+  const expiraEm = new Date(agora.getTime() + PREVIA_MIDIA_SEGUNDOS * 1000)
+  const carga: CargaPreviaConversa = {
+    v: 2, u: dados.usuarioId, m: dados.midiaId, cv: dados.conversaId, p: dados.pessoa,
+    exp: Math.floor(expiraEm.getTime() / 1000),
+  }
+  const cargaB64 = Buffer.from(JSON.stringify(carga), 'utf8').toString('base64url')
+  return { token: `${cargaB64}.${assinarConversa(cargaB64, segredo)}`, expiraEm }
+}
+
+export function verificarTokenPreviaConversa(token: unknown, midiaId: string, agora = new Date()): CargaPreviaConversa | null {
+  const segredo = segredoPrevia()
+  if (!segredo || typeof token !== 'string' || token.length > 800) return null
+  const [cargaB64, assinatura, ...resto] = token.split('.')
+  if (!cargaB64 || !assinatura || resto.length) return null
+  const esperada = Buffer.from(assinarConversa(cargaB64, segredo), 'utf8')
+  const recebida = Buffer.from(assinatura, 'utf8')
+  if (esperada.length !== recebida.length || !timingSafeEqual(esperada, recebida)) return null
+  let carga: CargaPreviaConversa
+  try {
+    carga = JSON.parse(Buffer.from(cargaB64, 'base64url').toString('utf8')) as CargaPreviaConversa
+  } catch {
+    return null
+  }
+  if (carga.v !== 2 || carga.m !== midiaId || !carga.u || !carga.p || !carga.cv) return null
+  if (!Number.isFinite(carga.exp) || carga.exp * 1000 <= agora.getTime()) return null
+  return carga
+}

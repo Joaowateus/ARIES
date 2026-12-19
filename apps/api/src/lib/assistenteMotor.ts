@@ -31,6 +31,7 @@ import { conversasRecentes, enviarImagem, enviarTexto, historicoDoContato, mensa
 import { DadosDoCliente, lerDadosDoCliente, mascararDadosPessoais, nomeFraco, nomeProprio, resumoDosDados, temIntencaoDeCompra } from './assistenteCaptura'
 import { lerImagem } from './armazenamento'
 import { MidiaRecebida, registrarMidias } from './assistenteMidia'
+import { aplicarRecibosConversa } from './ponteEventos'
 import { aplicarCadenciasDoLeadNovo } from './ligacoes'
 import { origemPorCodigo } from './smAtribuicao'
 import {
@@ -72,8 +73,9 @@ export interface MensagemWhatsapp {
   anuncioId: string | null
   // Endereço "@lid" sem o telefone ao lado: `numero` é só um identificador.
   semTelefone: boolean
-  // Áudio ou foto: o arquivo é baixado depois (ver assistenteMidia).
-  midia: { tipo: MidiaRecebida['tipo']; mime: string | null; segundos: number | null } | null
+  // Áudio, foto, vídeo, documento ou figurinha: o arquivo é baixado depois
+  // (ver assistenteMidia) e sai pela prévia temporária da ponte (v14).
+  midia: { tipo: MidiaRecebida['tipo']; mime: string | null; segundos: number | null; nomeArquivo: string | null } | null
 }
 
 export function soDigitos(v: string | null | undefined): string {
@@ -101,13 +103,18 @@ const MIDIA_ROTULO: Record<string, string> = {
   stickerMessage: '[figurinha]', locationMessage: '[localização]', contactMessage: '[contato]', ptvMessage: '[vídeo]',
 }
 
-// Áudio de voz e foto viram arquivo para ouvir/ver na conversa (vídeo,
-// documento e figurinha ficam só com o rótulo).
+// Áudio, foto, vídeo, documento e figurinha viram arquivo para ouvir/ver na
+// conversa e na prévia da ponte (v14 — antes vídeo/documento/figurinha eram
+// só rótulo). Arquivo acima do teto de resposta da API fica INDISPONIVEL com
+// o tamanho registrado, sem inventar disponibilidade.
 function midiaDaMensagem(message: Obj): MensagemWhatsapp['midia'] {
-  const audio = obj(message.audioMessage), imagem = obj(message.imageMessage)
-  const segundos = Number(audio.seconds)
-  if (message.audioMessage) return { tipo: 'AUDIO', mime: str(audio.mimetype)?.split(';')[0].trim() ?? null, segundos: Number.isFinite(segundos) && segundos > 0 ? segundos : null }
-  if (message.imageMessage) return { tipo: 'IMAGEM', mime: str(imagem.mimetype), segundos: null }
+  const seg = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null }
+  const mime = (v: unknown) => str(v)?.split(';')[0].trim() ?? null
+  if (message.audioMessage) { const a = obj(message.audioMessage); return { tipo: 'AUDIO', mime: mime(a.mimetype), segundos: seg(a.seconds), nomeArquivo: null } }
+  if (message.imageMessage) { const i = obj(message.imageMessage); return { tipo: 'IMAGEM', mime: mime(i.mimetype), segundos: null, nomeArquivo: null } }
+  if (message.videoMessage || message.ptvMessage) { const v = obj(message.videoMessage ?? message.ptvMessage); return { tipo: 'VIDEO', mime: mime(v.mimetype), segundos: seg(v.seconds), nomeArquivo: null } }
+  if (message.documentMessage) { const d = obj(message.documentMessage); return { tipo: 'DOCUMENTO', mime: mime(d.mimetype), segundos: null, nomeArquivo: str(d.fileName)?.slice(0, 180) ?? null } }
+  if (message.stickerMessage) { const f = obj(message.stickerMessage); return { tipo: 'FIGURINHA', mime: mime(f.mimetype) ?? 'image/webp', segundos: null, nomeArquivo: null } }
   return null
 }
 
@@ -115,7 +122,7 @@ function extrairTexto(message: Obj): { texto: string; ehTexto: boolean } {
   const ext = obj(message.extendedTextMessage)
   const candidatos = [
     message.conversation, ext.text,
-    obj(message.imageMessage).caption, obj(message.videoMessage).caption,
+    obj(message.imageMessage).caption, obj(message.videoMessage).caption, obj(message.documentMessage).caption,
     obj(message.buttonsResponseMessage).selectedDisplayText, obj(obj(message.listResponseMessage)).title,
     obj(message.templateButtonReplyMessage).selectedDisplayText,
   ]
@@ -197,7 +204,7 @@ export function lerMensagens(dadosBrutos: unknown): MensagemWhatsapp[] {
 // Atualização de status (MESSAGES_UPDATE): o id da mensagem e o novo status (entregue, lida).
 function lerAtualizacoes(dadosBrutos: unknown): Array<{ providerId: string; status: string; instanteMs: number | null }> {
   const lista = Array.isArray(dadosBrutos) ? dadosBrutos : [dadosBrutos]
-  const NUMERICO: Record<string, string> = { '3': 'DELIVERY_ACK', '4': 'READ', '5': 'PLAYED' }
+  const NUMERICO: Record<string, string> = { '1': 'PENDING', '2': 'SERVER_ACK', '3': 'DELIVERY_ACK', '4': 'READ', '5': 'PLAYED' }
   return lista.flatMap(b => {
     const d = obj(b)
     const key = obj(d.key)
@@ -228,9 +235,13 @@ export async function processarWebhookAssistente(segredo: string, corpo: unknown
     await tratarConexao(assistente, obj(c.data))
     return 200
   }
-  // Disparo: entregue e lida das mensagens das campanhas.
+  // Recibos (MESSAGES_UPDATE): Disparo e, desde a v14, também a conversa —
+  // ACEITA/ENTREGUE/LIDA/REPRODUZIDA monotônicos na mensagem, com evento
+  // no outbox da ponte para o agente pessoal saber na hora.
   if (evento === 'messages.update') {
-    await atualizarStatusDoProvedor(lerAtualizacoes(c.data)).catch(e => logger.warn({ err: e }, 'disparo: falha ao ler entregue/lida'))
+    const atualizacoes = lerAtualizacoes(c.data)
+    await atualizarStatusDoProvedor(atualizacoes).catch(e => logger.warn({ err: e }, 'disparo: falha ao ler entregue/lida'))
+    await aplicarRecibosConversa(atualizacoes).catch(e => logger.warn({ err: e }, 'ponte: falha ao aplicar recibo da conversa'))
     return 200
   }
   if (evento !== 'messages.upsert') return 200
@@ -340,7 +351,7 @@ async function tratarMensagemDoVendedor(a: AssistenteCompleto, m: MensagemWhatsa
         data: {
           assistenteId: a.id, tipo: 'LEAD', robo: false, status: 'ASSUMIDA', assumidaEm: agora, leadId: lead.id,
           nomeContato: lead.nomeCliente, numeroContato: m.numero, jid: m.jid, ultimaMensagemEm: agora,
-          mensagens: { create: { remetente: 'VENDEDOR', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined, pessoaId: a.vendedorId } },
+          mensagens: { create: { remetente: 'VENDEDOR', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, reciboStatus: 'ACEITA', reciboEm: new Date(), enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined, pessoaId: a.vendedorId } },
         },
         select: { id: true },
       })
@@ -369,7 +380,7 @@ async function tratarMensagemDoVendedor(a: AssistenteCompleto, m: MensagemWhatsa
   }
   const agora = new Date()
   await prisma.$transaction([
-    prisma.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'VENDEDOR', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined, pessoaId: a.vendedorId } }),
+    prisma.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'VENDEDOR', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, reciboStatus: 'ACEITA', reciboEm: new Date(), enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined, pessoaId: a.vendedorId } }),
     prisma.assistenteConversa.update({
       where: { id: conversa.id },
       data: {
@@ -438,7 +449,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     if (conversa) {
       conversaTocada = conversa.id
       const esperandoResposta = perguntaJaEntregue(conversa.mensagens)
-      await tx.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } })
+      await tx.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } })
       const base = {
         ultimaMensagemEm: new Date(), ...(m.nomePerfil && conversa.nomeContato === formatarTelefone(m.numero) && { nomeContato: m.nomePerfil }),
         // Cliente respondeu: o follow automático recomeça do zero; pediu para parar (com o vendedor), para de vez.
@@ -502,7 +513,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
             assistenteId: a.id, tipo: 'LEAD', robo: false, status: 'ASSUMIDA', leadId, origem: origemDoCadastro, anuncioId: m.anuncioId, anuncioTitulo: m.tituloAnuncio,
             nomeContato: m.nomePerfil ?? formatarTelefone(m.numero), numeroContato: m.numero, jid: m.jid,
             respostas: { _inicial: mascararDadosPessoais(m.texto) } as Prisma.InputJsonValue,
-            mensagens: { create: { remetente: 'CONTATO', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } },
+            mensagens: { create: { remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } },
           },
           select: { id: true },
         })).id
@@ -516,7 +527,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
       data: {
         assistenteId: a.id, tipo: 'LEAD', nomeContato, numeroContato: m.numero, jid: m.jid, origem, leadId, anuncioId: m.anuncioId, anuncioTitulo: m.tituloAnuncio,
         ...dadosDoPasso(passo),
-        mensagens: { create: { remetente: 'CONTATO', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } },
+        mensagens: { create: { remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } },
       },
     })
     conversaTocada = criada.id
@@ -1346,7 +1357,7 @@ async function tratarSuporte(a: AssistenteCompleto, m: MensagemWhatsapp) {
   const cfg = lerConfig(a.configuracao)
   const conversa = await conversaDeSuporte(a)
   try {
-    await prisma.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } })
+    await prisma.assistenteMensagem.create({ data: { conversaId: conversa.id, remetente: 'CONTATO', texto: m.texto, providerId: m.id, tipoMidia: m.midia?.tipo ?? null, enviadaEm: m.instanteMs ? new Date(m.instanteMs) : undefined } })
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return // webhook repetido
     throw e
