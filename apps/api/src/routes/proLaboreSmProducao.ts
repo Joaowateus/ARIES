@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../lib/prisma'
 import { ErroRegraVenda, placaDoEstoque } from '../lib/regrasVenda'
+import { validarCadastroMoto } from '../lib/modeloNormalizacao'
 import { requireProLaboreAuth } from '../middleware/authProLabore'
 import { contextoSM, requireGestorSM, requireModuloSM } from '../lib/smAcesso'
 import { guardarImagem, tipoPelaAssinatura } from '../lib/armazenamento'
@@ -50,7 +51,7 @@ router.get('/sm/estoque/sugestoes', ...autenticado, requireModuloSM('producao', 
 const motoSchema = z.object({
   modelo: z.string().trim().min(2, 'Informe o modelo').max(80),
   marca: z.string().trim().max(40).nullable().optional(),
-  ano: z.number().int().min(1950).max(2100).nullable().optional(),
+  ano: z.number().int().min(1980).max(2100).nullable().optional(),
   cor: z.string().trim().max(40).nullable().optional(),
   entradaEm: z.coerce.date(),
   situacao: z.enum(['DISPONIVEL', 'RESERVADA', 'VENDIDA']).optional(),
@@ -59,11 +60,38 @@ const motoSchema = z.object({
   placa: z.string().trim().max(10).nullable().optional(),
 })
 
+/**
+ * Cadastro de moto (auditoria 19/12/2026 item 11): modelo só da lista
+ * fechada (grava o canônico), ano 1980..ano que vem, placa se vier no
+ * formato ABC1234/ABC1D23 e sem duplicar unidade não vendida. Placa
+ * ausente não barra nem é inventada: vira pendência na qualidade do
+ * cadastro. Devolve mensagem de erro ou null (e normaliza `d`).
+ */
+async function validarMotoCadastro(
+  usuarioId: string,
+  d: { modelo?: string; ano?: number | null; placa?: string | null },
+  ignorarId?: string,
+): Promise<string | null> {
+  const v = validarCadastroMoto(d)
+  if (v.erros.length) return v.erros[0]
+  if (d.modelo !== undefined && v.modeloCanonico) d.modelo = v.modeloCanonico
+  if (v.placaNormalizada) {
+    const outra = await prisma.smMotoEstoque.findFirst({
+      where: { usuarioId, placa: v.placaNormalizada, situacao: { not: 'VENDIDA' }, ...(ignorarId ? { id: { not: ignorarId } } : {}) },
+      select: { id: true },
+    })
+    if (outra) return 'Já existe moto não vendida com essa placa no estoque'
+  }
+  return null
+}
+
 router.post('/sm/estoque', ...autenticado, requireModuloSM('estoque', 'COMPLETO'), async (req: Request, res: Response) => {
   const parse = motoSchema.safeParse(req.body)
   if (!parse.success) return erro(res, 400, parse.error.issues[0].message)
   const d = parse.data
   try { if (d.placa !== undefined) d.placa = placaDoEstoque(d.placa) ?? null } catch (e) { if (e instanceof ErroRegraVenda) return erro(res, 400, e.message); throw e }
+  const erroCadastro = await validarMotoCadastro(req.sm!.usuarioId, d)
+  if (erroCadastro) return erro(res, 400, erroCadastro)
   const moto = await prisma.smMotoEstoque.create({
     data: { usuarioId: req.sm!.usuarioId, ...d, saidaEm: d.situacao === 'VENDIDA' ? d.saidaEm ?? new Date() : null },
     select: SELECT_MOTO,
@@ -78,6 +106,11 @@ router.patch('/sm/estoque/:id', ...autenticado, requireModuloSM('estoque', 'COMP
   if (!atual) return erro(res, 404, 'Moto não encontrada')
   const d = parse.data
   try { if (d.placa !== undefined) d.placa = placaDoEstoque(d.placa) ?? null } catch (e) { if (e instanceof ErroRegraVenda) return erro(res, 400, e.message); throw e }
+  // PATCH parcial valida só os campos tocados: edição de moto antiga não
+  // é barrada por cadastro herdado incompleto em campo não tocado.
+  const erroCadastro = await validarMotoCadastro(req.sm!.usuarioId, d, atual.id)
+  if (erroCadastro) return erro(res, 400, erroCadastro)
+  if (d.modelo !== undefined) d.modelo = validarCadastroMoto(d).modeloCanonico ?? d.modelo
   const situacao = d.situacao ?? atual.situacao
   const saidaEm = situacao === 'VENDIDA' ? d.saidaEm ?? atual.saidaEm ?? new Date() : null
   const moto = await prisma.smMotoEstoque.update({ where: { id: atual.id }, data: { ...d, saidaEm }, select: SELECT_MOTO })
