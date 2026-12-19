@@ -12,6 +12,7 @@ import { ACOES, perfilDe } from '../lib/matrizAcoes'
 import { aceitePdf02 } from '../lib/aceitePdf02'
 import { TABELAS_AUDITADAS, TABELAS_DA_EQUIPE, trilha } from '../lib/trilhaAuditoria'
 import { requireDono } from '../middleware/authProLabore'
+import { etapaEfetiva, pendenciasDaVenda, filaMutirao } from '../lib/vendasCrmQualidade'
 
 const router = Router()
 const vejaEquipe = (req: Request) => ['DONO', 'SUPERVISOR'].includes(req.proLaboreUser!.papel)
@@ -96,6 +97,80 @@ router.get('/auditoria/eventos', requireProLaboreAuth, requireDonoOuSupervisor, 
 // PDF 02 · seção 9: teste de aceite calculado na produção (só o dono).
 router.get('/qualidade/aceite-pdf02', requireProLaboreAuth, requireDono, async (req: Request, res: Response) => {
   res.json(await aceitePdf02(req.proLaboreUser!.sub))
+})
+
+
+// Item 6 auditoria 19/12/2026: resumo vendas/CRM com etapa efetiva e
+// pendências por campo mínimo. Só leitura; nada é preenchido ou enviado.
+router.get('/qualidade/vendas-crm', requireProLaboreAuth, requireDonoOuSupervisor, async (req: Request, res: Response) => {
+  const usuarioId = req.proLaboreUser!.sub
+  const ano = Number(req.query.ano) || new Date().getUTCFullYear()
+  const [vendas, leads] = await Promise.all([
+    prisma.venda.findMany({
+      where: { usuarioId, situacao: 'CONFIRMADA', data: { gte: new Date(Date.UTC(ano, 0, 1)), lt: new Date(Date.UTC(ano + 1, 0, 1)) } },
+      select: {
+        id: true, situacao: true, vendedorId: true, motoId: true, modelo: true, cidade: true, origem: true,
+        lead: { select: { etapa: true, estagio: true, modeloInteresse: true, origemTipo: true } },
+        moto: { select: { modelo: true } },
+      },
+    }),
+    prisma.lead.groupBy({ by: ['etapa', 'estagio'], where: { usuarioId }, _count: { _all: true } }),
+  ])
+  const pendencias: Record<string, number> = {}
+  for (const v of vendas) for (const p of pendenciasDaVenda(v)) pendencias[p] = (pendencias[p] ?? 0) + 1
+  const porEtapaEfetiva: Record<string, number> = {}
+  for (const l of leads) {
+    const e = etapaEfetiva({ etapa: l.etapa, estagio: l.estagio })
+    porEtapaEfetiva[e] = (porEtapaEfetiva[e] ?? 0) + l._count._all
+  }
+  res.json({ ano, vendasConfirmadas: vendas.length, pendencias, porEtapaEfetiva })
+})
+
+// Mutirão de follows vencidos: fila priorizada por responsável com teto
+// por dia. Preparação apenas — nenhum follow é reagendado, cancelado ou
+// enviado por esta rota; follow de lead perdido/vendido vem em `encerrar`
+// para decisão humana.
+router.get('/qualidade/mutirao-follows', requireProLaboreAuth, async (req: Request, res: Response) => {
+  const usuarioId = req.proLaboreUser!.sub
+  const teto = Math.min(100, Math.max(1, Number(req.query.tetoPorDia) || 20))
+  const follows = await prisma.leadFollow.findMany({
+    where: {
+      usuarioId, status: 'PENDENTE', agendadoPara: { lt: new Date() },
+      ...(vejaEquipe(req) ? {} : { vendedorId: eu(req) }),
+    },
+    select: {
+      id: true, leadId: true, vendedorId: true, agendadoPara: true, canal: true, tipo: true,
+      lead: { select: { etapa: true, estagio: true, atualizadoEm: true, vendedorId: true } },
+    },
+    orderBy: { agendadoPara: 'asc' }, take: 2000,
+  })
+  const porResponsavel = new Map<string, typeof follows>()
+  for (const f of follows) {
+    const resp = f.vendedorId ?? f.lead.vendedorId ?? usuarioId
+    porResponsavel.set(resp, [...(porResponsavel.get(resp) ?? []), f])
+  }
+  const pessoas = await prisma.vendedor.findMany({ where: { usuarioId }, select: { id: true, nome: true } })
+  const nome = (id: string) => (id === usuarioId ? 'Dono' : pessoas.find(p => p.id === id)?.nome ?? '—')
+  const resumo = (x: { follow: typeof follows[number]; diasVencido: number; pontos: number }) => ({
+    followId: x.follow.id, leadId: x.follow.leadId, canal: x.follow.canal, tipo: x.follow.tipo,
+    agendadoPara: x.follow.agendadoPara, diasVencido: x.diasVencido, pontos: x.pontos,
+    etapaEfetiva: etapaEfetiva(x.follow.lead),
+  })
+  res.json({
+    totalVencidos: follows.length, tetoPorDia: teto,
+    responsaveis: [...porResponsavel.entries()].map(([responsavelId, lista]) => {
+      const fila = filaMutirao(lista.map(f => ({
+        ...f, etapa: f.lead.etapa, estagio: f.lead.estagio, atualizadoEm: f.lead.atualizadoEm,
+      })), teto)
+      return {
+        responsavelId, nome: nome(responsavelId), total: fila.total,
+        diasEstimados: fila.diasEstimados,
+        atacarHoje: fila.atacarHoje.map(x => resumo({ ...x, follow: lista.find(f => f.id === x.follow.id)! })),
+        atacarDepois: fila.atacarDepois.length,
+        encerrar: fila.encerrar.map(x => resumo({ ...x, follow: lista.find(f => f.id === x.follow.id)! })),
+      }
+    }).sort((a, b) => b.total - a.total),
+  })
 })
 
 export default router

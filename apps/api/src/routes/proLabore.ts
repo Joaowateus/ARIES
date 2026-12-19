@@ -26,6 +26,7 @@ import { randomBytes } from 'crypto'
 import { logger } from '../lib/logger'
 import { origemPorCodigo } from '../lib/smAtribuicao'
 import { ErroRegraVenda, alterarFechamento, darBaixaNaMoto, devolverMotoAoEstoque, exigirMesAberto, exigirSemRepetida, fechamentosDoAno, motoDaVenda, resolverPlaca } from '../lib/regrasVenda'
+import { normalizarModelo } from '../lib/vendasCrmQualidade'
 
 /** Responde os erros das regras de venda (placa, repetida, mês fechado); devolve true se respondeu. */
 function responderRegraVenda(res: Response, e: unknown) {
@@ -648,6 +649,9 @@ const criarVendaSchema = z.object({
   observacao: z.string().optional(),
   placa: z.string().optional(),
   motoId: z.string().optional(),
+  // Item 6 auditoria: modelo vendido e cidade (ausente = pendência visível).
+  modelo: z.string().trim().min(2).max(60).optional(),
+  cidade: z.string().trim().min(2).max(80).optional(),
   confirmarRepetida: z.boolean().optional(),
   // Origem→venda: cliente obrigatório (lead do CRM ou cliente novo).
   leadId: z.string().optional(),
@@ -767,6 +771,8 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
         ...origemPost,
         placa,
         motoId,
+        modelo: normalizarModelo(parse.data.modelo),
+        cidade: parse.data.cidade?.trim() || null,
         data: dataVenda,
         valorVenda,
         valorProLabore,
@@ -811,6 +817,8 @@ const editarVendaSchema = z.object({
   valorComissao: z.number().min(0, 'Comissão não pode ser negativa').nullable().optional(),
   observacao: z.string().optional(),
   placa: z.string().nullable().optional(),
+  modelo: z.string().trim().min(2).max(60).nullable().optional(),
+  cidade: z.string().trim().min(2).max(80).nullable().optional(),
   confirmarRepetida: z.boolean().optional(),
 })
 
@@ -904,6 +912,8 @@ router.patch('/vendas/:id', requireProLaboreAuth, requireModulo('vendas', 'EDITA
       valorComissao: valorComissaoEfetivo ?? null,
       observacao: parse.data.observacao ?? atual.observacao,
       placa: placaNova,
+      ...(parse.data.modelo !== undefined ? { modelo: normalizarModelo(parse.data.modelo) } : {}),
+      ...(parse.data.cidade !== undefined ? { cidade: parse.data.cidade?.trim() || null } : {}),
       ...(motoNova ? { motoId: motoNova } : {}),
     },
     include: VENDA_INCLUDE,
@@ -1307,6 +1317,8 @@ const converterLeadSchema = z.object({
   observacao: z.string().optional(),
   placa: z.string().optional(),
   motoId: z.string().optional(),
+  modelo: z.string().trim().min(2).max(60).optional(),
+  cidade: z.string().trim().min(2).max(80).optional(),
   confirmarRepetida: z.boolean().optional(),
 })
 
@@ -1381,6 +1393,8 @@ router.post('/leads/:id/converter', requireProLaboreAuth, requireModulo('crm', '
       vendedorId: atual.vendedorId,
       placa,
       motoId,
+      modelo: normalizarModelo(parse.data.modelo),
+      cidade: parse.data.cidade?.trim() || null,
       // A venda herda a origem do lead (seção 3.5).
       origem: atual.origem, postCode: atual.postCode, midiaId: atual.midiaId, canalEntrada: atual.canalEntrada,
       data: dataVenda,

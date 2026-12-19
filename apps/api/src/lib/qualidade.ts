@@ -7,6 +7,7 @@
 // Dados suspeitos não servem de evidência para Recomendações nem padrões
 // (onda 2): use `idsSuspeitos`.
 import { prisma } from './prisma'
+import { divergenciasEtapaEstagio, pendenciasDaVenda } from './vendasCrmQualidade'
 
 export type Classificacao = 'CONFIRMADO' | 'INCOMPLETO' | 'SUSPEITO'
 export interface Problema { tabela: string; id: string; leadId: string | null; regra: string; classificacao: 'INCOMPLETO' | 'SUSPEITO'; oQueFalta: string; responsavelId: string | null }
@@ -23,6 +24,12 @@ export const REGRAS: Record<string, { nome: string; classificacao: 'INCOMPLETO' 
   ETAPA_COM_PENDENCIA: { nome: 'Avançou de etapa com pendência', classificacao: 'INCOMPLETO' },
   // PDF 06 · correção 7: o mesmo vendedor cadastrado duas vezes divide as vendas e aparece repetido no Daily.
   VENDEDOR_DUPLICADO: { nome: 'Possível vendedor duplicado', classificacao: 'SUSPEITO' },
+  // Item 6 auditoria 19/12/2026: venda confirmada do ano sem os campos mínimos.
+  VENDA_SEM_LEAD: { nome: 'Venda sem lead ligado', classificacao: 'INCOMPLETO' },
+  VENDA_SEM_MODELO: { nome: 'Venda sem modelo', classificacao: 'INCOMPLETO' },
+  VENDA_SEM_CIDADE: { nome: 'Venda sem cidade', classificacao: 'INCOMPLETO' },
+  VENDA_SEM_VENDEDOR: { nome: 'Venda sem vendedor', classificacao: 'INCOMPLETO' },
+  ETAPA_ESTAGIO_DIVERGENTE: { nome: 'Etapa e estágio divergentes', classificacao: 'INCOMPLETO' },
 }
 
 const DIA = 86_400_000
@@ -80,6 +87,39 @@ export async function detectar(usuarioId: string, agora = new Date()): Promise<P
   // CRM livre (Ajuste 2): quem avançou "mesmo assim" continua contando na etapa, com a pendência à vista.
   const pendentes = await prisma.lead.findMany({ where: { usuarioId, perdidoEm: null, vendaId: null, pendenciasEtapa: { isEmpty: false } }, select: { id: true, vendedorId: true, pendenciasEtapa: true } })
   for (const l of pendentes) out.push({ tabela: 'pro_labore_leads', id: l.id, leadId: l.id, regra: 'ETAPA_COM_PENDENCIA', classificacao: 'INCOMPLETO', oQueFalta: `Avançou de etapa faltando: ${l.pendenciasEtapa.join('; ')}`.slice(0, 480), responsavelId: l.vendedorId ?? usuarioId })
+  // Etapa × estágio: perdido sem data/etapa da perda e fora do mapa legado.
+  const divergentes = await prisma.lead.findMany({
+    where: { usuarioId, OR: [{ estagio: 'PERDIDO', OR: [{ perdidoEm: null }, { estagioPerda: null }] }] },
+    select: { id: true, vendedorId: true, etapa: true, estagio: true, perdidoEm: true, estagioPerda: true },
+  })
+  for (const l of divergentes) {
+    const d = divergenciasEtapaEstagio(l)
+    if (d.length) out.push({ tabela: 'pro_labore_leads', id: l.id, leadId: l.id, regra: 'ETAPA_ESTAGIO_DIVERGENTE', classificacao: 'INCOMPLETO', oQueFalta: `Lead perdido sem ${d.includes('PERDIDO_SEM_DATA') ? 'data da perda' : 'etapa da perda'}: complete para o relatório de perdas fechar`, responsavelId: l.vendedorId ?? usuarioId })
+  }
+  // Vendas confirmadas do ano corrente: pendência visível por campo mínimo
+  // (sem lead/modelo/cidade/vendedor). Nada é preenchido automaticamente.
+  const ano = agora.getUTCFullYear()
+  const vendasAno = await prisma.venda.findMany({
+    where: { usuarioId, situacao: 'CONFIRMADA', data: { gte: new Date(Date.UTC(ano, 0, 1)), lt: new Date(Date.UTC(ano + 1, 0, 1)) } },
+    select: {
+      id: true, situacao: true, vendedorId: true, motoId: true, modelo: true, cidade: true, origem: true,
+      lead: { select: { id: true, etapa: true, estagio: true, modeloInteresse: true, origemTipo: true } },
+      moto: { select: { modelo: true } },
+    },
+  })
+  const REGRA_PENDENCIA: Record<string, string> = { SEM_LEAD: 'VENDA_SEM_LEAD', SEM_MODELO: 'VENDA_SEM_MODELO', SEM_CIDADE: 'VENDA_SEM_CIDADE', SEM_VENDEDOR: 'VENDA_SEM_VENDEDOR' }
+  const FALTA_PENDENCIA: Record<string, string> = {
+    SEM_LEAD: 'Venda sem lead ligado: ligue à oportunidade ou crie o lead histórico numérico',
+    SEM_MODELO: 'Venda sem modelo registrado: informe o modelo vendido (não o de interesse)',
+    SEM_CIDADE: 'Venda sem cidade: informe a cidade da venda',
+    SEM_VENDEDOR: 'Venda sem vendedor: atribua quem vendeu',
+  }
+  for (const v of vendasAno) {
+    for (const pendencia of pendenciasDaVenda(v)) {
+      const regra = REGRA_PENDENCIA[pendencia]
+      if (regra) out.push({ tabela: 'pro_labore_vendas', id: v.id, leadId: v.lead?.id ?? null, regra, classificacao: 'INCOMPLETO', oQueFalta: FALTA_PENDENCIA[pendencia], responsavelId: v.vendedorId ?? usuarioId })
+    }
+  }
   // Vendedores ativos com o mesmo nome, ou em que um nome é o começo do outro ("RAFAELA" e "RAFAELA RODRIGUES").
   const vend = await prisma.vendedor.findMany({ where: { usuarioId, ativo: true }, select: { id: true, nome: true } })
   const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean)
