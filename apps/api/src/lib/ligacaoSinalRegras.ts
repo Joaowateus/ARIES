@@ -1,0 +1,302 @@
+// Ligação-sinal (chamada perdida/alerta) — regras puras (Doutrina ARIES v17,
+// decisão do João, 18/12/2026 noite).
+//
+// Fase de teste GRATUITA e SÓ EQUIPE: quem dispara é somente a chave do
+// dono/Ultron pela ponte Muse pessoal; cliente/lead e telefone livre
+// digitado nunca entram (o destino é pessoaId da equipe ativa e o número é
+// resolvido no servidor a partir do vínculo existente). Provedor padrão é
+// MOCK (simula, registra, zero ligação real, zero custo); o adaptador
+// Twilio só ativa com TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN +
+// TWILIO_FROM_NUMBER completos no ambiente — sem env completa, mock.
+// Sinal não confirma nada: confirmação continua RECEBIDA/CONCLUIDA na
+// Central. Tetos duros e kill-switch valem antes de qualquer discagem.
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+
+export const TETOS_LIGACAO_SINAL = {
+  maxPessoaDia: 3,
+  maxTotalDia: 20,
+  /** Trial Twilio: 75 min de voz; contamos 1 sinal discado = 1 unidade. */
+  maxTrialTotal: 75,
+  intervaloMinimoMinutos: 10,
+  /** Toca ~12 s e desliga antes da caixa postal (Twilio Timeout). */
+  timeoutSegundos: 12,
+} as const
+
+export const ESTADOS_LIGACAO_SINAL = [
+  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
+  'FALHA', 'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
+] as const
+export type EstadoLigacaoSinal = (typeof ESTADOS_LIGACAO_SINAL)[number]
+export type ProvedorLigacaoSinal = 'MOCK' | 'TWILIO'
+
+/** Tentativa que conta para teto pessoa/dia, total/dia e intervalo. */
+export const ESTADOS_QUE_CONTAM: EstadoLigacaoSinal[] = [
+  'SIMULADA', 'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'FALHA',
+]
+/** Discagem real que consome o trial (mock e falha pré-discagem não consomem). */
+export const ESTADOS_TRIAL: EstadoLigacaoSinal[] = [
+  'DISCANDO', 'TOCANDO', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO',
+]
+const ESTADOS_TERMINAIS: EstadoLigacaoSinal[] = [
+  'SIMULADA', 'NAO_ATENDIDA', 'ATENDIDA', 'OCUPADO', 'FALHA',
+  'BLOQUEADA_TETO', 'BLOQUEADA_KILLSWITCH',
+]
+
+/** Só a chave do dono/Ultron dispara, lê status e mexe no kill-switch. */
+export const podeLigacaoSinalPelaPonte = (papel: string, pessoaChave: string) =>
+  papel === 'DONO' && pessoaChave === 'EQUIPE'
+
+export interface EntradaLigacaoSinal {
+  pessoaId: string
+  motivo: string
+  idempotenciaChave: string
+}
+
+const CAMPOS_PROIBIDOS = [
+  'telefone', 'numero', 'numeroWhatsapp', 'whatsapp', 'celular', 'phone',
+  'clienteId', 'leadId', 'conversaId', 'contatoId', 'destino', 'to',
+]
+const CAMPOS_ACEITOS = ['pessoaId', 'motivo', 'idempotenciaChave']
+
+/**
+ * Entrada estrita: só pessoaId da equipe + motivo + chave de idempotência.
+ * Telefone livre/cliente/lead são recusados explicitamente; campo
+ * desconhecido também (additionalProperties: false no OpenAPI).
+ */
+export function validarEntradaLigacaoSinal(
+  body: unknown,
+): { ok: true; dados: EntradaLigacaoSinal } | { ok: false; erro: string } {
+  const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>
+  for (const campo of CAMPOS_PROIBIDOS) {
+    if (campo in b) {
+      return { ok: false, erro: `Ligação-sinal é só para a equipe: campo "${campo}" não entra. Informe pessoaId de pessoa ativa da equipe; o número é resolvido no servidor pelo vínculo existente. Cliente/lead/telefone livre são recusados.` }
+    }
+  }
+  for (const campo of Object.keys(b)) {
+    if (!CAMPOS_ACEITOS.includes(campo)) {
+      return { ok: false, erro: `Campo desconhecido "${campo}": ligação-sinal aceita só pessoaId, motivo e idempotenciaChave.` }
+    }
+  }
+  const pessoaId = typeof b.pessoaId === 'string' ? b.pessoaId.trim() : ''
+  if (!pessoaId || pessoaId.length > 64 || /\s/.test(pessoaId)) {
+    return { ok: false, erro: 'Informe pessoaId da equipe ativa (id do vendedor ou EQUIPE para o dono).' }
+  }
+  // pessoaId que parece telefone é telefone livre disfarçado: recusa.
+  if (/^\+?\d{8,}$/.test(pessoaId.replace(/[\s()-]/g, ''))) {
+    return { ok: false, erro: 'pessoaId não pode ser telefone: ligação-sinal é só para a equipe, pelo id da pessoa.' }
+  }
+  const motivo = typeof b.motivo === 'string' ? b.motivo.trim().replace(/\s+/g, ' ') : ''
+  if (motivo.length < 3 || motivo.length > 80) {
+    return { ok: false, erro: 'Motivo deve ter de 3 a 80 caracteres (ex.: DIRETIVA_PENDENTE, LEAD_SEM_RESPOSTA, TESTE).' }
+  }
+  if (/\d{8,}/.test(motivo.replace(/\D/g, '')) && /\d[\d\s()-]{7,}\d/.test(motivo)) {
+    return { ok: false, erro: 'Motivo não pode conter telefone nem dado pessoal.' }
+  }
+  const idempotenciaChave = typeof b.idempotenciaChave === 'string' ? b.idempotenciaChave.trim() : ''
+  if (!/^[A-Za-z0-9._:-]{8,120}$/.test(idempotenciaChave)) {
+    return { ok: false, erro: 'idempotenciaChave obrigatória (8–120 caracteres: letras, números, ponto, hífen, sublinhado, dois-pontos). Repetir a mesma chave não disca de novo.' }
+  }
+  return { ok: true, dados: { pessoaId, motivo, idempotenciaChave } }
+}
+
+/** Normaliza número brasileiro vinculado para E.164 (+55...). Null = inválido. */
+export function normalizarTelefoneBR(bruto: string | null | undefined): string | null {
+  if (!bruto) return null
+  const d = bruto.replace(/\D/g, '')
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) return `+${d}`
+  if (d.length === 10 || d.length === 11) return `+55${d}`
+  return null
+}
+
+/** Só os últimos 4 dígitos aparecem/guardam: "** ****-**1234". */
+export const mascararTelefoneSinal = (e164: string) => `** ****-**${e164.replace(/\D/g, '').slice(-4)}`
+
+/** Hash do número (nunca o número puro no registro do sinal). */
+export function hashTelefoneSinal(e164: string, segredo?: string | null): string {
+  const digitos = e164.replace(/\D/g, '')
+  return segredo
+    ? createHmac('sha256', segredo).update(`aries-ligacao-sinal:${digitos}`).digest('hex')
+    : createHash('sha256').update(`aries-ligacao-sinal:${digitos}`).digest('hex')
+}
+
+// ---------- Kill-switch ----------
+
+const verdadeEnv = (v: string | undefined) => ['1', 'true', 'sim', 'on'].includes((v ?? '').trim().toLowerCase())
+const falsidadeEnv = (v: string | undefined) => ['0', 'false', 'nao', 'não', 'off'].includes((v ?? '').trim().toLowerCase())
+
+export interface KillSwitchLigacaoSinal {
+  desligada: boolean
+  fonte: 'ENV' | 'CONFIG' | null
+}
+
+/**
+ * Kill-switch: env manda (LIGACAO_SINAL_DESLIGADA=1 ou
+ * LIGACAO_SINAL_ATIVA=0 bloqueia tudo, mesmo com config ligada); sem env,
+ * vale a config persistida que o dono liga/desliga pela ponte. Padrão:
+ * ligada (mock simula; Twilio só com env completa).
+ */
+export function killSwitchLigacaoSinal(
+  env: Record<string, string | undefined>,
+  configDesligada: boolean | null | undefined,
+): KillSwitchLigacaoSinal {
+  if (verdadeEnv(env.LIGACAO_SINAL_DESLIGADA) || falsidadeEnv(env.LIGACAO_SINAL_ATIVA)) {
+    return { desligada: true, fonte: 'ENV' }
+  }
+  if (configDesligada) return { desligada: true, fonte: 'CONFIG' }
+  return { desligada: false, fonte: null }
+}
+
+// ---------- Provedor: mock padrão, Twilio só com env completa ----------
+
+export interface ConfigTwilio {
+  accountSid: string
+  authToken: string
+  fromNumber: string
+  callbackUrl: string
+  webhookToken: string
+}
+
+export const CALLBACK_TWILIO_CAMINHO = '/pro-labore/ligacao-sinal/twilio/status'
+
+/**
+ * Twilio só ativa com as três envs completas e From em E.164 válido.
+ * Qualquer peça faltando = null = MOCK (zero ligação real, zero custo).
+ * Callback: API_PUBLIC_URL (ou host público conhecido do OpenAPI) +
+ * caminho do webhook, com token secreto na URL (env própria ou derivado
+ * por HMAC do auth token — nunca uma credencial inventada solta).
+ */
+export function configTwilio(env: Record<string, string | undefined>): ConfigTwilio | null {
+  const accountSid = env.TWILIO_ACCOUNT_SID?.trim() ?? ''
+  const authToken = env.TWILIO_AUTH_TOKEN?.trim() ?? ''
+  const fromBruto = env.TWILIO_FROM_NUMBER?.trim() ?? ''
+  if (!accountSid || !authToken || !fromBruto) return null
+  const fromNumber = fromBruto.startsWith('+')
+    ? (/^\+\d{8,15}$/.test(fromBruto.replace(/[\s()-]/g, '')) ? fromBruto.replace(/[\s()-]/g, '') : null)
+    : normalizarTelefoneBR(fromBruto)
+  if (!fromNumber) return null
+  const base = (env.API_PUBLIC_URL?.trim() || 'https://api.ariessalessystems.app').replace(/\/+$/, '')
+  const webhookToken = env.LIGACAO_SINAL_WEBHOOK_TOKEN?.trim()
+    || createHmac('sha256', authToken).update('aries-ligacao-sinal-webhook').digest('hex').slice(0, 48)
+  return {
+    accountSid, authToken, fromNumber, webhookToken,
+    callbackUrl: `${base}${CALLBACK_TWILIO_CAMINHO}?token=${encodeURIComponent(webhookToken)}`,
+  }
+}
+
+export const provedorLigacaoSinal = (env: Record<string, string | undefined>): ProvedorLigacaoSinal =>
+  configTwilio(env) ? 'TWILIO' : 'MOCK'
+
+/** TwiML curto: se a pessoa atender o sinal, identifica o ARIES e desliga. */
+export const TWIML_LIGACAO_SINAL =
+  '<Response><Say language="pt-BR">Aqui é o ARIES, sinal de alerta. Confere teu WhatsApp e a Central Ultron.</Say><Hangup/></Response>'
+
+/** Corpo form-urlencoded do POST Calls.json (Timeout toca e desliga). */
+export function corpoChamadaTwilio(cfg: ConfigTwilio, destinoE164: string): URLSearchParams {
+  const corpo = new URLSearchParams()
+  corpo.set('To', destinoE164)
+  corpo.set('From', cfg.fromNumber)
+  corpo.set('Twiml', TWIML_LIGACAO_SINAL)
+  corpo.set('Timeout', String(TETOS_LIGACAO_SINAL.timeoutSegundos))
+  corpo.set('StatusCallback', cfg.callbackUrl)
+  corpo.set('StatusCallbackMethod', 'POST')
+  for (const evento of ['initiated', 'ringing', 'answered', 'completed']) {
+    corpo.append('StatusCallbackEvent', evento)
+  }
+  return corpo
+}
+
+/** Status do Twilio -> estado do sinal. Desconhecido = null (não inventa). */
+export function estadoDoStatusTwilio(status: string | null | undefined): EstadoLigacaoSinal | null {
+  switch ((status ?? '').trim().toLowerCase()) {
+    case 'queued': case 'initiated': return 'DISCANDO'
+    case 'ringing': return 'TOCANDO'
+    case 'in-progress': case 'answered': case 'completed': return 'ATENDIDA'
+    case 'busy': return 'OCUPADO'
+    case 'no-answer': case 'canceled': case 'cancelled': return 'NAO_ATENDIDA'
+    case 'failed': return 'FALHA'
+    default: return null
+  }
+}
+
+const ORDEM_ESTADO: Record<string, number> = {
+  DISCANDO: 1, TOCANDO: 2, NAO_ATENDIDA: 3, OCUPADO: 3, FALHA: 3, ATENDIDA: 4,
+  SIMULADA: 5, BLOQUEADA_TETO: 5, BLOQUEADA_KILLSWITCH: 5,
+}
+
+/** Webhook fora de ordem não regride estado; terminal não volta. */
+export function proximoEstadoLigacaoSinal(
+  atual: string, novo: EstadoLigacaoSinal,
+): EstadoLigacaoSinal {
+  if (ESTADOS_TERMINAIS.includes(atual as EstadoLigacaoSinal)) return atual as EstadoLigacaoSinal
+  return (ORDEM_ESTADO[novo] ?? 0) >= (ORDEM_ESTADO[atual] ?? 0) ? novo : (atual as EstadoLigacaoSinal)
+}
+
+/**
+ * Assinatura X-Twilio-Signature: HMAC-SHA1(base64) de URL + parâmetros
+ * ordenados concatenados. Comparação em tempo constante.
+ */
+export function assinaturaTwilioValida(
+  authToken: string, url: string, params: Record<string, string>, assinatura: string | null | undefined,
+): boolean {
+  if (!authToken || !assinatura) return false
+  const dados = url + Object.keys(params).sort().map(k => `${k}${params[k]}`).join('')
+  const esperada = createHmac('sha1', authToken).update(dados).digest('base64')
+  const a = Buffer.from(esperada)
+  const b = Buffer.from(assinatura.trim())
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+export const tokenWebhookValido = (esperado: string, recebido: unknown): boolean => {
+  if (!esperado || typeof recebido !== 'string' || !recebido) return false
+  const a = Buffer.from(esperado)
+  const b = Buffer.from(recebido)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+// ---------- Tetos ----------
+
+export interface ContadoresLigacaoSinal {
+  pessoaDia: number
+  totalDia: number
+  trialTotal: number
+  ultimoMesmoMotivoEm: Date | null
+}
+
+export type BloqueioLigacaoSinal =
+  | { bloqueado: false }
+  | { bloqueado: true; estado: 'BLOQUEADA_TETO'; teto: 'PESSOA_DIA' | 'TOTAL_DIA' | 'TRIAL_TOTAL' | 'INTERVALO'; erro: string }
+
+/**
+ * Tetos duros no código, avaliados antes de discar/simular. Trial só
+ * trava discagem real (Twilio); mock não consome trial, mas respeita
+ * pessoa/dia, total/dia e intervalo para o teste valer como ensaio.
+ */
+export function avaliarTetosLigacaoSinal(
+  contadores: ContadoresLigacaoSinal, provedor: ProvedorLigacaoSinal, agora: Date,
+): BloqueioLigacaoSinal {
+  if (contadores.pessoaDia >= TETOS_LIGACAO_SINAL.maxPessoaDia) {
+    return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'PESSOA_DIA', erro: `Teto de ${TETOS_LIGACAO_SINAL.maxPessoaDia} sinais por pessoa/dia atingido. Nada foi discado.` }
+  }
+  if (contadores.totalDia >= TETOS_LIGACAO_SINAL.maxTotalDia) {
+    return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'TOTAL_DIA', erro: `Teto de ${TETOS_LIGACAO_SINAL.maxTotalDia} sinais/dia no total atingido. Nada foi discado.` }
+  }
+  if (provedor === 'TWILIO' && contadores.trialTotal >= TETOS_LIGACAO_SINAL.maxTrialTotal) {
+    return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'TRIAL_TOTAL', erro: `Teto de ${TETOS_LIGACAO_SINAL.maxTrialTotal} sinais do trial atingido. Nada foi discado.` }
+  }
+  const ultimo = contadores.ultimoMesmoMotivoEm
+  if (ultimo && agora.getTime() - ultimo.getTime() < TETOS_LIGACAO_SINAL.intervaloMinimoMinutos * 60_000) {
+    return { bloqueado: true, estado: 'BLOQUEADA_TETO', teto: 'INTERVALO', erro: `Intervalo mínimo de ${TETOS_LIGACAO_SINAL.intervaloMinimoMinutos} minutos para a mesma pessoa/motivo. Nada foi discado.` }
+  }
+  return { bloqueado: false }
+}
+
+/** Início do dia em America/Belem (UTC-3, mesmo padrão do catálogo). */
+export function inicioDiaBelemSinal(agora: Date): Date {
+  const OFFSET = 3 * 3600e3
+  const local = new Date(agora.getTime() - OFFSET)
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + OFFSET)
+}
+
+/** Erro do provedor sem PII: sequências longas de dígitos viram máscara. */
+export const sanitizarErroProvedor = (texto: string) =>
+  texto.replace(/\+?\d[\d\s()-]{6,}\d/g, '**').slice(0, 300)

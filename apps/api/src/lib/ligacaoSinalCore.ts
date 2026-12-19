@@ -1,0 +1,321 @@
+// Ligação-sinal só equipe, só dono/Ultron (Doutrina ARIES v17).
+// Núcleo do serviço (sem Prisma, testável isolado): aplica kill-switch +
+// tetos duros + idempotência sob trava,
+// registra tudo (inclusive bloqueio) e só então simula (MOCK, padrão) ou
+// disca pelo Twilio quando a env completa existe. Sem env completa nunca
+// há ligação real nem custo; erro do provedor vira FALHA, sem retry.
+import { mascararNome } from './musePessoalCatalogo'
+import {
+  ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, TETOS_LIGACAO_SINAL, avaliarTetosLigacaoSinal,
+  configTwilio, corpoChamadaTwilio, estadoDoStatusTwilio, hashTelefoneSinal,
+  inicioDiaBelemSinal, killSwitchLigacaoSinal, mascararTelefoneSinal,
+  podeLigacaoSinalPelaPonte, proximoEstadoLigacaoSinal,
+  provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
+  type ConfigTwilio, type ContadoresLigacaoSinal, type EstadoLigacaoSinal,
+  type ProvedorLigacaoSinal,
+} from './ligacaoSinalRegras'
+
+export interface RegistroLigacaoSinal {
+  id: string
+  usuarioId: string
+  pessoaDestino: string
+  nomeDestino: string
+  telefoneMascarado: string
+  telefoneHash: string | null
+  motivo: string
+  provedor: string
+  estado: string
+  idempotenciaChave: string
+  custoEstimadoCentavos: number
+  provedorRefId: string | null
+  criadoPorPessoa: string
+  criadoPorPapel: string
+  detalhe: unknown
+  criadoEm: Date
+  atualizadoEm: Date
+}
+
+export interface DestinoLigacaoSinal {
+  pessoaDestino: string // vendedorId ou EQUIPE (dono)
+  nomeDestino: string
+  telefoneE164: string
+  fonteNumero: 'AGENTE_VINCULO' | 'ASSISTENTE_COMERCIAL'
+}
+
+export type ResultadoDestino =
+  | { ok: true; destino: DestinoLigacaoSinal }
+  | { ok: false; status: number; erro: string }
+
+/** Repositório injetável: produção usa Prisma; teste usa memória. */
+export interface RepoLigacaoSinal {
+  comTrava<T>(usuarioId: string, fn: (repo: RepoLigacaoSinal) => Promise<T>): Promise<T>
+  buscarPorIdempotencia(usuarioId: string, chave: string): Promise<RegistroLigacaoSinal | null>
+  lerConfigDesligada(usuarioId: string): Promise<boolean | null>
+  gravarConfigDesligada(usuarioId: string, desligada: boolean, atualizadoPor: string): Promise<void>
+  contadores(usuarioId: string, pessoaDestino: string, motivo: string, inicioDia: Date): Promise<ContadoresLigacaoSinal>
+  criar(dados: Omit<RegistroLigacaoSinal, 'id' | 'criadoEm' | 'atualizadoEm'>): Promise<RegistroLigacaoSinal>
+  atualizar(id: string, dados: Partial<Pick<RegistroLigacaoSinal, 'estado' | 'provedorRefId' | 'detalhe'>>): Promise<RegistroLigacaoSinal>
+  historico(usuarioId: string, limite: number): Promise<RegistroLigacaoSinal[]>
+  buscarPorProvedorRef(provedorRefId: string): Promise<RegistroLigacaoSinal | null>
+}
+
+export interface DepsLigacaoSinal {
+  repo: RepoLigacaoSinal
+  resolverDestino: (usuarioId: string, pessoaId: string) => Promise<ResultadoDestino>
+  env: Record<string, string | undefined>
+  agora: () => Date
+  fetchFn: typeof fetch
+}
+
+export type ResultadoAcaoSinal =
+  | { ok: true; status: number; dados: Record<string, unknown> }
+  | { ok: false; status: number; erro: string }
+
+const dtoSinal = (r: RegistroLigacaoSinal) => ({
+  id: r.id,
+  pessoaDestino: r.pessoaDestino,
+  nomeDestino: mascararNome(r.nomeDestino),
+  telefoneMascarado: r.telefoneMascarado,
+  motivo: r.motivo,
+  provedor: r.provedor,
+  estado: r.estado,
+  custoEstimadoCentavos: r.custoEstimadoCentavos,
+  provedorRefId: r.provedorRefId,
+  detalhe: r.detalhe ?? null,
+  criadoEm: r.criadoEm,
+  atualizadoEm: r.atualizadoEm,
+})
+
+const detalheBase = (destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal) => ({
+  fonteNumero: destino.fonteNumero,
+  simulado: provedor === 'MOCK',
+  timeoutSegundos: TETOS_LIGACAO_SINAL.timeoutSegundos,
+})
+
+async function discarTwilio(
+  cfg: ConfigTwilio, destinoE164: string, fetchFn: typeof fetch,
+): Promise<{ ok: true; refId: string | null; estado: EstadoLigacaoSinal } | { ok: false; erro: string; codigo: string | null }> {
+  try {
+    const resposta = await fetchFn(
+      `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Calls.json`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: corpoChamadaTwilio(cfg, destinoE164).toString(),
+        signal: AbortSignal.timeout(15_000),
+      },
+    )
+    const corpo = (await resposta.json().catch(() => ({}))) as Record<string, unknown>
+    if (!resposta.ok) {
+      const mensagem = typeof corpo.message === 'string' ? corpo.message : `Twilio respondeu HTTP ${resposta.status}.`
+      return { ok: false, erro: sanitizarErroProvedor(mensagem), codigo: corpo.code != null ? String(corpo.code) : null }
+    }
+    return {
+      ok: true,
+      refId: typeof corpo.sid === 'string' ? corpo.sid : null,
+      estado: estadoDoStatusTwilio(typeof corpo.status === 'string' ? corpo.status : null) ?? 'DISCANDO',
+    }
+  } catch (e) {
+    return { ok: false, erro: sanitizarErroProvedor(e instanceof Error ? e.message : 'Falha de rede ao falar com o Twilio.'), codigo: null }
+  }
+}
+
+/**
+ * Dispara (ou simula/bloqueia) um sinal. Ordem das travas: papel do dono,
+ * entrada estrita, destino só equipe com número vinculado, idempotência,
+ * kill-switch, tetos — tudo registrado; discagem só no fim e só Twilio
+ * com env completa.
+ */
+export async function dispararLigacaoSinal(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  body: unknown,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Ligação-sinal só a chave do dono (Ultron) dispara. O agente da pessoa não dispara ligação.' }
+  }
+  const entrada = validarEntradaLigacaoSinal(body)
+  if (!entrada.ok) return { ok: false, status: 400, erro: entrada.erro }
+  const { pessoaId, motivo, idempotenciaChave } = entrada.dados
+
+  const resolvido = await deps.resolverDestino(ctx.usuarioId, pessoaId)
+  if (!resolvido.ok) return resolvido
+  const destino = resolvido.destino
+  const agora = deps.agora()
+  const provedor = provedorLigacaoSinal(deps.env)
+  const cfgTwilio = configTwilio(deps.env)
+
+  type Decisao =
+    | { tipo: 'existente'; registro: RegistroLigacaoSinal }
+    | { tipo: 'conflito' }
+    | { tipo: 'registrado'; registro: RegistroLigacaoSinal; discar: boolean }
+
+  const decisao = await deps.repo.comTrava<Decisao>(ctx.usuarioId, async repo => {
+    const existente = await repo.buscarPorIdempotencia(ctx.usuarioId, idempotenciaChave)
+    if (existente) {
+      const mesmoPedido = existente.pessoaDestino === destino.pessoaDestino && existente.motivo === motivo
+      return mesmoPedido ? { tipo: 'existente', registro: existente } : { tipo: 'conflito' }
+    }
+    const base = {
+      usuarioId: ctx.usuarioId,
+      pessoaDestino: destino.pessoaDestino,
+      nomeDestino: destino.nomeDestino,
+      telefoneMascarado: mascararTelefoneSinal(destino.telefoneE164),
+      telefoneHash: hashTelefoneSinal(destino.telefoneE164, deps.env.LIGACAO_SINAL_HASH_SEGREDO),
+      motivo,
+      provedor,
+      idempotenciaChave,
+      custoEstimadoCentavos: 0,
+      provedorRefId: null,
+      criadoPorPessoa: 'EQUIPE',
+      criadoPorPapel: 'DONO',
+    }
+    const kill = killSwitchLigacaoSinal(deps.env, await repo.lerConfigDesligada(ctx.usuarioId))
+    if (kill.desligada) {
+      const registro = await repo.criar({
+        ...base, estado: 'BLOQUEADA_KILLSWITCH',
+        detalhe: { ...detalheBase(destino, provedor), killSwitchFonte: kill.fonte },
+      })
+      return { tipo: 'registrado', registro, discar: false }
+    }
+    const contadores = await repo.contadores(
+      ctx.usuarioId, destino.pessoaDestino, motivo, inicioDiaBelemSinal(agora),
+    )
+    const teto = avaliarTetosLigacaoSinal(contadores, provedor, agora)
+    if (teto.bloqueado) {
+      const registro = await repo.criar({
+        ...base, estado: teto.estado,
+        detalhe: { ...detalheBase(destino, provedor), teto: teto.teto, contadores: { pessoaDia: contadores.pessoaDia, totalDia: contadores.totalDia, trialTotal: contadores.trialTotal } },
+      })
+      return { tipo: 'registrado', registro, discar: false }
+    }
+    if (provedor === 'MOCK') {
+      const registro = await repo.criar({
+        ...base, estado: 'SIMULADA',
+        detalhe: { ...detalheBase(destino, provedor), aviso: 'Mock: nenhuma ligação real foi feita e nenhum custo foi gerado.' },
+      })
+      return { tipo: 'registrado', registro, discar: false }
+    }
+    // Twilio: registra DISCANDO sob a trava (conta para os tetos) e disca
+    // fora dela; o webhook de status atualiza o estado depois.
+    const registro = await repo.criar({
+      ...base, estado: 'DISCANDO', detalhe: detalheBase(destino, provedor),
+    })
+    return { tipo: 'registrado', registro, discar: true }
+  })
+
+  if (decisao.tipo === 'conflito') {
+    return { ok: false, status: 409, erro: 'idempotenciaChave já usada para outra pessoa/motivo. Use uma chave nova para um sinal novo.' }
+  }
+  if (decisao.tipo === 'existente') {
+    return { ok: true, status: 200, dados: { ...dtoSinal(decisao.registro), idempotente: true, aviso: 'Chave de idempotência repetida: nenhum sinal novo foi disparado.' } }
+  }
+
+  let registro = decisao.registro
+  if (decisao.discar && cfgTwilio) {
+    const chamada = await discarTwilio(cfgTwilio, destino.telefoneE164, deps.fetchFn)
+    registro = chamada.ok
+      ? await deps.repo.atualizar(registro.id, { estado: chamada.estado, provedorRefId: chamada.refId })
+      : await deps.repo.atualizar(registro.id, {
+          estado: 'FALHA',
+          detalhe: { ...detalheBase(destino, provedor), erroProvedor: chamada.erro, codigoProvedor: chamada.codigo, retryAutomatico: false },
+        })
+  }
+  const bloqueado = registro.estado.startsWith('BLOQUEADA_')
+  return {
+    ok: true,
+    status: bloqueado ? 200 : 201,
+    dados: {
+      ...dtoSinal(registro),
+      idempotente: false,
+      aviso: registro.estado === 'SIMULADA'
+        ? 'Sinal SIMULADO (mock): nenhuma ligação real, custo zero. Ligação real grátis exige conta Twilio trial verificada e envs configuradas.'
+        : bloqueado
+          ? 'Sinal bloqueado e registrado; nada foi discado.'
+          : registro.estado === 'FALHA'
+            ? 'Provedor falhou; registrado como FALHA, sem retry automático.'
+            : 'Sinal discado para pessoa da equipe. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.',
+    },
+  }
+}
+
+/** Status + histórico (só dono): kill-switch, provedor, tetos e últimos sinais. */
+export async function statusLigacaoSinal(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  limite: number,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Status/histórico de ligação-sinal só a chave do dono (Ultron) lê.' }
+  }
+  const agora = deps.agora()
+  const [configDesligada, contadores, historico] = await Promise.all([
+    deps.repo.lerConfigDesligada(ctx.usuarioId),
+    deps.repo.contadores(ctx.usuarioId, '', '', inicioDiaBelemSinal(agora)),
+    deps.repo.historico(ctx.usuarioId, limite),
+  ])
+  const kill = killSwitchLigacaoSinal(deps.env, configDesligada)
+  const provedor = provedorLigacaoSinal(deps.env)
+  return {
+    ok: true, status: 200,
+    dados: {
+      provedorAtivo: provedor,
+      twilioConfigurado: provedor === 'TWILIO',
+      aviso: provedor === 'MOCK'
+        ? 'Mock ativo: simula e registra, zero ligação real e zero custo. Twilio só ativa com TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_FROM_NUMBER completos.'
+        : 'Twilio configurado: sinais discam de verdade só para a equipe, dentro dos tetos.',
+      killSwitch: { desligada: kill.desligada, fonte: kill.fonte, configDesligada: configDesligada ?? false },
+      tetos: {
+        maxPessoaDia: TETOS_LIGACAO_SINAL.maxPessoaDia,
+        maxTotalDia: TETOS_LIGACAO_SINAL.maxTotalDia,
+        maxTrialTotal: TETOS_LIGACAO_SINAL.maxTrialTotal,
+        intervaloMinimoMinutos: TETOS_LIGACAO_SINAL.intervaloMinimoMinutos,
+        timeoutSegundos: TETOS_LIGACAO_SINAL.timeoutSegundos,
+      },
+      contadores: { totalDia: contadores.totalDia, trialTotal: contadores.trialTotal },
+      historico: historico.map(dtoSinal),
+    },
+  }
+}
+
+/** Liga/desliga o kill-switch persistido (só dono). Env desligada vence. */
+export async function definirKillSwitchLigacaoSinal(
+  ctx: { usuarioId: string; pessoaChave: string; papel: string },
+  body: unknown,
+  deps: DepsLigacaoSinal,
+): Promise<ResultadoAcaoSinal> {
+  if (!podeLigacaoSinalPelaPonte(ctx.papel, ctx.pessoaChave)) {
+    return { ok: false, status: 403, erro: 'Kill-switch de ligação-sinal só a chave do dono (Ultron) mexe.' }
+  }
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (typeof b.desligada !== 'boolean' || Object.keys(b).some(k => k !== 'desligada')) {
+    return { ok: false, erro: 'Informe { "desligada": true|false }.', status: 400 }
+  }
+  await deps.repo.gravarConfigDesligada(ctx.usuarioId, b.desligada, 'EQUIPE')
+  const kill = killSwitchLigacaoSinal(deps.env, b.desligada)
+  return {
+    ok: true, status: 200,
+    dados: {
+      killSwitch: { desligada: kill.desligada, fonte: kill.fonte, configDesligada: b.desligada },
+      aviso: kill.fonte === 'ENV'
+        ? 'Env LIGACAO_SINAL_DESLIGADA/LIGACAO_SINAL_ATIVA está bloqueando: a config foi gravada, mas o bloqueio do ambiente vence até a env mudar.'
+        : b.desligada ? 'Ligação-sinal desligada: novos sinais viram BLOQUEADA_KILLSWITCH.' : 'Ligação-sinal ligada (mock sem env Twilio completa).',
+    },
+  }
+}
+
+/** Webhook de status do Twilio: atualiza o estado sem regredir. */
+export async function atualizarStatusTwilioSinal(
+  callSid: string, statusTwilio: string, deps: Pick<DepsLigacaoSinal, 'repo'>,
+): Promise<{ ok: boolean; estado?: string }> {
+  const novo = estadoDoStatusTwilio(statusTwilio)
+  if (!callSid || !novo) return { ok: false }
+  const registro = await deps.repo.buscarPorProvedorRef(callSid)
+  if (!registro || registro.provedor !== 'TWILIO') return { ok: false }
+  const estado = proximoEstadoLigacaoSinal(registro.estado, novo)
+  if (estado !== registro.estado) await deps.repo.atualizar(registro.id, { estado })
+  return { ok: true, estado }
+}
