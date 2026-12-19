@@ -225,10 +225,11 @@ test('v17 Twilio sem env completa não ativa; com env disca via fetch falso e we
   assert.equal(provedorLigacaoSinal(env), 'TWILIO')
   const cfg = configTwilio(env)!
   const corpo = corpoChamadaTwilio(cfg, '+5591987654321')
-  assert.equal(corpo.get('Timeout'), '12')
-  // Trial recusa TwiML inline: vai por Url pública, sem parâmetro Twiml.
+  // Trial só aceita To + Url de template Twilio + StatusCallback.
+  assert.equal(corpo.get('Timeout'), null)
+  assert.equal(corpo.get('From'), null)
   assert.equal(corpo.get('Twiml'), null)
-  assert.match(corpo.get('Url') ?? '', /ligacao-sinal\/twilio\/twiml$/)
+  assert.equal(corpo.get('Url'), 'https://webhooks.twilio.com/v1/Voice/Template/voice_text_to_speech')
   assert.match(corpo.get('StatusCallback') ?? '', /ligacao-sinal\/twilio\/status\?token=/)
 
   const { repo, registros } = repoMemoria()

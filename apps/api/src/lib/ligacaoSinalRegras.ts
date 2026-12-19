@@ -194,18 +194,21 @@ export const TWIML_LIGACAO_SINAL =
   '<Response><Say language="pt-BR">Aqui é o ARIES, sinal de alerta. Confere teu WhatsApp e a Central Ultron.</Say><Hangup/></Response>'
 
 /**
- * Corpo form-urlencoded do POST Calls.json (Timeout toca e desliga).
- * TwiML vai por Url pública, nunca inline: a conta trial recusa o
- * parâmetro Twiml ("limited parameter access", erro 0).
+ * Corpo form-urlencoded do POST Calls.json.
+ * Conta trial (doc Twilio "Try out Voice"): só aceita `to`, a Url de um
+ * template TwiML da própria Twilio e `statusCallback` — From, Timeout,
+ * Method, StatusCallbackEvent e Twiml inline retornam erro 0
+ * ("limited parameter access"), confirmado em produção 19/12/2026.
+ * O número de origem é o trial atribuído pela Twilio ao destinatário
+ * verificado; sem Timeout, o toque segue o padrão da Twilio.
  */
+export const TWILIO_TEMPLATE_VOZ_URL =
+  'https://webhooks.twilio.com/v1/Voice/Template/voice_text_to_speech'
+
 export function corpoChamadaTwilio(cfg: ConfigTwilio, destinoE164: string): URLSearchParams {
   const corpo = new URLSearchParams()
   corpo.set('To', destinoE164)
-  corpo.set('From', cfg.fromNumber)
-  corpo.set('Url', cfg.twimlUrl)
-  corpo.set('Timeout', String(TETOS_LIGACAO_SINAL.timeoutSegundos))
-  // Corpo mínimo: a conta trial recusa parâmetros além do essencial
-  // ("limited parameter access") — sem Method/StatusCallbackEvent.
+  corpo.set('Url', TWILIO_TEMPLATE_VOZ_URL)
   corpo.set('StatusCallback', cfg.callbackUrl)
   return corpo
 }
