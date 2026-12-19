@@ -21,6 +21,7 @@ import {
 import { escritasPonteMuse, operacoesPonteMuse } from './musePessoalOpenApi'
 import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSocial'
 import { pendenciaDaVenda } from './musePessoalCrm'
+import { agregarDemandaEstoque, normalizarModelo } from './modeloNormalizacao'
 import {
   codificarCursorHistorico, filtroCursorHistorico, previaUrlConversa,
   sequenciaAtualPonte, type CursorHistorico,
@@ -1126,17 +1127,68 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
   const porModelo = await prisma.smMotoEstoque.groupBy({
     by: ['modelo', 'situacao'], where: { usuarioId: ctx.usuarioId, situacao: { not: 'VENDIDA' } }, _count: { _all: true },
   })
+  // Qualidade do cadastro: só contagens. Placa é selecionada para contar
+  // presença e nunca sai daqui (valor não vai para a IA, regra da ficha).
+  const cadastro = await prisma.smMotoEstoque.findMany({
+    where: { usuarioId: ctx.usuarioId, situacao: { not: 'VENDIDA' } },
+    select: { modelo: true, ano: true, placa: true },
+  })
+  const anoLimite = new Date().getFullYear() + 1
+  const qualidadeCadastro = {
+    total: cadastro.length,
+    semPlaca: cadastro.filter(m => !m.placa).length,
+    anoAusenteOuInvalido: cadastro.filter(m => m.ano == null || m.ano < 1980 || m.ano > anoLimite).length,
+    modeloForaDaLista: cadastro.filter(m => !normalizarModelo(m.modelo).canonico).length,
+  }
+  // Demanda × estoque (auditoria 19/12/2026 item 11): leads abertos do
+  // período por modelo normalizado contra unidades DISPONIVEL. Social
+  // Media não vê CRM: para esse papel continua sem_dados declarado.
+  const disponiveisBruto = porModelo
+    .filter(m => m.situacao === 'DISPONIVEL')
+    .map(m => ({ modelo: m.modelo, quantidade: m._count._all }))
+  let demandaSemEstoque: unknown
+  if (ctx.papel === 'SOCIAL_MEDIA') {
+    demandaSemEstoque = semDados('Demanda de leads é dado de CRM, fora do acesso Social Media.')
+  } else {
+    const demandaBruta = await prisma.lead.groupBy({
+      by: ['modeloInteresse'],
+      where: {
+        usuarioId: ctx.usuarioId,
+        estagio: { notIn: ['FECHADO', 'PERDIDO'] },
+        criadoEm: { gte: p.periodo.de, lte: p.periodo.ate },
+        ...(ctx.escopoDados === 'PROPRIO' ? whereLeadPessoa(ctx.vendedorId) : {}),
+      } as never,
+      _count: { _all: true },
+    })
+    const demanda = agregarDemandaEstoque(
+      demandaBruta.map(d => ({ modelo: d.modeloInteresse, quantidade: d._count._all })),
+      disponiveisBruto,
+    )
+    demandaSemEstoque = {
+      estado: 'ok' as const,
+      periodo: { de: p.periodo.de, ate: p.periodo.ate },
+      ...demanda,
+      nota: 'Só modelo inequívoco classifica (lista fechada/aliases); ambíguo e texto livre ficam em naoClassificados, sem casamento inventado.',
+    }
+  }
   return {
-    resumo: { disponiveisPorModelo: porModelo.map(m => ({ modelo: m.modelo, situacao: m.situacao, quantidade: m._count._all })) },
+    resumo: {
+      disponiveisPorModelo: porModelo.map(m => ({
+        modelo: m.modelo, modeloCanonico: normalizarModelo(m.modelo).canonico,
+        situacao: m.situacao, quantidade: m._count._all,
+      })),
+      qualidadeCadastro,
+    },
     motos: {
       itens: pagina.itens.map(m => ({
-        id: m.id, modelo: m.modelo, marca: m.marca, ano: m.ano, cor: m.cor, versao: m.versao, km: m.km,
+        id: m.id, modelo: m.modelo, modeloCanonico: normalizarModelo(m.modelo).canonico,
+        marca: m.marca, ano: m.ano, cor: m.cor, versao: m.versao, km: m.km,
         cilindrada: m.cilindrada, precoFaixa: ctx.papel === 'SOCIAL_MEDIA' ? null : faixaMonetaria(m.preco), situacao: m.situacao,
         diasParada: diasEntre(m.entradaEm), destaques: m.destaques, enviosWhatsapp: m.enviosWhatsapp,
       })),
       temMais: pagina.temMais, proximoCursor: pagina.proximoCursor,
     },
-    demandaSemEstoque: semDados('Modelo pedido × estoque depende de normalização de modelo ainda inexistente.'),
+    demandaSemEstoque,
   }
 }
 
