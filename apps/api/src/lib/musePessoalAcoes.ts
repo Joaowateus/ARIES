@@ -30,14 +30,17 @@ import {
   tokenPreviaMidia, verificarTokenPreviaMidia,
 } from './musePessoalPreviaMidia'
 import {
-  avaliarEscopoSeguro, avaliarRespostaAutomatica, relogioNaPolitica,
+  avaliarEscopoSeguro, avaliarRespostaAutomatica, estadoExecucaoRespostaAuto,
+  relogioNaPolitica, validarAtivacaoGlobalRespostaAuto,
   validarPoliticaRespostaAuto, validarRespostaAutomatica,
 } from './respostaAutomaticaRegras'
 import {
-  avisarRespostaAutomatica, concluirClaim, contagensRespostaAuto,
-  definirKillSwitchRespostaAuto, definirPoliticaRespostaAuto,
-  lerPoliticaRespostaAuto, listarPoliticasRespostaAuto, reivindicarResposta,
-  saudeSessaoDaPessoa, sessaoSaudavel, type PoliticaLinha,
+  ativarRespostaAutomaticaTodos, avisarRespostaAutomatica, concluirClaim,
+  contagensRespostaAuto, definirKillSwitchRespostaAuto,
+  definirPoliticaRespostaAuto, lerPoliticaRespostaAuto,
+  listarPoliticasRespostaAuto, reconciliarPendenteAtivacao,
+  reivindicarResposta, saudeSessaoDaPessoa, sessaoSaudavel,
+  type PoliticaLinha,
 } from './respostaAutomatica'
 
 export interface ResultadoAcao { ok: boolean; status: number; erro?: string; dados?: Record<string, unknown> }
@@ -80,7 +83,7 @@ async function conversaAlvoEnvio(ctx: CtxPonte, leadId: string | null, conversaI
  * emite token assinado pelo servidor (15 min, uso único no envio),
  * amarrado ao hash do conteúdo exato. Sem token, envio é recusado.
  */
-/** Vínculo da aprovação automática (v24): política opt-in + gatilho. Só o
+/** Vínculo da aprovação automática (v24/v25): política registrada + gatilho. Só o
  *  serviço de resposta automática passa isto (interno, nunca do body). */
 export interface VinculoRespostaAutomatica {
   politicaId: string
@@ -821,10 +824,13 @@ export async function sanearWhatsappAgente(ctx: CtxPonte, body: unknown): Promis
   }
 }
 
-// ---------- Resposta comercial automática (Doutrina v24) ----------
-// O agente pessoal responde sozinho SOMENTE com política opt-in da dona
-// registrada no servidor, sessão comercial saudável, horário/tetos,
-// kill-switch desligado, sem opt-out e no escopo seguro. Aprovação de
+// ---------- Resposta comercial automática (Doutrina v25, base v24) ----------
+// O agente pessoal responde sozinho SOMENTE com política registrada no
+// servidor — global do dono p/ todos com WhatsApp comercial (v25, sem
+// autorização individual, inclusive o João) ou opt-in da própria pessoa
+// (v24) —, sessão comercial saudável (stale = ativa mas pendente, não
+// executa nem finge saudável), horário/tetos, kill-switch desligado, sem
+// opt-out e no escopo seguro. Aprovação de
 // cada envio é automática e amarrada (token v23 + política/versão +
 // mensagem-gatilho + hash); claim único coordena com o robô interno
 // (um responde só) e toda resposta/escalação avisa agente pessoal/Central.
@@ -838,6 +844,8 @@ const dtoPoliticaRespostaAuto = (p: PoliticaLinha | null) => p ? {
   tetoHora: p.tetoHora, tetoDia: p.tetoDia, tetoConversaDia: p.tetoConversaDia,
   autorizadoEm: p.autorizadoEm, autorizadoPor: p.autorizadoPor,
   canalAutorizacao: p.canalAutorizacao, evidenciaRef: p.evidenciaRef,
+  origemAutorizacao: p.canalAutorizacao === 'DONO_GLOBAL' ? 'DONO_GLOBAL'
+    : p.canalAutorizacao ? 'OPT_IN_PESSOA' : null,
   revogadoEm: p.revogadoEm, versao: p.versao, atualizadoEm: p.atualizadoEm,
 } : null
 
@@ -848,11 +856,12 @@ const dtoSessaoRespostaAuto = (s: Awaited<ReturnType<typeof saudeSessaoDaPessoa>
   idadeUltimoEventoMin: s.saude?.idadeUltimoEventoMin ?? null,
   alerta: s.saude?.alerta ?? null,
   saudavelParaAtivar: sessaoSaudavel(s),
+  saudavelParaExecutar: sessaoSaudavel(s),
 })
 
-/** Pessoa alvo: vendedora só a si mesma; dono informa pessoaId. */
+/** Pessoa alvo: quem vende (vendedora/supervisor) só a si; dono informa pessoaId. */
 function pessoaAlvoRespostaAuto(ctx: CtxPonte, pessoaId: string | null): string | null {
-  if (ctx.papel === 'VENDEDOR') {
+  if (ctx.papel === 'VENDEDOR' || ctx.papel === 'SUPERVISOR') {
     if (!ctx.vendedorId) return null
     if (pessoaId && pessoaId !== ctx.vendedorId) return null
     return ctx.vendedorId
@@ -868,12 +877,12 @@ export async function statusRespostaAutomaticaAgente(
     const politicas = await listarPoliticasRespostaAuto(ctx.usuarioId)
     return { ok: true, status: 200, dados: {
       politicas: politicas.map(dtoPoliticaRespostaAuto),
-      aviso: 'Política por pessoa; sem política ativa, nada responde sozinho. GET com ?pessoaId= traz sessão/claims da pessoa.',
+      aviso: 'Política por pessoa (global do dono v25 ou opt-in v24); ativa com pendenteAtivacao não executa até a sessão ficar saudável. GET com ?pessoaId= traz sessão/claims da pessoa. POST /ativar-todos (só dono) ativa todos com WhatsApp comercial.',
     } }
   }
   const pessoa = pessoaAlvoRespostaAuto(ctx, pessoaId)
-  if (!pessoa) return erro(403, 'Resposta automática é por pessoa: vendedora só a própria política; dono informe pessoaId.')
-  const [politica, sessao, claims] = await Promise.all([
+  if (!pessoa) return erro(403, 'Resposta automática é por pessoa: vendedora/supervisor só a própria política; dono informe pessoaId.')
+  const [politicaLida, sessao, claims] = await Promise.all([
     lerPoliticaRespostaAuto(ctx.usuarioId, pessoa),
     saudeSessaoDaPessoa(ctx.usuarioId, pessoa),
     prisma.respostaAutomaticaClaim.findMany({
@@ -885,13 +894,20 @@ export async function statusRespostaAutomaticaAgente(
       },
     }).catch(() => []),
   ])
+  const politica = await reconciliarPendenteAtivacao(politicaLida, sessaoSaudavel(sessao))
+  const estadoExecucao = estadoExecucaoRespostaAuto(politica, sessaoSaudavel(sessao))
   return { ok: true, status: 200, dados: {
     pessoa, politica: dtoPoliticaRespostaAuto(politica),
     sessao: dtoSessaoRespostaAuto(sessao), claims,
-    podeAtivar: sessaoSaudavel(sessao),
-    aviso: politica?.ativo
-      ? 'Ativa dentro de horário/tetos/escopo seguro; robô interno cede no horário da política.'
-      : 'Inativa: ativar exige opt-in expresso da dona + sessão comercial saudável.',
+    podeAtivar: true, podeExecutarAgora: estadoExecucao === 'EXECUTANDO',
+    estadoExecucao,
+    aviso: estadoExecucao === 'EXECUTANDO'
+      ? 'Ativa e executando dentro de horário/tetos/escopo seguro; robô interno cede no horário da política.'
+      : estadoExecucao === 'PENDENTE_SESSAO'
+        ? 'Política ATIVA, execução pendente de sessão saudável (stale/caída não finge saudável): nada responde sozinho e o robô interno não cede até a sessão voltar.'
+        : estadoExecucao === 'KILL_SWITCH'
+          ? 'Kill-switch ligado: nada responde sozinho até liberar.'
+          : 'Inativa/sem política: dono ativa todos em POST /ativar-todos (v25) ou a pessoa registra opt-in (v24).',
   } }
 }
 
@@ -901,8 +917,11 @@ export async function definirPoliticaRespostaAutomaticaAgente(
   if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver. Peça ao gestor para liberar a edição.')
   const v = validarPoliticaRespostaAuto(body)
   if (!v.ok) return erro(400, v.erro)
+  if (v.dados.autorizacaoDono && !(ctx.papel === 'DONO' && ctx.pessoaChave === 'EQUIPE')) {
+    return erro(403, 'AUTORIZACAO_DONO_EXIGIDA: política do dono (DONO_GLOBAL) só pela chave do dono/Ultron; agente de pessoa não se autoautoriza em nome do dono.')
+  }
   const pessoa = pessoaAlvoRespostaAuto(ctx, v.dados.pessoaId)
-  if (!pessoa) return erro(403, 'Vendedora só define a própria política; dono informe pessoaId da dona do número.')
+  if (!pessoa) return erro(403, 'Vendedora/supervisor só define a própria política; dono informe pessoaId da dona do número.')
   const alvo = await prisma.vendedor.findFirst({
     where: { id: pessoa, usuarioId: ctx.usuarioId, ativo: true }, select: { id: true },
   }).catch(() => null)
@@ -914,10 +933,10 @@ export async function definirPoliticaRespostaAutomaticaAgente(
     await avisarRespostaAutomatica({
       usuarioId: ctx.usuarioId, pessoa, conversaId: '-', claimId: null,
       estado: 'POLITICA',
-      detalhe: r.politica.ativo
-        ? 'Política de resposta automática ATIVADA com opt-in registrado e sessão saudável.'
-        : r.politica.pendenteAtivacao
-          ? 'Opt-in registrado, política pronta mas NÃO ativada: sessão comercial não saudável.'
+      detalhe: r.politica.ativo && r.politica.pendenteAtivacao
+        ? `Política de resposta automática ATIVA (${r.politica.canalAutorizacao === 'DONO_GLOBAL' ? 'política global do dono, sem autorização individual' : 'opt-in registrado'}), execução PENDENTE de sessão saudável: sessão stale/caída não finge saudável e nada responde sozinho até voltar.`
+        : r.politica.ativo
+          ? `Política de resposta automática ATIVADA (${r.politica.canalAutorizacao === 'DONO_GLOBAL' ? 'política global do dono, sem autorização individual' : 'opt-in registrado'}) com sessão saudável.`
           : 'Política de resposta automática registrada inativa/desativada.',
     }).catch(() => undefined)
   }
@@ -931,13 +950,66 @@ export async function definirPoliticaRespostaAutomaticaAgente(
     : { ok: false, status: r.status, erro: r.erro, dados }
 }
 
+/**
+ * Política global do dono (v25): ativa a resposta automática para TODOS os
+ * usuários ativos com WhatsApp comercial — inclusive o próprio João — sem
+ * autorização individual de cada pessoa. Só a chave do dono/Ultron.
+ * Idempotente (repetir sem mudança não grava nem reavisa), auditado por
+ * pessoa (autorizadoPor=EQUIPE, canal=DONO_GLOBAL, evidenciaRef do lote),
+ * preserva kill-switch/horário/tetos existentes e avisa agente pessoal +
+ * Central de quem mudou. Sessão stale entra ativa mas pendenteAtivacao.
+ */
+export async function ativarTodosRespostaAutomaticaAgente(
+  ctx: CtxPonte, body: unknown,
+): Promise<ResultadoAcao> {
+  if (!(ctx.papel === 'DONO' && ctx.pessoaChave === 'EQUIPE')) {
+    return erro(403, 'AUTORIZACAO_DONO_EXIGIDA: ativar a resposta automática para todos é política do dono — só a chave do dono/Ultron, nunca agente de pessoa.')
+  }
+  const v = validarAtivacaoGlobalRespostaAuto(body)
+  if (!v.ok) return erro(400, v.erro)
+  const pessoas = await ativarRespostaAutomaticaTodos({
+    usuarioId: ctx.usuarioId, autorizadoPor: ctx.pessoaChave, entrada: v.dados,
+  })
+  for (const item of pessoas.filter(i => i.alterado)) {
+    await avisarRespostaAutomatica({
+      usuarioId: ctx.usuarioId, pessoa: item.pessoa, conversaId: '-', claimId: null,
+      estado: 'POLITICA',
+      detalhe: item.estadoExecucao === 'PENDENTE_SESSAO'
+        ? 'Política global do dono ATIVOU a resposta automática neste número (sem autorização individual), mas a execução está PENDENTE de sessão saudável: sessão stale/caída não finge saudável, robô interno não cede e nada responde sozinho até a sessão voltar. Avise a pessoa.'
+        : item.estadoExecucao === 'KILL_SWITCH'
+          ? 'Política global do dono ATIVOU a resposta automática neste número (sem autorização individual), mas o kill-switch continua ligado: nada responde sozinho até liberar. Avise a pessoa.'
+          : 'Política global do dono ATIVOU a resposta automática neste número (sem autorização individual), sessão saudável: agente responde sozinho em horário/tetos/escopo seguro, opt-out barra, aviso a cada resposta/escalação. Avise a pessoa.',
+    }).catch(() => undefined)
+  }
+  const contar = (estado: string) => pessoas.filter(i => i.estadoExecucao === estado).length
+  return { ok: true, status: 200, dados: {
+    autorizadoPor: ctx.pessoaChave, canalAutorizacao: 'DONO_GLOBAL',
+    idempotenciaChave: v.dados.idempotenciaChave,
+    resumo: {
+      totalComWhatsappComercial: pessoas.length,
+      ativas: pessoas.filter(i => i.politica.ativo).length,
+      executando: contar('EXECUTANDO'),
+      pendentesSessao: contar('PENDENTE_SESSAO'),
+      killSwitch: contar('KILL_SWITCH'),
+      alteradas: pessoas.filter(i => i.alterado).length,
+      inalteradas: pessoas.filter(i => !i.alterado).length,
+    },
+    pessoas: pessoas.map(i => ({
+      pessoa: i.pessoa, alterado: i.alterado, estadoExecucao: i.estadoExecucao,
+      politica: dtoPoliticaRespostaAuto(i.politica),
+      sessao: dtoSessaoRespostaAuto(i.sessao),
+    })),
+    aviso: 'Política do dono ativa para todos com WhatsApp comercial, sem autorização individual. Execução só com sessão saudável (pendenteAtivacao honesto), horário/tetos/kill-switch/opt-out/escopo seguro/claim preservados; repetir o lote sem mudança é idempotente.',
+  } }
+}
+
 export async function killSwitchRespostaAutomaticaAgente(
   ctx: CtxPonte, body: unknown,
 ): Promise<ResultadoAcao> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   if (typeof b.ligado !== 'boolean') return erro(400, 'Informe ligado: true (parar agora) ou false (liberar o kill-switch; política continua como estava).')
   const pessoa = pessoaAlvoRespostaAuto(ctx, textoLimpo(b.pessoaId, 40))
-  if (!pessoa) return erro(403, 'Vendedora só no próprio kill-switch; dono informe pessoaId.')
+  if (!pessoa) return erro(403, 'Vendedora/supervisor só no próprio kill-switch; dono informe pessoaId.')
   const politica = await definirKillSwitchRespostaAuto({
     usuarioId: ctx.usuarioId, pessoa, ligado: b.ligado,
   })
@@ -955,26 +1027,49 @@ export async function killSwitchRespostaAutomaticaAgente(
 }
 
 /**
- * Responder automaticamente a uma mensagem do cliente. Só a chave da
- * própria vendedora (agente pessoal dela), só conversa da carteira dela,
- * só gatilho que é a última mensagem do cliente sem resposta nossa depois.
+ * Responder automaticamente a uma mensagem do cliente. Só o agente pessoal
+ * da própria pessoa (vendedora/supervisor com a chave dela), só conversa da
+ * carteira dela, só gatilho que é a última mensagem do cliente sem resposta
+ * nossa depois. Exceção v25 p/ o próprio João: a chave do dono/Ultron é o
+ * agente pessoal dele, então responde automático SÓ no número dele mesmo —
+ * vínculo comprovado no servidor (vendedor com papel DONO ou mesmo e-mail
+ * do dono da loja), nunca em nome de Ellen/Naiza/qualquer outra pessoa.
  */
 export async function responderAutomaticoWhatsappAgente(
   ctx: CtxPonte, body: unknown,
 ): Promise<ResultadoAcao> {
   if (!podeAgir(ctx, 'assistente')) return erro(403, 'Seu acesso ao Assistente é só para ver.')
-  if (ctx.papel !== 'VENDEDOR' || !ctx.vendedorId) {
-    return erro(403, 'Resposta automática só pelo agente pessoal da própria vendedora (chave dela). Dono/Ultron não responde automático em nome dela.')
+  const ehDono = ctx.papel === 'DONO' && ctx.pessoaChave === 'EQUIPE'
+  if (!ehDono && !((ctx.papel === 'VENDEDOR' || ctx.papel === 'SUPERVISOR') && ctx.vendedorId)) {
+    return erro(403, 'Resposta automática só pelo agente pessoal da própria pessoa (chave dela) — ou, no número do próprio João, pela chave do dono/Ultron. Ninguém responde automático em nome de outra pessoa.')
   }
   const v = validarRespostaAutomatica(body)
   if (!v.ok) return erro(400, v.erro)
   const { conversaId, mensagemGatilhoId, texto, escalar, motivoEscalacao, idempotenciaChave } = v.dados
-  const pessoa = ctx.vendedorId
   const agora = new Date()
 
   const conversa = await conversaAlvoEnvio(ctx, null, conversaId)
-  if (!conversa || conversa.assistente.vendedorId !== pessoa) {
+  if (!conversa) return erro(404, 'Conversa não encontrada no seu acesso.')
+  const pessoa = conversa.assistente.vendedorId
+  if (!ehDono && pessoa !== ctx.vendedorId) {
     return erro(404, 'Conversa não encontrada na sua carteira.')
+  }
+  if (ehDono) {
+    const [donoLoja, donoNumero] = await Promise.all([
+      prisma.proLaboreUsuario.findUnique({
+        where: { id: ctx.usuarioId }, select: { email: true },
+      }).catch(() => null),
+      prisma.vendedor.findFirst({
+        where: { id: pessoa, usuarioId: ctx.usuarioId },
+        select: { email: true, papel: true },
+      }).catch(() => null),
+    ])
+    const numeroDoProprioDono = !!donoNumero && (donoNumero.papel === 'DONO'
+      || (!!donoLoja?.email && !!donoNumero.email
+        && donoNumero.email.toLowerCase() === donoLoja.email.toLowerCase()))
+    if (!numeroDoProprioDono) {
+      return erro(403, 'Resposta automática em nome de outra pessoa é do agente pessoal dela, não do dono/Ultron. A chave do dono só responde automático no número do próprio João (vínculo papel DONO ou mesmo e-mail comprovado no servidor).')
+    }
   }
   const gatilho = await prisma.assistenteMensagem.findFirst({
     where: { id: mensagemGatilhoId, conversaId: conversa.id, remetente: 'CONTATO' },
@@ -989,7 +1084,7 @@ export async function responderAutomaticoWhatsappAgente(
     return erro(409, 'JA_RESPONDIDO: já houve resposta nossa depois do gatilho (robô, vendedora ou agente); um responde só.')
   }
 
-  const politica = await lerPoliticaRespostaAuto(ctx.usuarioId, pessoa)
+  const politicaLida = await lerPoliticaRespostaAuto(ctx.usuarioId, pessoa)
   const hashConteudo = texto
     ? hashConteudoEnvio({ conversaId: conversa.id, leadId: conversa.leadId, texto, midiaId: null, legenda: null })
     : null
@@ -999,7 +1094,7 @@ export async function responderAutomaticoWhatsappAgente(
   const claim = await reivindicarResposta({
     usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id,
     mensagemGatilhoId, ator: 'AGENTE_PESSOAL',
-    politicaId: politica?.id ?? null, politicaVersao: politica?.versao ?? null,
+    politicaId: politicaLida?.id ?? null, politicaVersao: politicaLida?.versao ?? null,
     hashConteudo, idempotenciaChave, agora,
   })
   if (!claim.ok) {
@@ -1037,11 +1132,12 @@ export async function responderAutomaticoWhatsappAgente(
   const situacao = await situacaoDe(ctx.usuarioId, telefone).catch(() => null)
   const optOut = conversa.followParado === 'PEDIU_PARAR'
     || (!!situacao && situacao.situacao !== 'AUTORIZADO')
-  const relogio = politica ? relogioNaPolitica(agora, politica.fusoHorario) : { minutos: 0 }
+  const relogio = politicaLida ? relogioNaPolitica(agora, politicaLida.fusoHorario) : { minutos: 0 }
   const inicioDia = new Date(agora.getTime() - (relogio.minutos * 60 + agora.getSeconds()) * 1000)
   const contagens = await contagensRespostaAuto({
     usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, inicioDia, agora,
   })
+  const politica = await reconciliarPendenteAtivacao(politicaLida, sessaoSaudavel(sessao))
   const avaliacao = avaliarRespostaAutomatica({
     politica, sessaoSaudavel: sessaoSaudavel(sessao), optOut,
     enviadasUltimaHora: Math.max(0, contagens.ultimaHora - 1),
@@ -1062,14 +1158,17 @@ export async function responderAutomaticoWhatsappAgente(
   }
 
   // Aprovação automática amarrada: token v23 com política/versão+gatilho.
-  // pedidoDona aqui NÃO é pedido por mensagem: é o opt-in registrado na
-  // política, já conferido acima; o body público continua recusando.
+  // pedidoDona aqui NÃO é pedido por mensagem: é a autorização registrada
+  // na política (dono global v25 ou opt-in v24), já conferida acima; o
+  // body público continua recusando. Dono no próprio número declara
+  // emNomeDePessoaId (identidade registrada v23).
   const vinculo: VinculoRespostaAutomatica = {
     politicaId: politica!.id, politicaVersao: politica!.versao, mensagemGatilhoId,
   }
   const corpoEnvio = {
     pedidoDona: true, conversaId: conversa.id, texto,
     idempotenciaChave: `auto-${idempotenciaChave}`.slice(0, 80),
+    ...(ehDono ? { emNomeDePessoaId: pessoa } : {}),
   }
   const aprovacao = await aprovarEnvioWhatsappAgente(ctx, corpoEnvio, vinculo)
   if (!aprovacao.ok) {
@@ -1100,7 +1199,7 @@ export async function responderAutomaticoWhatsappAgente(
   await avisarRespostaAutomatica({
     usuarioId: ctx.usuarioId, pessoa, conversaId: conversa.id, claimId: claim.claim.id,
     estado: 'ENVIADA',
-    detalhe: 'Agente pessoal respondeu automaticamente dentro da política opt-in (escopo seguro, sem preço/condição).',
+    detalhe: 'Agente pessoal respondeu automaticamente dentro da política registrada (dono global ou opt-in; escopo seguro, sem preço/condição).',
   }).catch(() => undefined)
   return { ok: true, status: 201, dados: {
     enviado: true, idempotente: envio.dados?.idempotente === true,

@@ -1,12 +1,15 @@
-// Resposta comercial automática do agente pessoal (Doutrina ARIES v24,
-// decisão do João 19/12/2026). Regras puras, sem banco e sem envio.
+// Resposta comercial automática do agente pessoal (Doutrina ARIES v25,
+// decisão do João 19/12/2026; base v24). Regras puras, sem banco/envio.
 //
-// Arquitetura segura: NÃO é o motor livre de mensagens. O agente pessoal
-// só responde sozinho quando existe política opt-in da própria pessoa
-// registrada no servidor (autorização dela via agente pessoal, Central ou
-// WhatsApp pessoal dela, registrada por ela ou pelo dono), a sessão
-// comercial está saudável, dentro do horário/tetos da política, sem
-// kill-switch, sem opt-out do cliente e dentro do escopo seguro. A
+// Arquitetura segura: NÃO é o motor livre de mensagens. A política pode
+// nascer de duas autorizações registradas no servidor: (a) v25, política
+// do DONO para TODOS os usuários com WhatsApp comercial (inclusive o
+// próprio João), sem autorização individual de cada pessoa; ou (b) v24,
+// opt-in expresso da própria pessoa. Autorização não é execução: a
+// política fica ATIVA para todos, mas só EXECUTA com a sessão comercial
+// saudável/comprovada — sessão stale/caída fica pendenteAtivacao, nunca
+// finge saudável, o robô interno não cede e nada sai sozinho. Dentro do
+// horário/tetos, sem kill-switch, sem opt-out e no escopo seguro. A
 // aprovação de cada envio é automática, mas amarrada no servidor à
 // política (id+versão), à mensagem-gatilho e ao hash do conteúdo — o
 // token assinado da v23 carrega esse vínculo e replay não reenvia.
@@ -16,6 +19,8 @@
 
 export const CANAIS_AUTORIZACAO_RESPOSTA_AUTO = [
   'AGENTE_PESSOAL', 'CENTRAL', 'WHATSAPP_PESSOAL', 'SESSAO',
+  // v25: política global do dono (autorizadoPor=EQUIPE), sem opt-in individual.
+  'DONO_GLOBAL',
 ] as const
 export type CanalAutorizacaoRespostaAuto = (typeof CANAIS_AUTORIZACAO_RESPOSTA_AUTO)[number]
 
@@ -34,6 +39,9 @@ export const respostaAutomaticaDesligadaEnv = (env: NodeJS.ProcessEnv = process.
 export interface PoliticaRespostaAuto {
   ativo: boolean
   killSwitch: boolean
+  /** v25: política ativa mas sessão não saudável na ativação — execução
+   *  pendente de sessão saudável (não finge saudável, robô não cede). */
+  pendenteAtivacao?: boolean
   /** Minutos desde a meia-noite no fuso da política (início inclusivo). */
   horarioInicioMin: number
   /** Minutos desde a meia-noite (fim exclusivo; pode ser 1440). */
@@ -70,18 +78,30 @@ const inteiroEntre = (v: unknown, min: number, max: number): number | null =>
 
 export interface EntradaPoliticaRespostaAuto extends PoliticaRespostaAuto {
   pessoaId: string | null
-  /** Autorização expressa da dona do número (opt-in), registrada no servidor. */
+  /** Autorização expressa da dona do número (opt-in v24), registrada no servidor. */
   autorizacaoDona: boolean
+  /** v25: autorização do DONO (política global p/ todos). Só a chave do
+   *  dono pode usar — conferido na ação, nunca só pelo corpo do pedido. */
+  autorizacaoDono: boolean
   canalAutorizacao: CanalAutorizacaoRespostaAuto | null
-  /** Referência da evidência (ex.: id da mensagem/diretiva), sem conteúdo pessoal. */
+  /** Referência da evidência (ex.: id da mensagem/diretiva/lote), sem PII. */
   evidenciaRef: string | null
+  /** Chave de idempotência do lote global (opcional; lote já é idempotente
+   *  por pessoa — repetir sem mudança não grava, não avisa, não sobe versão). */
+  idempotenciaChave: string | null
+  /** Campos de horário/tetos informados explicitamente (lote global só
+   *  sobrescreve o que foi informado; o resto preserva a política da pessoa). */
+  camposInformados: string[]
 }
 
 /**
- * Valida a definição de política. Ativar exige opt-in expresso da dona
- * (autorizacaoDona: true + canal); desativar/kill-switch nunca exige —
- * parar tem que ser sempre fácil. Tetos/horário têm limites duros no
- * servidor: política nenhuma libera disparo em massa nem madrugada.
+ * Valida a definição de política. Ativar exige UMA autorização registrada:
+ * opt-in expresso da dona (autorizacaoDona + canal individual, v24) OU
+ * autorização do dono (autorizacaoDono + canal DONO_GLOBAL, v25 — a ação
+ * confere que quem pede é a chave do dono). Sem nenhuma, nada ativa.
+ * Desativar/kill-switch nunca exige — parar tem que ser sempre fácil.
+ * Tetos/horário têm limites duros no servidor: política nenhuma libera
+ * disparo em massa nem madrugada.
  */
 export function validarPoliticaRespostaAuto(
   body: unknown,
@@ -89,14 +109,23 @@ export function validarPoliticaRespostaAuto(
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const ativo = b.ativo === true
   const autorizacaoDona = b.autorizacaoDona === true
+  const autorizacaoDono = b.autorizacaoDono === true
   const canalBruto = typeof b.canalAutorizacao === 'string' ? b.canalAutorizacao.toUpperCase() : null
   const canalAutorizacao = canalBruto && (CANAIS_AUTORIZACAO_RESPOSTA_AUTO as readonly string[]).includes(canalBruto)
     ? canalBruto as CanalAutorizacaoRespostaAuto : null
-  if (ativo && !autorizacaoDona) {
-    return { ok: false, erro: 'OPT_IN_EXIGIDO: ativar resposta automática exige autorização expressa da dona do número (autorizacaoDona: true). Sem opt-in dela, nada responde sozinho.' }
+  if (ativo && !autorizacaoDona && !autorizacaoDono) {
+    return { ok: false, erro: 'AUTORIZACAO_EXIGIDA: ativar resposta automática exige opt-in expresso da dona (autorizacaoDona: true) ou política do dono (autorizacaoDono: true, só chave do dono). Sem autorização registrada, nada responde sozinho.' }
   }
-  if (ativo && !canalAutorizacao) {
-    return { ok: false, erro: `OPT_IN_EXIGIDO: informe canalAutorizacao (${CANAIS_AUTORIZACAO_RESPOSTA_AUTO.join(' | ')}) — por onde a dona autorizou.` }
+  if (ativo && autorizacaoDono && canalAutorizacao !== 'DONO_GLOBAL') {
+    return { ok: false, erro: 'AUTORIZACAO_EXIGIDA: política do dono exige canalAutorizacao: DONO_GLOBAL (auditoria de quem autorizou: o dono).' }
+  }
+  if (ativo && !autorizacaoDono && (!canalAutorizacao || canalAutorizacao === 'DONO_GLOBAL')) {
+    return { ok: false, erro: `OPT_IN_EXIGIDO: informe canalAutorizacao (${CANAIS_AUTORIZACAO_RESPOSTA_AUTO.filter(c => c !== 'DONO_GLOBAL').join(' | ')}) — por onde a dona autorizou.` }
+  }
+  const idempotenciaChave = typeof b.idempotenciaChave === 'string' && b.idempotenciaChave.trim()
+    ? b.idempotenciaChave.trim().slice(0, 80) : null
+  if (b.idempotenciaChave !== undefined && (!idempotenciaChave || idempotenciaChave.length < 8)) {
+    return { ok: false, erro: 'idempotenciaChave, se informada, tem 8-80 caracteres.' }
   }
   const p = POLITICA_RESPOSTA_AUTO_PADRAO
   const horarioInicioMin = b.horarioInicioMin === undefined ? p.horarioInicioMin : inteiroEntre(b.horarioInicioMin, 0, 1439)
@@ -133,11 +162,81 @@ export function validarPoliticaRespostaAuto(
       killSwitch: b.killSwitch === true,
       horarioInicioMin, horarioFimMin, diasSemana, fusoHorario,
       tetoHora, tetoDia, tetoConversaDia,
-      autorizacaoDona, canalAutorizacao,
+      autorizacaoDona, autorizacaoDono, canalAutorizacao,
       evidenciaRef: typeof b.evidenciaRef === 'string' && b.evidenciaRef.trim()
         ? b.evidenciaRef.trim().slice(0, 120) : null,
+      idempotenciaChave,
+      camposInformados: ['horarioInicioMin', 'horarioFimMin', 'diasSemana', 'fusoHorario', 'tetoHora', 'tetoDia', 'tetoConversaDia']
+        .filter(campo => b[campo] !== undefined),
     },
   }
+}
+
+/**
+ * Entrada do lote do dono (v25): POST .../resposta-automatica/ativar-todos.
+ * Exige autorizacaoDono: true explícita (a rota/ação ainda confere a chave
+ * do dono) e aceita horário/tetos/fuso opcionais — o que não vier preserva
+ * a política existente da pessoa (nova nasce no padrão conservador).
+ */
+export function validarAtivacaoGlobalRespostaAuto(
+  body: unknown,
+): { ok: true; dados: EntradaPoliticaRespostaAuto } | { ok: false; erro: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (b.autorizacaoDono !== true) {
+    return { ok: false, erro: 'AUTORIZACAO_DONO_EXIGIDA: ativar para todos exige autorizacaoDono: true do dono (política global v25, sem autorização individual de cada pessoa).' }
+  }
+  return validarPoliticaRespostaAuto({
+    ...b, ativo: true, autorizacaoDona: false, autorizacaoDono: true,
+    canalAutorizacao: 'DONO_GLOBAL', pessoaId: null,
+  })
+}
+
+export type EstadoExecucaoRespostaAuto =
+  | 'EXECUTANDO' | 'PENDENTE_SESSAO' | 'KILL_SWITCH' | 'INATIVA' | 'SEM_POLITICA'
+
+/** Política ativa ≠ executando: sessão stale = PENDENTE_SESSAO honesto. */
+export function estadoExecucaoRespostaAuto(
+  p: PoliticaRespostaAuto | null | undefined,
+  sessaoSaudavel: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): EstadoExecucaoRespostaAuto {
+  if (!p) return 'SEM_POLITICA'
+  if (p.killSwitch || respostaAutomaticaDesligadaEnv(env)) return 'KILL_SWITCH'
+  if (!p.ativo) return 'INATIVA'
+  return sessaoSaudavel && !p.pendenteAtivacao ? 'EXECUTANDO' : 'PENDENTE_SESSAO'
+}
+
+/**
+ * Lote idempotente: a política gravada já é exatamente a que o lote
+ * gravaria (ativa, mesma pendência de sessão, mesmo kill-switch preservado,
+ * mesmos horário/tetos resultantes, mesma autorização do dono/evidência)?
+ * Sim = repetir o lote não grava nada (sem subir versão nem reavisar).
+ */
+export function politicaGlobalJaAplicada(
+  existente: (PoliticaRespostaAuto & {
+    autorizadoPor: string | null; canalAutorizacao: string | null
+    evidenciaRef: string | null; revogadoEm: Date | string | null
+  }) | null | undefined,
+  desejada: PoliticaRespostaAuto & {
+    autorizadoPor: string; evidenciaRef: string | null
+  },
+): boolean {
+  if (!existente) return false
+  return existente.ativo === true
+    && !!existente.pendenteAtivacao === !!desejada.pendenteAtivacao
+    && existente.killSwitch === desejada.killSwitch
+    && existente.horarioInicioMin === desejada.horarioInicioMin
+    && existente.horarioFimMin === desejada.horarioFimMin
+    && existente.diasSemana.length === desejada.diasSemana.length
+    && existente.diasSemana.every((d, i) => d === desejada.diasSemana[i])
+    && existente.fusoHorario === desejada.fusoHorario
+    && existente.tetoHora === desejada.tetoHora
+    && existente.tetoDia === desejada.tetoDia
+    && existente.tetoConversaDia === desejada.tetoConversaDia
+    && existente.autorizadoPor === desejada.autorizadoPor
+    && existente.canalAutorizacao === 'DONO_GLOBAL'
+    && (existente.evidenciaRef ?? null) === (desejada.evidenciaRef ?? null)
+    && !existente.revogadoEm
 }
 
 /** Dia da semana (0=dom) e minutos do dia no fuso da política. */
@@ -161,16 +260,19 @@ export function dentroDoHorarioPolitica(p: PoliticaRespostaAuto, agora = new Dat
 
 /**
  * O agente pessoal é o respondedor agora? É esta decisão que o robô
- * interno consulta antes de responder: política ativa + sem kill-switch
- * (política e env) + dentro do horário = robô cede, agente responde.
- * Fora disso, o robô interno segue como hoje (um responde, nunca dois).
+ * interno consulta antes de responder: política ativa + SEM pendência de
+ * sessão (v25: stale não finge saudável) + sem kill-switch (política e
+ * env) + dentro do horário = robô cede, agente responde. Fora disso, o
+ * robô interno segue como hoje (um responde, nunca dois, ninguém sem
+ * resposta porque a sessão do agente está stale). O serviço ainda confere
+ * a saúde viva da sessão antes de ceder.
  */
 export function agentePrioritarioAgora(
   p: PoliticaRespostaAuto | null | undefined,
   agora = new Date(),
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (!p || !p.ativo || p.killSwitch || respostaAutomaticaDesligadaEnv(env)) return false
+  if (!p || !p.ativo || p.pendenteAtivacao || p.killSwitch || respostaAutomaticaDesligadaEnv(env)) return false
   return dentroDoHorarioPolitica(p, agora)
 }
 
@@ -205,14 +307,14 @@ export function avaliarRespostaAutomatica(args: {
     return nao('KILL_SWITCH', 'Kill-switch global ligado (RESPOSTA_AUTOMATICA_DESLIGADA=1): nenhuma resposta automática sai.')
   }
   const p = args.politica
-  if (!p) return nao('SEM_POLITICA', 'Sem política opt-in registrada no servidor para esta pessoa: agente não responde sozinho.')
+  if (!p) return nao('SEM_POLITICA', 'Sem política registrada no servidor para esta pessoa (nem política global do dono, nem opt-in dela): agente não responde sozinho.')
   if (p.killSwitch) return nao('KILL_SWITCH', 'Kill-switch da política ligado: resposta automática parada até desligarem o kill-switch.')
-  if (!p.ativo) return nao('POLITICA_INATIVA', 'Política registrada mas inativa (opt-in pendente ou desativada): agente não responde sozinho.')
+  if (!p.ativo) return nao('POLITICA_INATIVA', 'Política registrada mas inativa/desativada: agente não responde sozinho.')
   if (!dentroDoHorarioPolitica(p, agora)) {
     return nao('FORA_DO_HORARIO', 'Fora do horário/dias da política: resposta automática não sai agora; escala para a dona.')
   }
   if (!args.sessaoSaudavel) {
-    return nao('SESSAO_NAO_SAUDAVEL', 'Sessão comercial não está saudável/comprovada (stale/caída/sem evento): não ativar nem responder até confirmar/reparear com a pessoa.')
+    return nao('SESSAO_NAO_SAUDAVEL', 'Política ativa, mas sessão comercial não está saudável/comprovada (stale/caída/sem evento): execução pendente de sessão saudável — não responde sozinho nem finge saudável até confirmar/reparear com a pessoa.')
   }
   if (args.optOut) return nao('OPT_OUT', 'Cliente em opt-out (PEDIU_PARAR/bloqueado/revogado): barra sempre, sem exceção.')
   if (args.gatilhoIdadeMin > GATILHO_MAX_IDADE_MIN) {
@@ -226,7 +328,7 @@ export function avaliarRespostaAutomatica(args: {
   if (args.enviadasConversaHoje >= p.tetoConversaDia) {
     return nao('TETO_CONVERSA_DIA', `Teto por conversa atingido (${p.tetoConversaDia}/dia nesta conversa): a dona assume.`)
   }
-  return { permitido: true, motivo: null, detalhe: 'Dentro da política opt-in, horário, tetos, sessão saudável e escopo seguro.' }
+  return { permitido: true, motivo: null, detalhe: 'Dentro da política registrada (dono global ou opt-in), horário, tetos, sessão saudável e escopo seguro.' }
 }
 
 // ---------- Escopo seguro ----------
@@ -290,7 +392,7 @@ export function validarRespostaAutomatica(
   // aqui (quem autoriza é a política opt-in registrada no servidor).
   for (const campo of ['assinatura', 'autor', 'remetente', 'de', 'nomeRemetente', 'numeroRemetente', 'pedidoDona', 'telefone', 'numero']) {
     if (b[campo] !== undefined) {
-      return { ok: false, erro: `Campo ${campo} recusado na resposta automática: identidade é do servidor e a autorização é a política opt-in registrada (v24), não texto livre nem pedido por mensagem.` }
+      return { ok: false, erro: `Campo ${campo} recusado na resposta automática: identidade é do servidor e a autorização é a política registrada (dono global v25 ou opt-in v24), não texto livre nem pedido por mensagem.` }
     }
   }
   const limpo = (v: unknown, max: number) =>

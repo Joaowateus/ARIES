@@ -1,14 +1,19 @@
-// Serviço da resposta comercial automática (Doutrina ARIES v24): política
-// opt-in por pessoa, claim único por mensagem-gatilho e aviso ao agente
-// pessoal/Central. O envio em si fica em musePessoalAcoes.ts reutilizando
+// Serviço da resposta comercial automática (Doutrina ARIES v25, base v24):
+// política por pessoa — global do dono p/ todos com WhatsApp comercial
+// (sem autorização individual) ou opt-in da própria pessoa —, claim único
+// por mensagem-gatilho e aviso ao agente pessoal/Central. Política ativa
+// com sessão stale fica pendenteAtivacao: execução só com sessão saudável.
+// O envio em si fica em musePessoalAcoes.ts reutilizando
 // a aprovação registrada da v23 (token assinado amarrado a política +
 // gatilho + hash) — nunca o motor livre de mensagens.
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import { avaliarSaudeSessao, type AvaliacaoSessao } from './whatsappSaudeRegras'
 import {
-  CLAIM_EXPIRA_MIN, agentePrioritarioAgora, claimLiberadoParaNovoAtor,
-  type AtorRespostaAuto, type EntradaPoliticaRespostaAuto, type PoliticaRespostaAuto,
+  CLAIM_EXPIRA_MIN, POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora,
+  claimLiberadoParaNovoAtor, estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
+  type AtorRespostaAuto, type EntradaPoliticaRespostaAuto,
+  type EstadoExecucaoRespostaAuto, type PoliticaRespostaAuto,
 } from './respostaAutomaticaRegras'
 
 export interface PoliticaLinha extends PoliticaRespostaAuto {
@@ -48,6 +53,20 @@ export async function listarPoliticasRespostaAuto(usuarioId: string): Promise<Po
   }).catch(() => []) as Promise<PoliticaLinha[]>
 }
 
+type LinhaAssistenteSessao = {
+  id: string; status: string; conectadoEm: Date | null; ultimoEventoEm: Date | null
+  instancia: string | null; numeroWhatsapp: string | null; atendimentoAutomatico: boolean
+}
+const saudeDaLinhaAssistente = (a: LinhaAssistenteSessao) => {
+  const saude = avaliarSaudeSessao(a)
+  // Sem instância/número registrado não há identidade comprovada p/ enviar.
+  const saudavel = saude.saude === 'SAUDAVEL' && saude.confiavel && !!a.instancia && !!a.numeroWhatsapp
+  return {
+    assistenteId: a.id, status: a.status, atendimentoAutomatico: a.atendimentoAutomatico,
+    saude: saudavel ? saude : { ...saude, confiavel: false },
+  }
+}
+
 /** Saúde real da sessão comercial da pessoa (stale nunca é saudável). */
 export async function saudeSessaoDaPessoa(
   usuarioId: string, pessoa: string,
@@ -60,13 +79,7 @@ export async function saudeSessaoDaPessoa(
     },
   }).catch(() => null)
   if (!a) return { assistenteId: null, status: null, saude: null, atendimentoAutomatico: null }
-  const saude = avaliarSaudeSessao(a)
-  // Sem instância/número registrado não há identidade comprovada p/ enviar.
-  const saudavel = saude.saude === 'SAUDAVEL' && saude.confiavel && !!a.instancia && !!a.numeroWhatsapp
-  return {
-    assistenteId: a.id, status: a.status, atendimentoAutomatico: a.atendimentoAutomatico,
-    saude: saudavel ? saude : { ...saude, confiavel: false },
-  }
+  return saudeDaLinhaAssistente(a)
 }
 
 export const sessaoSaudavel = (s: Awaited<ReturnType<typeof saudeSessaoDaPessoa>>) =>
@@ -82,11 +95,13 @@ export interface ResultadoDefinirPolitica {
 }
 
 /**
- * Registra/atualiza a política. Ativar (ativo: true) só com opt-in da dona
- * já validado nas regras E sessão comercial saudável agora: com sessão
- * stale/caída, a política fica registrada como pendenteAtivacao (pronta,
- * sem responder) e a ativação é recusada com o motivo — nunca ativa no
- * escuro. Desativar/revogar/kill-switch sempre pode.
+ * Registra/atualiza a política. Ativar (ativo: true) exige autorização já
+ * validada nas regras (opt-in da dona v24 OU política do dono v25) e a
+ * política fica ATIVA mesmo com sessão stale/caída — mas pendenteAtivacao:
+ * execução só quando a sessão estiver saudável/comprovada, robô interno
+ * não cede enquanto pendente e nada finge saudável. Repetir a mesma
+ * definição não grava de novo (idempotente, versão não sobe).
+ * Desativar/revogar/kill-switch sempre pode.
  */
 export async function definirPoliticaRespostaAuto(args: {
   usuarioId: string
@@ -97,11 +112,11 @@ export async function definirPoliticaRespostaAuto(args: {
   const { usuarioId, pessoa, registradoPor, entrada } = args
   const sessao = await saudeSessaoDaPessoa(usuarioId, pessoa)
   const querAtivar = entrada.ativo && !entrada.killSwitch
-  const podeAtivar = querAtivar && sessaoSaudavel(sessao)
+  const saudavel = sessaoSaudavel(sessao)
   const agora = new Date()
   const dados = {
-    ativo: podeAtivar,
-    pendenteAtivacao: querAtivar && !podeAtivar,
+    ativo: entrada.ativo,
+    pendenteAtivacao: querAtivar && !saudavel,
     killSwitch: entrada.killSwitch,
     horarioInicioMin: entrada.horarioInicioMin,
     horarioFimMin: entrada.horarioFimMin,
@@ -110,14 +125,36 @@ export async function definirPoliticaRespostaAuto(args: {
     tetoHora: entrada.tetoHora,
     tetoDia: entrada.tetoDia,
     tetoConversaDia: entrada.tetoConversaDia,
-    ...(entrada.autorizacaoDona ? {
+    ...(entrada.autorizacaoDona || entrada.autorizacaoDono ? {
       autorizadoEm: agora, autorizadoPor: registradoPor,
       canalAutorizacao: entrada.canalAutorizacao, evidenciaRef: entrada.evidenciaRef,
       revogadoEm: null,
     } : {}),
-    ...(!entrada.ativo && !entrada.autorizacaoDona ? { revogadoEm: agora } : {}),
+    ...(!entrada.ativo && !entrada.autorizacaoDona && !entrada.autorizacaoDono ? { revogadoEm: agora } : {}),
   }
   const existente = await lerPoliticaRespostaAuto(usuarioId, pessoa)
+  // Idempotência: mesma definição já gravada = nada muda (nem versão/aviso).
+  if (existente
+    && existente.ativo === dados.ativo
+    && existente.pendenteAtivacao === dados.pendenteAtivacao
+    && existente.killSwitch === dados.killSwitch
+    && existente.horarioInicioMin === dados.horarioInicioMin
+    && existente.horarioFimMin === dados.horarioFimMin
+    && existente.diasSemana.join(',') === dados.diasSemana.join(',')
+    && existente.fusoHorario === dados.fusoHorario
+    && existente.tetoHora === dados.tetoHora
+    && existente.tetoDia === dados.tetoDia
+    && existente.tetoConversaDia === dados.tetoConversaDia
+    && (!('canalAutorizacao' in dados)
+      || (existente.canalAutorizacao === dados.canalAutorizacao
+        && existente.autorizadoPor === registradoPor
+        && (existente.evidenciaRef ?? null) === (entrada.evidenciaRef ?? null)
+        && !existente.revogadoEm))) {
+    return {
+      ok: true, status: 200, politica: existente, sessao,
+      aviso: 'Política já estava exatamente assim (idempotente): nada mudou.',
+    }
+  }
   const politica = (existente
     ? await prisma.respostaAutomaticaPolitica.update({
       where: { id: existente.id },
@@ -126,17 +163,13 @@ export async function definirPoliticaRespostaAuto(args: {
     : await prisma.respostaAutomaticaPolitica.create({
       data: { usuarioId, pessoa, ...dados }, select: selectPolitica,
     })) as PoliticaLinha
-  if (querAtivar && !podeAtivar) {
-    return {
-      ok: false, status: 409, politica, sessao,
-      erro: `SESSAO_NAO_SAUDAVEL: política registrada e pronta (pendenteAtivacao), mas NÃO ativada — sessão comercial ${sessao.saude?.saude ?? 'SEM_SESSAO'} (${sessao.saude?.alerta?.codigo ?? 'sem assistente'}). Ativa só depois de a sessão estar saudável/comprovada e nova confirmação de ativação.`,
-    }
-  }
   return {
     ok: true, status: existente ? 200 : 201, politica, sessao,
-    aviso: politica.ativo
-      ? 'Política ativa: agente pessoal responde sozinho dentro de horário/tetos/escopo seguro; robô interno cede no horário da política; aviso a cada resposta/escalação.'
-      : 'Política registrada inativa: nada responde sozinho até ativar com opt-in da dona e sessão saudável.',
+    aviso: politica.ativo && politica.pendenteAtivacao
+      ? `Política ATIVA, execução PENDENTE de sessão saudável (pendenteAtivacao): sessão comercial ${sessao.saude?.saude ?? 'SEM_SESSAO'} (${sessao.saude?.alerta?.codigo ?? 'sem assistente'}) — não finge saudável, robô interno não cede e nada responde sozinho até a sessão estar saudável/comprovada.`
+      : politica.ativo
+        ? 'Política ativa e sessão saudável: agente pessoal responde sozinho dentro de horário/tetos/escopo seguro; robô interno cede no horário da política; aviso a cada resposta/escalação.'
+        : 'Política registrada inativa: nada responde sozinho até ativar (política do dono ou opt-in da dona).',
   }
 }
 
@@ -161,17 +194,148 @@ export async function definirKillSwitchRespostaAuto(args: {
   }) as Promise<PoliticaLinha>
 }
 
+export interface PessoaAtivacaoGlobal {
+  pessoa: string
+  politica: PoliticaLinha
+  sessao: ReturnType<typeof saudeDaLinhaAssistente>
+  sessaoSaudavel: boolean
+  estadoExecucao: EstadoExecucaoRespostaAuto
+  /** false = já estava assim (lote idempotente, sem gravar nem reavisar). */
+  alterado: boolean
+}
+
+/**
+ * Política global do dono (v25): ativa a resposta automática para TODOS os
+ * usuários ativos com WhatsApp comercial (AssistenteComercial registrado —
+ * inclusive o próprio João, se ele tem assistente/vendedor), sem
+ * autorização individual de cada pessoa. Auditoria por pessoa:
+ * autorizadoPor = chave do dono (EQUIPE), canalAutorizacao = DONO_GLOBAL,
+ * autorizadoEm e evidenciaRef (lote/idempotência). Preserva kill-switch
+ * já ligado (parada de emergência não é desfeita em silêncio pelo lote) e
+ * horário/tetos existentes, salvo campos informados explicitamente no
+ * lote. Sessão stale: política ativa + pendenteAtivacao (execução só com
+ * sessão saudável). Idempotente: repetir sem mudança não grava, não sobe
+ * versão e não reavisa.
+ */
+export async function ativarRespostaAutomaticaTodos(args: {
+  usuarioId: string
+  autorizadoPor: string
+  entrada: EntradaPoliticaRespostaAuto
+}): Promise<PessoaAtivacaoGlobal[]> {
+  const { usuarioId, autorizadoPor, entrada } = args
+  const assistentes = await prisma.assistenteComercial.findMany({
+    where: { vendedor: { usuarioId, ativo: true } },
+    select: {
+      id: true, vendedorId: true, status: true, conectadoEm: true,
+      ultimoEventoEm: true, instancia: true, numeroWhatsapp: true,
+      atendimentoAutomatico: true,
+    },
+    orderBy: { vendedorId: 'asc' },
+  })
+  const evidenciaRef = entrada.evidenciaRef
+    ?? (entrada.idempotenciaChave ? `lote-dono:${entrada.idempotenciaChave}` : 'lote-dono:v25')
+  const agora = new Date()
+  const resultado: PessoaAtivacaoGlobal[] = []
+  for (const a of assistentes) {
+    const pessoa = a.vendedorId
+    const sessao = saudeDaLinhaAssistente(a)
+    const saudavel = sessaoSaudavel(sessao)
+    const existente = await lerPoliticaRespostaAuto(usuarioId, pessoa)
+    const base = existente ?? { ...POLITICA_RESPOSTA_AUTO_PADRAO, killSwitch: false }
+    const informado = (campo: string) => entrada.camposInformados.includes(campo)
+    const desejada = {
+      ativo: true,
+      pendenteAtivacao: !saudavel,
+      // Kill-switch preservado: lote ativa a política, não desfaz parada.
+      killSwitch: existente?.killSwitch ?? false,
+      horarioInicioMin: informado('horarioInicioMin') ? entrada.horarioInicioMin : base.horarioInicioMin,
+      horarioFimMin: informado('horarioFimMin') ? entrada.horarioFimMin : base.horarioFimMin,
+      diasSemana: informado('diasSemana') ? entrada.diasSemana : base.diasSemana,
+      fusoHorario: informado('fusoHorario') ? entrada.fusoHorario : base.fusoHorario,
+      tetoHora: informado('tetoHora') ? entrada.tetoHora : base.tetoHora,
+      tetoDia: informado('tetoDia') ? entrada.tetoDia : base.tetoDia,
+      tetoConversaDia: informado('tetoConversaDia') ? entrada.tetoConversaDia : base.tetoConversaDia,
+    }
+    if (existente && politicaGlobalJaAplicada(existente, { ...desejada, autorizadoPor, evidenciaRef })) {
+      resultado.push({
+        pessoa, politica: existente, sessao, sessaoSaudavel: saudavel,
+        estadoExecucao: estadoExecucaoRespostaAuto(existente, saudavel), alterado: false,
+      })
+      continue
+    }
+    const dados = {
+      ...desejada,
+      autorizadoEm: agora, autorizadoPor,
+      canalAutorizacao: 'DONO_GLOBAL', evidenciaRef, revogadoEm: null,
+    }
+    let politica: PoliticaLinha
+    if (existente) {
+      politica = await prisma.respostaAutomaticaPolitica.update({
+        where: { id: existente.id },
+        data: { ...dados, versao: { increment: 1 } }, select: selectPolitica,
+      }) as PoliticaLinha
+    } else {
+      try {
+        politica = await prisma.respostaAutomaticaPolitica.create({
+          data: { usuarioId, pessoa, ...dados }, select: selectPolitica,
+        }) as PoliticaLinha
+      } catch {
+        // Corrida com outro lote/definição: relê e atualiza a linha vencedora.
+        const vencedora = await lerPoliticaRespostaAuto(usuarioId, pessoa)
+        if (!vencedora) throw new Error(`Falha ao ativar política global para ${pessoa}`)
+        politica = politicaGlobalJaAplicada(vencedora, { ...desejada, autorizadoPor, evidenciaRef })
+          ? vencedora
+          : await prisma.respostaAutomaticaPolitica.update({
+            where: { id: vencedora.id },
+            data: { ...dados, killSwitch: vencedora.killSwitch, versao: { increment: 1 } },
+            select: selectPolitica,
+          }) as PoliticaLinha
+      }
+    }
+    resultado.push({
+      pessoa, politica, sessao, sessaoSaudavel: saudavel,
+      estadoExecucao: estadoExecucaoRespostaAuto(politica, saudavel), alterado: true,
+    })
+  }
+  return resultado
+}
+
 /**
  * Coordenação com o robô interno: o agente pessoal é o respondedor desta
  * pessoa agora? O robô consulta isto antes de responder/follow/retomada;
  * sim = robô cede (um responde só). Erro de leitura = robô segue (nunca
  * deixa o cliente sem resposta por falha da política).
  */
+/**
+ * Sessão voltou a ficar saudável: limpa o pendenteAtivacao gravado na
+ * ativação (sem subir a versão da política — horário/tetos/autorização não
+ * mudaram). Sem isto, a política executaria mas o robô nunca cederia.
+ */
+export async function reconciliarPendenteAtivacao(
+  politica: PoliticaLinha | null, saudavel: boolean,
+): Promise<PoliticaLinha | null> {
+  if (!politica?.ativo || !politica.pendenteAtivacao || !saudavel) return politica
+  const atualizada = await prisma.respostaAutomaticaPolitica.update({
+    where: { id: politica.id }, data: { pendenteAtivacao: false },
+    select: selectPolitica,
+  }).catch(() => null) as PoliticaLinha | null
+  return atualizada ?? { ...politica, pendenteAtivacao: false }
+}
+
 export async function agenteRespondeSozinhoAgora(
   usuarioId: string, pessoa: string, agora = new Date(),
 ): Promise<boolean> {
-  const politica = await lerPoliticaRespostaAuto(usuarioId, pessoa)
-  return agentePrioritarioAgora(politica, agora)
+  const lida = await lerPoliticaRespostaAuto(usuarioId, pessoa)
+  if (!lida?.ativo || lida.killSwitch) return false
+  // v25: saúde VIVA da sessão também decide — política ativa (mesmo sem
+  // pendenteAtivacao gravado) com sessão que caiu/stale não faz o robô
+  // ceder: cliente nunca fica sem resposta por sessão do agente morta.
+  // Sessão recuperada limpa a pendência gravada e o agente volta a ser o
+  // respondedor sem precisar de nova autorização/ativação.
+  const sessao = await saudeSessaoDaPessoa(usuarioId, pessoa)
+  const saudavel = sessaoSaudavel(sessao)
+  const politica = await reconciliarPendenteAtivacao(lida, saudavel)
+  return saudavel && agentePrioritarioAgora(politica, agora)
 }
 
 export interface ClaimLinha {
@@ -328,7 +492,7 @@ export async function contagensRespostaAuto(args: {
 }
 
 /**
- * Aviso ao agente pessoal + Central (v24): mensagem entre agentes da
+ * Aviso ao agente pessoal + Central (v24/v25): mensagem entre agentes da
  * Central (EQUIPE/Ultron -> agente da pessoa, auditada, dona é avisada
  * pelo agente dela) e evento na ponte p/ a pessoa e p/ o dono. Sem PII:
  * ids, estado e motivo — nunca texto do cliente nem telefone.
@@ -346,7 +510,7 @@ export async function avisarRespostaAutomatica(args: {
     `Resposta comercial automática: ${args.estado}.`,
     args.detalhe.slice(0, 600),
     `Conversa: ${args.conversaId}${args.claimId ? ` · claim: ${args.claimId}` : ''}`,
-    'Avise a dona do número agora com este resultado. Preço/condição/estoque nunca saem sozinhos: escalado é decisão dela.',
+    'Avise a pessoa dona do número agora com este resultado. Preço/condição/estoque nunca saem sozinhos: escalado é decisão dela.',
   ].join('\n').slice(0, 4000)
   const grupoId = randomUUID()
   await prisma.ultronMensagemAgente.create({

@@ -1,5 +1,6 @@
-// Doutrina ARIES v24: resposta comercial automática do agente pessoal
-// com opt-in da dona registrado, sessão saudável, horário/tetos,
+// Doutrina ARIES v25 (base v24): política global do dono p/ todos com
+// WhatsApp comercial sem autorização individual (opt-in v24 continua
+// válido), ativa mas pendente com sessão stale, horário/tetos,
 // kill-switch, escopo seguro, claim único e aprovação amarrada.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,8 +8,9 @@ process.env.PRO_LABORE_JWT_SECRET = 'segredo-teste-resposta-automatica'
 import {
   POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora, avaliarEscopoSeguro,
   avaliarRespostaAutomatica, claimLiberadoParaNovoAtor, dentroDoHorarioPolitica,
-  validarPoliticaRespostaAuto, validarRespostaAutomatica,
-  type PoliticaRespostaAuto,
+  estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
+  validarAtivacaoGlobalRespostaAuto, validarPoliticaRespostaAuto,
+  validarRespostaAutomatica, type PoliticaRespostaAuto,
 } from '../src/lib/respostaAutomaticaRegras'
 import {
   aprovacaoConfere, emitirTokenAprovacaoEnvio, hashConteudoEnvio,
@@ -27,7 +29,7 @@ const base = {
   agora: SABADO_TARDE, env: {} as NodeJS.ProcessEnv,
 }
 
-test('política: ativar exige opt-in expresso da dona + canal; parar nunca exige', () => {
+test('política: ativar exige opt-in da dona OU política do dono; parar nunca exige', () => {
   assert.equal(validarPoliticaRespostaAuto({ ativo: true }).ok, false)
   assert.equal(validarPoliticaRespostaAuto({ ativo: true, autorizacaoDona: true }).ok, false)
   const ok = validarPoliticaRespostaAuto({
@@ -40,6 +42,19 @@ test('política: ativar exige opt-in expresso da dona + canal; parar nunca exige
     assert.deepEqual(ok.dados.diasSemana, [1, 2, 3, 4, 5, 6])
     assert.equal(ok.dados.fusoHorario, 'America/Belem')
   }
+  // v25: política do dono ativa sem opt-in individual (canal DONO_GLOBAL).
+  const dono = validarPoliticaRespostaAuto({
+    ativo: true, autorizacaoDono: true, canalAutorizacao: 'DONO_GLOBAL',
+  })
+  assert.equal(dono.ok, true)
+  if (dono.ok) assert.equal(dono.dados.autorizacaoDona, false)
+  // Dono sem canal DONO_GLOBAL e opt-in fingindo DONO_GLOBAL: recusados.
+  assert.equal(validarPoliticaRespostaAuto({
+    ativo: true, autorizacaoDono: true, canalAutorizacao: 'CENTRAL',
+  }).ok, false)
+  assert.equal(validarPoliticaRespostaAuto({
+    ativo: true, autorizacaoDona: true, canalAutorizacao: 'DONO_GLOBAL',
+  }).ok, false)
   assert.equal(validarPoliticaRespostaAuto({ ativo: false }).ok, true)
   assert.equal(validarPoliticaRespostaAuto({ ativo: false, killSwitch: true }).ok, true)
   // Tetos/horário têm limite duro do servidor.
@@ -162,20 +177,85 @@ test('aprovação automática amarrada a política/versão/gatilho/hash', () => 
   assert.equal(aprovacaoConfere(lida, { ...carga, politicaVersao: 4 }), false)
 })
 
-test('Doutrina v24 publicada no código, super prompt e OpenAPI', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 24)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 24)
-  assert.match(DOUTRINA_ARIES_BASE.titulo, /v24/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v24/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /resposta-automatica/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /opt-in/i)
+test('lote do dono (v25): exige autorizacaoDono, campos informados e idempotência', () => {
+  assert.equal(validarAtivacaoGlobalRespostaAuto({}).ok, false)
+  assert.equal(validarAtivacaoGlobalRespostaAuto({ autorizacaoDona: true }).ok, false)
+  const lote = validarAtivacaoGlobalRespostaAuto({
+    autorizacaoDono: true, idempotenciaChave: 'lote-2026-12-19',
+  })
+  assert.equal(lote.ok, true)
+  if (lote.ok) {
+    assert.equal(lote.dados.ativo, true)
+    assert.equal(lote.dados.canalAutorizacao, 'DONO_GLOBAL')
+    assert.deepEqual(lote.dados.camposInformados, [])
+    assert.equal(lote.dados.tetoDia, 60)
+  }
+  const comTetos = validarAtivacaoGlobalRespostaAuto({
+    autorizacaoDono: true, tetoHora: 10, horarioFimMin: 19 * 60,
+  })
+  assert.equal(comTetos.ok, true)
+  if (comTetos.ok) assert.deepEqual(comTetos.dados.camposInformados, ['horarioFimMin', 'tetoHora'])
+  assert.equal(validarAtivacaoGlobalRespostaAuto({
+    autorizacaoDono: true, tetoHora: 500,
+  }).ok, false)
+  // Idempotência do lote: já aplicada igual = não regrava; qualquer
+  // divergência (pendência, kill-switch, evidência) = aplica de novo.
+  const desejada = {
+    ...politicaAtiva, pendenteAtivacao: true, autorizadoPor: 'EQUIPE',
+    evidenciaRef: 'lote-dono:lote-2026-12-19',
+  }
+  const gravada = {
+    ...desejada, canalAutorizacao: 'DONO_GLOBAL', revogadoEm: null,
+  }
+  assert.equal(politicaGlobalJaAplicada(gravada, desejada), true)
+  assert.equal(politicaGlobalJaAplicada(null, desejada), false)
+  assert.equal(politicaGlobalJaAplicada({ ...gravada, pendenteAtivacao: false }, desejada), false)
+  assert.equal(politicaGlobalJaAplicada({ ...gravada, killSwitch: true }, desejada), false)
+  assert.equal(politicaGlobalJaAplicada({ ...gravada, canalAutorizacao: 'CENTRAL' }, desejada), false)
+  assert.equal(politicaGlobalJaAplicada({ ...gravada, revogadoEm: new Date() }, desejada), false)
+})
+
+test('ativa mas stale (v25): pendente não executa, robô não cede, estado honesto', () => {
+  const pendente: PoliticaRespostaAuto = { ...politicaAtiva, pendenteAtivacao: true }
+  // Robô interno não cede p/ política pendente (cliente não fica sem resposta).
+  assert.equal(agentePrioritarioAgora(pendente, SABADO_TARDE, {}), false)
+  assert.equal(agentePrioritarioAgora(politicaAtiva, SABADO_TARDE, {}), true)
+  // Execução bloqueada com sessão não saudável mesmo com política ativa.
+  const r = avaliarRespostaAutomatica({ ...base, politica: pendente, sessaoSaudavel: false })
+  assert.equal(r.permitido, false)
+  assert.equal(r.motivo, 'SESSAO_NAO_SAUDAVEL')
+  assert.match(r.detalhe, /pendente/i)
+  // Estado de execução distingue ativa-executando de ativa-pendente.
+  assert.equal(estadoExecucaoRespostaAuto(politicaAtiva, true, {}), 'EXECUTANDO')
+  assert.equal(estadoExecucaoRespostaAuto(pendente, false, {}), 'PENDENTE_SESSAO')
+  assert.equal(estadoExecucaoRespostaAuto(politicaAtiva, false, {}), 'PENDENTE_SESSAO')
+  assert.equal(estadoExecucaoRespostaAuto({ ...politicaAtiva, killSwitch: true }, true, {}), 'KILL_SWITCH')
+  assert.equal(estadoExecucaoRespostaAuto(politicaAtiva, true, { RESPOSTA_AUTOMATICA_DESLIGADA: '1' }), 'KILL_SWITCH')
+  assert.equal(estadoExecucaoRespostaAuto({ ...politicaAtiva, ativo: false }, true, {}), 'INATIVA')
+  assert.equal(estadoExecucaoRespostaAuto(null, true, {}), 'SEM_POLITICA')
+})
+
+test('Doutrina v25 publicada no código, super prompt e OpenAPI', () => {
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 25)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 25)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /v25/)
+  assert.match(DOUTRINA_ARIES_BASE.titulo, /sem autorização individual/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v25/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /resposta-automatica\/ativar-todos/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /sem autorização individual/i)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /PENDENTE_SESSAO/)
   const api = openApiPonteMuse() as {
     info: { version: string; description: string }
     paths: Record<string, unknown>
   }
-  assert.equal(api.info.version, '24.0.0')
-  assert.match(api.info.description, /v24/)
+  assert.equal(api.info.version, '25.0.0')
+  assert.match(api.info.description, /Doutrina ARIES v25/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica'])
+  // ativar-todos é somenteDono: só aparece no OpenAPI da chave do dono.
+  const apiDono = openApiPonteMuse('DONO') as { paths: Record<string, unknown> }
+  const apiVendedora = openApiPonteMuse('VENDEDOR') as { paths: Record<string, unknown> }
+  assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/ativar-todos'])
+  assert.equal(apiVendedora.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/ativar-todos'], undefined)
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/politica'])
   assert.ok(api.paths['/pro-labore/muse-pessoal/acoes/whatsapp/resposta-automatica/kill-switch'])
 })

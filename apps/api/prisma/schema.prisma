@@ -4354,18 +4354,21 @@ model PonteEvento {
   @@map("pro_labore_ponte_eventos")
 }
 
-// Resposta comercial automática do agente pessoal (Doutrina v24): política
-// opt-in POR PESSOA registrada no servidor. Nasce inativa; só ativa com
-// autorização expressa da dona do número (agente pessoal, Central,
-// WhatsApp pessoal dela ou sessão) E sessão comercial saudável. Horário,
-// tetos e kill-switch são da política (limites duros no código); com a
-// política ativa no horário, o robô interno cede e um só responde.
+// Resposta comercial automática do agente pessoal (Doutrina v25, base v24):
+// política POR PESSOA registrada no servidor. Nasce inativa; ativa com
+// autorização do DONO p/ todos com WhatsApp comercial (canal DONO_GLOBAL,
+// sem autorização individual, inclusive o João) ou opt-in expresso da dona
+// do número (agente pessoal, Central, WhatsApp pessoal dela ou sessão).
+// Ativa com sessão stale = pendenteAtivacao: execução só com sessão
+// saudável/comprovada (não finge saudável, robô não cede). Horário, tetos e
+// kill-switch são da política (limites duros no código); executando no
+// horário, o robô interno cede e um só responde.
 model RespostaAutomaticaPolitica {
   id               String    @id @default(cuid())
   usuarioId        String
   pessoa           String // vendedorId dona do número
   ativo            Boolean   @default(false)
-  // Opt-in registrado mas sessão não saudável: pronta, aguardando ativar.
+  // Política ativa mas sessão não saudável: execução pendente de sessão saudável.
   pendenteAtivacao Boolean   @default(false)
   killSwitch       Boolean   @default(false)
   horarioInicioMin Int       @default(480) // 08:00 no fuso da política
@@ -4377,8 +4380,8 @@ model RespostaAutomaticaPolitica {
   tetoConversaDia  Int       @default(6)
   // Autorização da dona: quem registrou, por qual canal e evidência (sem PII).
   autorizadoEm     DateTime?
-  autorizadoPor    String? // pessoa da chave/sessão que registrou (EQUIPE ou vendedorId)
-  canalAutorizacao String? // AGENTE_PESSOAL | CENTRAL | WHATSAPP_PESSOAL | SESSAO
+  autorizadoPor    String? // quem autorizou/registrou (EQUIPE=dono no lote global, ou vendedorId)
+  canalAutorizacao String? // DONO_GLOBAL (v25) | AGENTE_PESSOAL | CENTRAL | WHATSAPP_PESSOAL | SESSAO
   evidenciaRef     String?
   revogadoEm       DateTime?
   versao           Int       @default(1) // sobe a cada mudança; aprovação amarra nela
@@ -4392,7 +4395,7 @@ model RespostaAutomaticaPolitica {
   @@map("pro_labore_resposta_automatica_politicas")
 }
 
-// Claim de resposta por mensagem-gatilho (v24): um responde só. Único por
+// Claim de resposta por mensagem-gatilho (v24/v25): um responde só. Único por
 // mensagem do cliente — agente pessoal e robô interno disputam o mesmo
 // claim e quem perde não envia. Idempotência única por pessoa; replay
 // devolve o resultado registrado, nunca reenvia.
