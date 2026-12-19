@@ -1,10 +1,11 @@
-// Ligação-sinal só equipe, só dono/Ultron (Doutrina ARIES v17):
-// implementação Prisma do repositório, resolução do destino na equipe
-// ativa pelo número vinculado existente e deps padrão. O núcleo
+// Ligação-sinal para qualquer número do sistema, só dono/Ultron (v19):
+// implementação Prisma do repositório, resolução do destino (equipe, lead,
+// cliente ou conversa) pelo número já registrado e deps padrão. O núcleo
 // (travas, tetos, mock/Twilio, webhook) mora em ligacaoSinalCore.ts.
 import { prisma } from './prisma'
 import { enviarTexto, evolutionConfigurada, ofertarChamadaSinalWhatsapp } from './whatsappEvolution'
-import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, ESTADOS_WHATSAPP_CONTAM, normalizarTelefoneBR } from './ligacaoSinalRegras'
+import { ESTADOS_QUE_CONTAM, ESTADOS_TRIAL, ESTADOS_WHATSAPP_CONTAM, normalizarTelefoneBR, type TipoDestinoSinal } from './ligacaoSinalRegras'
+import { situacaoDe } from './disparo/autorizacao'
 import type {
   DepsLigacaoSinal, RepoLigacaoSinal, ResultadoDestino,
 } from './ligacaoSinalCore'
@@ -90,14 +91,38 @@ export const repoLigacaoSinalPrisma: RepoLigacaoSinal = {
 }
 
 /**
- * Destino SÓ equipe ativa. Número, nesta ordem:
- * 1) AgenteVinculo.numero verificado (número pessoal vinculado para
- *    alertas; pessoa = vendedorId ou 'DONO' para o dono);
- * 2) AssistenteComercial.numeroWhatsapp do vendedor (número conectado).
- * Cliente/lead não têm caminho aqui: pessoaId fora da equipe = 404 e
- * pessoa sem número vinculado válido = 422 claro, sem discar.
+ * Destino: qualquer número que já está no sistema do dono (decisão do
+ * João, 19/12/2026) — equipe ativa, lead, cliente ou conversa do WhatsApp
+ * comercial, sempre escopado ao usuarioId e resolvido pelo id do registro.
+ * Telefone livre não entra. Lead/cliente/conversa: opt-out barra
+ * (PEDIU_PARAR, cliente bloqueado ou autorização REVOGADO/BLOQUEADO) e o
+ * canal é só WhatsApp de emergência (trava na validação de entrada).
  */
-export async function resolverDestinoEquipeSinal(usuarioId: string, pessoaId: string): Promise<ResultadoDestino> {
+async function barradoPorOptOut(usuarioId: string, telefoneE164: string): Promise<string | null> {
+  const digitos = telefoneE164.replace(/\D/g, '')
+  const conversaParada = await prisma.assistenteConversa.findFirst({
+    where: {
+      numeroContato: digitos, followParado: 'PEDIU_PARAR',
+      assistente: { vendedor: { usuarioId } },
+    },
+    select: { id: true },
+  }).catch(() => null)
+  if (conversaParada) return 'Este contato pediu para parar as mensagens (opt-out). Sinal não enviado.'
+  const clienteBloqueado = await prisma.cliente.findFirst({
+    where: { usuarioId, bloqueado: true, telefone: { contains: digitos.slice(-9) } },
+    select: { id: true },
+  }).catch(() => null)
+  if (clienteBloqueado) return 'Cliente bloqueado / pediu para não ser contatado (opt-out). Sinal não enviado.'
+  const situacao = await situacaoDe(usuarioId, digitos).catch(() => null)
+  if (situacao && situacao.situacao !== 'AUTORIZADO') {
+    return situacao.situacao === 'BLOQUEADO'
+      ? 'Contato bloqueado (opt-out). Sinal não enviado.'
+      : 'Contato pediu para não receber (opt-out). Sinal não enviado.'
+  }
+  return null
+}
+
+async function destinoEquipe(usuarioId: string, pessoaId: string): Promise<ResultadoDestino | null> {
   const ehDono = pessoaId === 'EQUIPE' || pessoaId === 'DONO'
   let nomeDestino: string
   let pessoaDestino: string
@@ -112,27 +137,23 @@ export async function resolverDestinoEquipeSinal(usuarioId: string, pessoaId: st
     const vendedor = await prisma.vendedor.findFirst({
       where: { id: pessoaId, usuarioId, ativo: true }, select: { id: true, nome: true },
     })
-    if (!vendedor) {
-      return { ok: false, status: 404, erro: 'Pessoa não encontrada na equipe ativa. Ligação-sinal é só para a equipe: cliente, lead e telefone livre são recusados.' }
-    }
+    if (!vendedor) return null
     nomeDestino = vendedor.nome
     pessoaDestino = vendedor.id
     pessoaVinculo = vendedor.id
   }
-
   const vinculo = await prisma.agenteVinculo.findFirst({
     where: { pessoa: pessoaVinculo, numero: { not: null }, verificadoEm: { not: null }, agente: { usuarioId } },
     select: { numero: true },
   })
   const doVinculo = normalizarTelefoneBR(vinculo?.numero)
-  if (doVinculo) return { ok: true, destino: { pessoaDestino, nomeDestino, telefoneE164: doVinculo, fonteNumero: 'AGENTE_VINCULO' } }
-
+  if (doVinculo) return { ok: true, destino: { pessoaDestino, tipoDestino: 'EQUIPE', nomeDestino, telefoneE164: doVinculo, fonteNumero: 'AGENTE_VINCULO' } }
   if (!ehDono) {
     const assistente = await prisma.assistenteComercial.findUnique({
       where: { vendedorId: pessoaDestino }, select: { numeroWhatsapp: true },
     })
     const doAssistente = normalizarTelefoneBR(assistente?.numeroWhatsapp)
-    if (doAssistente) return { ok: true, destino: { pessoaDestino, nomeDestino, telefoneE164: doAssistente, fonteNumero: 'ASSISTENTE_COMERCIAL' } }
+    if (doAssistente) return { ok: true, destino: { pessoaDestino, tipoDestino: 'EQUIPE', nomeDestino, telefoneE164: doAssistente, fonteNumero: 'ASSISTENTE_COMERCIAL' } }
   }
   return {
     ok: false, status: 422,
@@ -140,14 +161,96 @@ export async function resolverDestinoEquipeSinal(usuarioId: string, pessoaId: st
   }
 }
 
+async function destinoLead(usuarioId: string, leadId: string): Promise<ResultadoDestino | null> {
+  const lead = await prisma.lead.findFirst({
+    where: { id: leadId, usuarioId },
+    select: { id: true, nomeCliente: true, telefone: true, conversaId: true },
+  })
+  if (!lead) return null
+  let telefone = normalizarTelefoneBR(lead.telefone)
+  let fonte: 'LEAD_CRM' | 'CONVERSA_WHATSAPP' = 'LEAD_CRM'
+  if (!telefone) {
+    const conversa = await prisma.assistenteConversa.findFirst({
+      where: {
+        ...(lead.conversaId ? { id: lead.conversaId } : { leadId: lead.id }),
+        assistente: { vendedor: { usuarioId } },
+      },
+      orderBy: { ultimaMensagemEm: 'desc' },
+      select: { numeroContato: true },
+    })
+    telefone = normalizarTelefoneBR(conversa?.numeroContato)
+    fonte = 'CONVERSA_WHATSAPP'
+  }
+  if (!telefone) return { ok: false, status: 422, erro: 'Lead sem telefone válido no sistema. Nada foi ofertado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: lead.id, tipoDestino: 'LEAD', nomeDestino: lead.nomeCliente, telefoneE164: telefone, fonteNumero: fonte } }
+}
+
+async function destinoCliente(usuarioId: string, clienteId: string): Promise<ResultadoDestino | null> {
+  const cliente = await prisma.cliente.findFirst({
+    where: { id: clienteId, usuarioId },
+    select: { id: true, nome: true, telefone: true, bloqueado: true },
+  })
+  if (!cliente) return null
+  if (cliente.bloqueado) return { ok: false, status: 403, erro: 'Cliente bloqueado / pediu para não ser contatado (opt-out). Sinal não enviado.' }
+  const telefone = normalizarTelefoneBR(cliente.telefone)
+  if (!telefone) return { ok: false, status: 422, erro: 'Cliente sem telefone válido no sistema. Nada foi ofertado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: cliente.id, tipoDestino: 'CLIENTE', nomeDestino: cliente.nome, telefoneE164: telefone, fonteNumero: 'CLIENTE_CRM' } }
+}
+
+async function destinoConversa(usuarioId: string, conversaId: string): Promise<ResultadoDestino | null> {
+  const conversa = await prisma.assistenteConversa.findFirst({
+    where: { id: conversaId, assistente: { vendedor: { usuarioId } } },
+    select: { id: true, nomeContato: true, numeroContato: true, followParado: true },
+  })
+  if (!conversa) return null
+  if (conversa.followParado === 'PEDIU_PARAR') {
+    return { ok: false, status: 403, erro: 'Este contato pediu para parar as mensagens (opt-out). Sinal não enviado.' }
+  }
+  const telefone = normalizarTelefoneBR(conversa.numeroContato)
+  if (!telefone) return { ok: false, status: 422, erro: 'Conversa sem número válido no sistema. Nada foi ofertado.' }
+  const optOut = await barradoPorOptOut(usuarioId, telefone)
+  if (optOut) return { ok: false, status: 403, erro: optOut }
+  return { ok: true, destino: { pessoaDestino: conversa.id, tipoDestino: 'CONVERSA', nomeDestino: conversa.nomeContato, telefoneE164: telefone, fonteNumero: 'CONVERSA_WHATSAPP' } }
+}
+
+export async function resolverDestinoSinal(
+  usuarioId: string, pessoaId: string, tipoDestino: TipoDestinoSinal = 'EQUIPE',
+): Promise<ResultadoDestino> {
+  const tentativas: Array<() => Promise<ResultadoDestino | null>> =
+    tipoDestino === 'LEAD' ? [() => destinoLead(usuarioId, pessoaId)]
+    : tipoDestino === 'CLIENTE' ? [() => destinoCliente(usuarioId, pessoaId)]
+    : tipoDestino === 'CONVERSA' ? [() => destinoConversa(usuarioId, pessoaId)]
+    : [
+        () => destinoEquipe(usuarioId, pessoaId),
+        () => destinoLead(usuarioId, pessoaId),
+        () => destinoCliente(usuarioId, pessoaId),
+        () => destinoConversa(usuarioId, pessoaId),
+      ]
+  for (const tentar of tentativas) {
+    const r = await tentar()
+    if (r) return r
+  }
+  return {
+    ok: false, status: 404,
+    erro: 'Destino não encontrado nos números do sistema (equipe ativa, lead, cliente ou conversa). Telefone livre é recusado.',
+  }
+}
+
+/** Compatibilidade: nome anterior da resolução de destino. */
+export const resolverDestinoEquipeSinal = resolverDestinoSinal
+
 /**
  * Canal WhatsApp de EMERGÊNCIA (Evolution atual): oferta de chamada pela
  * instância do agente/comercial do dono + mensagem de alerta logo depois.
- * Não confirma toque/atendimento (estado OFERTADA). Só equipe (destino já
- * resolvido), só Ultron (trava no núcleo), tetos/kill-switch no núcleo.
+ * Não confirma toque/atendimento (estado OFERTADA). Destino já resolvido
+ * do sistema (equipe/lead/cliente/conversa), só Ultron, tetos/kill-switch.
  */
 export async function dispararWhatsappEmergenciaPadrao(
-  usuarioId: string, destino: { telefoneE164: string },
+  usuarioId: string, destino: { telefoneE164: string; tipoDestino?: string },
 ) {
   if (!evolutionConfigurada()) {
     return { ok: false, erro: 'Evolution não configurada (EVOLUTION_API_URL/EVOLUTION_API_KEY).' }
@@ -183,7 +286,9 @@ export async function dispararWhatsappEmergenciaPadrao(
   try {
     await enviarTexto(
       instancia, numero,
-      'Sinal ARIES (emergência): preciso falar contigo agora. Confere a Central Ultron e responde confirmando.',
+      destino.tipoDestino && destino.tipoDestino !== 'EQUIPE'
+        ? 'Sinal ARIES: preciso falar contigo agora. Me responde aqui no WhatsApp, por favor.'
+        : 'Sinal ARIES (emergência): preciso falar contigo agora. Confere a Central Ultron e responde confirmando.',
       0, 15_000,
     )
     mensagemEnviada = true
@@ -193,7 +298,7 @@ export async function dispararWhatsappEmergenciaPadrao(
 
 export const depsLigacaoSinalPadrao = (): DepsLigacaoSinal => ({
   repo: repoLigacaoSinalPrisma,
-  resolverDestino: resolverDestinoEquipeSinal,
+  resolverDestino: resolverDestinoSinal,
   env: process.env,
   agora: () => new Date(),
   fetchFn: fetch,

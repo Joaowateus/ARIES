@@ -1,4 +1,4 @@
-// Ligação-sinal só equipe, só dono/Ultron (Doutrina ARIES v17).
+// Ligação-sinal para qualquer número do sistema, só dono/Ultron (v19).
 // Núcleo do serviço (sem Prisma, testável isolado): aplica kill-switch +
 // tetos duros + idempotência sob trava,
 // registra tudo (inclusive bloqueio) e só então simula (MOCK, padrão) ou
@@ -14,7 +14,7 @@ import {
   podeLigacaoSinalPelaPonte, proximoEstadoLigacaoSinal,
   provedorDoCanal, provedorLigacaoSinal, sanitizarErroProvedor, validarEntradaLigacaoSinal,
   type CanalLigacaoSinal, type ConfigTwilio, type ContadoresLigacaoSinal,
-  type EstadoLigacaoSinal, type ProvedorLigacaoSinal,
+  type EstadoLigacaoSinal, type ProvedorLigacaoSinal, type TipoDestinoSinal,
 } from './ligacaoSinalRegras'
 
 export interface RegistroLigacaoSinal {
@@ -38,10 +38,11 @@ export interface RegistroLigacaoSinal {
 }
 
 export interface DestinoLigacaoSinal {
-  pessoaDestino: string // vendedorId ou EQUIPE (dono)
+  pessoaDestino: string // vendedorId, EQUIPE (dono), leadId, clienteId ou conversaId
+  tipoDestino: TipoDestinoSinal
   nomeDestino: string
   telefoneE164: string
-  fonteNumero: 'AGENTE_VINCULO' | 'ASSISTENTE_COMERCIAL'
+  fonteNumero: 'AGENTE_VINCULO' | 'ASSISTENTE_COMERCIAL' | 'LEAD_CRM' | 'CLIENTE_CRM' | 'CONVERSA_WHATSAPP'
 }
 
 export type ResultadoDestino =
@@ -70,7 +71,7 @@ export interface ResultadoWhatsappSinal {
 
 export interface DepsLigacaoSinal {
   repo: RepoLigacaoSinal
-  resolverDestino: (usuarioId: string, pessoaId: string) => Promise<ResultadoDestino>
+  resolverDestino: (usuarioId: string, pessoaId: string, tipoDestino: TipoDestinoSinal) => Promise<ResultadoDestino>
   env: Record<string, string | undefined>
   agora: () => Date
   fetchFn: typeof fetch
@@ -102,6 +103,7 @@ const detalheBase = (
   destino: DestinoLigacaoSinal, provedor: ProvedorLigacaoSinal, canal: CanalLigacaoSinal = 'TWILIO',
 ) => ({
   fonteNumero: destino.fonteNumero,
+  tipoDestino: destino.tipoDestino,
   simulado: provedor === 'MOCK',
   canal,
   emergencia: canal === 'WHATSAPP_EVOLUTION',
@@ -142,7 +144,7 @@ async function discarTwilio(
 
 /**
  * Dispara (ou simula/bloqueia) um sinal. Ordem das travas: papel do dono,
- * entrada estrita, destino só equipe com número vinculado, idempotência,
+ * entrada estrita, destino do sistema com número e sem opt-out, idempotência,
  * kill-switch, tetos — tudo registrado; discagem só no fim e só Twilio
  * com env completa.
  */
@@ -156,9 +158,9 @@ export async function dispararLigacaoSinal(
   }
   const entrada = validarEntradaLigacaoSinal(body)
   if (!entrada.ok) return { ok: false, status: 400, erro: entrada.erro }
-  const { pessoaId, motivo, idempotenciaChave, canal } = entrada.dados
+  const { pessoaId, tipoDestino, motivo, idempotenciaChave, canal } = entrada.dados
 
-  const resolvido = await deps.resolverDestino(ctx.usuarioId, pessoaId)
+  const resolvido = await deps.resolverDestino(ctx.usuarioId, pessoaId, tipoDestino)
   if (!resolvido.ok) return resolvido
   const destino = resolvido.destino
   const agora = deps.agora()
@@ -279,7 +281,7 @@ export async function dispararLigacaoSinal(
             ? 'Provedor falhou; registrado como FALHA, sem retry automático.'
             : registro.estado === 'OFERTADA'
               ? 'Sinal WhatsApp de EMERGÊNCIA ofertado via Evolution (não confiável: não confirma que tocou/atenderam) + mensagem de alerta. Canal oficial continua Twilio. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.'
-              : 'Sinal discado para pessoa da equipe. Sinal não confirma nada: confirmação é RECEBIDA/CONCLUIDA na Central.',
+              : 'Sinal discado para número do sistema. Sinal não confirma nada.',
     },
   }
 }
@@ -319,7 +321,7 @@ export async function statusLigacaoSinal(
       },
       aviso: provedor === 'MOCK'
         ? 'Mock ativo: simula e registra, zero ligação real e zero custo. Twilio só ativa com TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_FROM_NUMBER completos.'
-        : 'Twilio configurado: sinais discam de verdade só para a equipe, dentro dos tetos.',
+        : 'Twilio configurado: sinais discam de verdade para números do sistema (equipe, lead, cliente, conversa), dentro dos tetos e do opt-out. Trial só alcança número verificado.',
       killSwitch: { desligada: kill.desligada, fonte: kill.fonte, configDesligada: configDesligada ?? false },
       tetos: {
         maxPessoaDia: TETOS_LIGACAO_SINAL.maxPessoaDia,

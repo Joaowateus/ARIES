@@ -590,3 +590,16 @@ bundle/RAM da função serverless):
 - Sem migration (provedor/estado são texto): provedor
   `WHATSAPP_EVOLUTION`, estado `OFERTADA`. Doutrina v18, OpenAPI 18.0.0.
   Rollback: reverter o merge ou `WHATSAPP_SINAL_DESLIGADA=1` na Vercel.
+
+## Doutrina v19 — sinal para qualquer número do sistema (19/12/2026)
+
+- Decisão do João: o Ultron sinaliza quem ele quiser dentro dos números já
+  cadastrados — equipe, lead, cliente ou conversa — sem exceção de categoria.
+- Lead/cliente/conversa só pelo WhatsApp de emergência
+  (`WHATSAPP_EVOLUTION` + `emergencia: true`), nunca Twilio/telefone.
+- Destino pelo id do registro (`pessoaId`/`leadId`/`clienteId`/`conversaId`),
+  número resolvido no servidor; telefone livre recusado.
+- Opt-out barra sempre (PEDIU_PARAR, cliente bloqueado, autorização
+  revogada/bloqueada); tetos do canal WhatsApp 1/pessoa/dia, 5/dia,
+  intervalo de 60 minutos; kill-switch e idempotência; só chave do dono.
+- Doutrina v19, OpenAPI 19.0.0.
