@@ -13,7 +13,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 export const TETOS_LIGACAO_SINAL = {
-  maxPessoaDia: 5,
+  maxPessoaDia: 3,
   maxTotalDia: 20,
   /** Trial Twilio: 75 min de voz; contamos 1 sinal discado = 1 unidade. */
   maxTrialTotal: 75,

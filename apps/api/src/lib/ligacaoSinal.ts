@@ -168,7 +168,7 @@ export async function dispararWhatsappEmergenciaPadrao(
     const assistente = dono ? await prisma.assistenteComercial.findFirst({
       where: {
         status: 'CONECTADO', instancia: { not: null },
-        vendedor: { usuarioId, ativo: true, nome: { equals: dono.nome, mode: 'insensitive' } },
+        vendedor: { usuarioId, ativo: true, nome: { startsWith: dono.nome, mode: 'insensitive' } },
       },
       select: { instancia: true },
     }) : null
