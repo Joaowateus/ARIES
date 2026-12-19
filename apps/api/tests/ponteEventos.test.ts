@@ -123,10 +123,10 @@ test('retomada de eventos: sequência só avança e lacunas não quebram a ordem
 })
 
 test('v15: Doutrina, livro, catálogo, OpenAPI e super prompt expõem tempo real e transcrição local', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 20)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 24)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /transcrição de áudio gratuita e local/)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /tempo real/)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 20)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 24)
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Tempo real na ponte (v14)')))
   assert.ok(LIVRO_REGRAS_CORPORATIVAS.regras.some(r => r.includes('Transcrição local gratuita (v15)')))
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /TRANSCRIÇÃO LOCAL GRATUITA/)
@@ -140,7 +140,7 @@ test('v15: Doutrina, livro, catálogo, OpenAPI e super prompt expõem tempo real
   assert.ok(whatsapp?.endpoints.some(e => e.includes('/mensagens')))
   assert.match(whatsapp?.descricao ?? '', /histórico integral paginado/)
   const api = openApiPonteMuse() as any
-  assert.equal(api.info.version, '20.0.0')
+  assert.equal(api.info.version, '24.0.0')
   assert.match(api.info.description, /transcrição local gratuita/)
   assert.ok(api.paths['/pro-labore/muse-pessoal/eventos']?.get)
   assert.ok(api.paths['/pro-labore/muse-pessoal/whatsapp/conversas/{id}/mensagens']?.get)

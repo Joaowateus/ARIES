@@ -4354,6 +4354,74 @@ model PonteEvento {
   @@map("pro_labore_ponte_eventos")
 }
 
+// Resposta comercial automática do agente pessoal (Doutrina v24): política
+// opt-in POR PESSOA registrada no servidor. Nasce inativa; só ativa com
+// autorização expressa da dona do número (agente pessoal, Central,
+// WhatsApp pessoal dela ou sessão) E sessão comercial saudável. Horário,
+// tetos e kill-switch são da política (limites duros no código); com a
+// política ativa no horário, o robô interno cede e um só responde.
+model RespostaAutomaticaPolitica {
+  id               String    @id @default(cuid())
+  usuarioId        String
+  pessoa           String // vendedorId dona do número
+  ativo            Boolean   @default(false)
+  // Opt-in registrado mas sessão não saudável: pronta, aguardando ativar.
+  pendenteAtivacao Boolean   @default(false)
+  killSwitch       Boolean   @default(false)
+  horarioInicioMin Int       @default(480) // 08:00 no fuso da política
+  horarioFimMin    Int       @default(1080) // 18:00 (exclusivo)
+  diasSemana       Int[]     @default([1, 2, 3, 4, 5, 6]) // seg-sáb
+  fusoHorario      String    @default("America/Belem")
+  tetoHora         Int       @default(20)
+  tetoDia          Int       @default(60)
+  tetoConversaDia  Int       @default(6)
+  // Autorização da dona: quem registrou, por qual canal e evidência (sem PII).
+  autorizadoEm     DateTime?
+  autorizadoPor    String? // pessoa da chave/sessão que registrou (EQUIPE ou vendedorId)
+  canalAutorizacao String? // AGENTE_PESSOAL | CENTRAL | WHATSAPP_PESSOAL | SESSAO
+  evidenciaRef     String?
+  revogadoEm       DateTime?
+  versao           Int       @default(1) // sobe a cada mudança; aprovação amarra nela
+  criadoEm         DateTime  @default(now())
+  atualizadoEm     DateTime  @updatedAt
+
+  claims RespostaAutomaticaClaim[]
+
+  @@unique([usuarioId, pessoa])
+  @@index([usuarioId, ativo])
+  @@map("pro_labore_resposta_automatica_politicas")
+}
+
+// Claim de resposta por mensagem-gatilho (v24): um responde só. Único por
+// mensagem do cliente — agente pessoal e robô interno disputam o mesmo
+// claim e quem perde não envia. Idempotência única por pessoa; replay
+// devolve o resultado registrado, nunca reenvia.
+model RespostaAutomaticaClaim {
+  id                String    @id @default(cuid())
+  usuarioId         String
+  pessoa            String // vendedorId dona da conversa/número
+  politicaId        String?
+  politicaVersao    Int?
+  conversaId        String
+  mensagemGatilhoId String    @unique // AssistenteMensagem do cliente
+  ator              String // AGENTE_PESSOAL | ROBO_INTERNO
+  status            String    @default("REIVINDICADA") // REIVINDICADA | ENVIADA | ESCALADA | BLOQUEADA | FALHA | EXPIRADA
+  motivo            String? // bloqueio/escalação/falha, sem PII
+  hashConteudo      String?
+  idempotenciaChave String?
+  respostaMensagemId String?
+  expiraEm          DateTime?
+  criadoEm          DateTime  @default(now())
+  atualizadoEm      DateTime  @updatedAt
+
+  politica RespostaAutomaticaPolitica? @relation(fields: [politicaId], references: [id], onDelete: SetNull)
+
+  @@unique([usuarioId, pessoa, idempotenciaChave])
+  @@index([usuarioId, pessoa, status, criadoEm])
+  @@index([conversaId, criadoEm])
+  @@map("pro_labore_resposta_automatica_claims")
+}
+
 // Sugestões de resposta para uma conversa de lead do WhatsApp e o que a
 // pessoa fez com elas (usou qual, mudou, o lead avançou depois).
 model CopilotoSugestao {

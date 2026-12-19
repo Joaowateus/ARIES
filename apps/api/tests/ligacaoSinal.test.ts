@@ -327,10 +327,10 @@ test('v17 telefone brasileiro normaliza; inválido não vira destino', () => {
 })
 
 test('v22 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/kill/worker só dono', () => {
-  assert.equal(DOUTRINA_ARIES_BASE.versao, 23)
-  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 23)
+  assert.equal(DOUTRINA_ARIES_BASE.versao, 24)
+  assert.equal(LIVRO_REGRAS_CORPORATIVAS.versao, 24)
   assert.match(DOUTRINA_ARIES_BASE.titulo, /v23 — identidade/)
-  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v23/)
+  assert.match(SUPER_PROMPT_AGENTE_ARIES, /Doutrina ARIES v24/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /21\. LIGAÇÃO WHATSAPP REAL/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /PENDENTE_MOTOR/)
   assert.match(SUPER_PROMPT_AGENTE_ARIES, /20\. SINAL WHATSAPP LIBERADO PARA A VENDEDORA/)
@@ -343,8 +343,8 @@ test('v22 Doutrina, catálogo e OpenAPI: dono e vendedora listam o POST; status/
   assert.ok(DEFINICOES_MUSE.some(d => d.chave === 'ligacao_sinal' && d.rotulo.includes('v22')))
 
   const apiDono = openApiPonteMuse('DONO') as any
-  assert.equal(apiDono.info.version, '23.0.0')
-  assert.match(apiDono.info.description, /Doutrina ARIES v23 \(identidade/)
+  assert.equal(apiDono.info.version, '24.0.0')
+  assert.match(apiDono.info.description, /Doutrina ARIES v24 \(resposta comercial automática/)
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post)
   assert.deepEqual(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal'].post['x-papeis'], ['DONO', 'VENDEDOR'])
   assert.ok(apiDono.paths['/pro-labore/muse-pessoal/acoes/ligacao-sinal/status'].get)

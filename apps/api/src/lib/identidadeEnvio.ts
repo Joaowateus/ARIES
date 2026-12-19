@@ -43,6 +43,12 @@ export interface CargaAprovacaoEnvio {
   conversaId: string
   hashConteudo: string
   idempotenciaChave: string
+  /** Vínculo da aprovação automática (v24): política opt-in + gatilho.
+   *  Ausente no envio a pedido direto da dona; presente, só o caminho
+   *  automático com o mesmo vínculo consegue usar o token. */
+  politicaId?: string
+  politicaVersao?: number
+  mensagemGatilhoId?: string
   aprovadaEm: number
   expiraEm: number
 }
@@ -101,6 +107,9 @@ export function aprovacaoConfere(
     && carga.conversaId === esperado.conversaId
     && carga.hashConteudo === esperado.hashConteudo
     && carga.idempotenciaChave === esperado.idempotenciaChave
+    && (carga.politicaId ?? null) === (esperado.politicaId ?? null)
+    && (carga.politicaVersao ?? null) === (esperado.politicaVersao ?? null)
+    && (carga.mensagemGatilhoId ?? null) === (esperado.mensagemGatilhoId ?? null)
 }
 
 /**

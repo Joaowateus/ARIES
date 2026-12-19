@@ -629,3 +629,43 @@ bundle/RAM da função serverless):
   existiam). Rollback: reverter o merge, ou desligar na hora com
   `WHATSAPP_SINAL_DESLIGADA=1` / kill-switch do dono (volta a bloquear
   todo sinal WhatsApp, inclusive o do dono).
+
+## Doutrina v24 — resposta comercial automática do agente pessoal (19/12/2026)
+
+- Decisão do João (19/12/2026): o agente pessoal pode responder sozinho no
+  WhatsApp comercial da dona, avisando a dona pelo agente pessoal/Central,
+  com arquitetura segura — nunca pelo motor livre de mensagens.
+- Política opt-in POR PESSOA registrada no servidor
+  (`pro_labore_resposta_automatica_politicas`, migration
+  `20270108120000_resposta_automatica_v24`, aditiva, nada nasce ativo):
+  ativar exige autorização expressa da dona (`autorizacaoDona: true` +
+  `canalAutorizacao` AGENTE_PESSOAL/CENTRAL/WHATSAPP_PESSOAL/SESSAO) E
+  sessão comercial saudável/comprovada (stale/caída/sem evento não ativa:
+  fica `pendenteAtivacao`, pronta). Horário/dias (padrão seg–sáb 8h–18h
+  America/Belem), tetos (padrão 20/hora, 60/dia, 6/conversa/dia, limites
+  duros no código) e kill-switch por pessoa + env
+  `RESPOSTA_AUTOMATICA_DESLIGADA=1`.
+- Endpoints: `GET /acoes/whatsapp/resposta-automatica` (status/sessão/
+  claims), `POST .../politica`, `POST .../kill-switch` e
+  `POST /acoes/whatsapp/resposta-automatica` (só chave da própria
+  vendedora, conversa da carteira dela, `conversaId` +
+  `mensagemGatilhoId` + texto curto ou `escalar: true`).
+- Aprovação automática amarrada: token assinado da v23 carregando
+  política/versão + mensagem-gatilho + hash do conteúdo; claim único por
+  gatilho (`pro_labore_resposta_automatica_claims`) coordena agente
+  pessoal × robô interno (`atendimentoAutomatico` cede inbound/follow/
+  retomada no horário da política; um responde só, replay não reenvia,
+  escalada/bloqueio não é atropelado pelo robô).
+- Escopo seguro apenas: acolher/qualificar/propor próximo passo. Preço,
+  valor, parcela, entrada, financiamento, desconto, estoque/
+  disponibilidade, compromisso, documento, pagamento e link escalam para
+  a dona — preço nunca é inventado. Opt-out barra sempre. Toda resposta,
+  escalação, bloqueio e mudança de política avisa o agente pessoal
+  (mensagem da Central) e a Central (evento `RESPOSTA_AUTOMATICA`).
+- Piloto Ellen (19/12/2026): agente conectado e Doutrina v23 confirmada,
+  mas sessão comercial stale/inconsistente (último evento 02/12, conexão
+  registrada 14/12) e robô interno ligado. Piloto NÃO ativado: ativa só
+  com sessão saudável/comprovada + autorização dela registrada; até lá,
+  diretiva/prompt na Central pede a autorização e o repareamento com ela.
+- Doutrina v24, OpenAPI 24.0.0. Rollback: kill-switch/env param na hora;
+  reverter o merge ignora as tabelas novas.
