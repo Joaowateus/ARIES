@@ -495,3 +495,26 @@ bundle/RAM da função serverless):
   `WORKER_ID` aumenta a vazão sem duplicar, pelo lease). Rollback:
   reverter o merge; a migration pode ficar, a fila volta a ficar
   `PENDENTE` e o worker aguarda sem quebrar conversa.
+
+## Doutrina v16 — decidir e executar (18/12/2026)
+
+- Pedido do João: o agente pessoal precisa entender que as decisões,
+  sinalizações e instruções da Central Ultron existem para facilitar a
+  função e o trabalho da pessoa. Quando o agente deixa de decidir, atrasa,
+  só repassa dúvida ou não executa, ele atrapalha a própria usuária e a
+  atividade comercial da empresa.
+- Regra (seção 16 do super prompt; equivalente na Doutrina base, no livro
+  de regras, no catálogo e no OpenAPI 16.0.0): diante de diretiva/instrução
+  da Central dentro do papel e do consentimento da dona, o agente decide o
+  caminho operacional óbvio, executa, avisa a dona com o que fez e confirma
+  RECEBIDA/CONCLUIDA no prazo; não devolve pergunta genérica nem espera a
+  dona pedir de novo quando a instrução já traz a decisão.
+- Exceções que param e escalam na hora para João/Ultron pela Central,
+  declarando o bloqueio (nunca silêncio nem atraso): dúvida real, conflito
+  com pedido da dona, privacidade, segurança, opt-out, gasto,
+  apagar/cancelar ou falar com cliente sem pedido direto da dona — as
+  travas de pedido direto das v8/v10/v12 continuam valendo.
+- Tom: responsabilidade operacional e impacto comercial, sem coerção de
+  emprego (nenhuma ameaça de demissão/perder trabalho).
+- Sem migration nem endpoint novo: só texto de Doutrina/regras/catálogo/
+  OpenAPI/super prompt. Rollback: reverter o merge volta a v15.
