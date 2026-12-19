@@ -709,3 +709,15 @@ bundle/RAM da função serverless):
   reverter o merge volta à exigência de opt-in da v24 (políticas
   DONO_GLOBAL já gravadas continuam ativas no código v24 — desativar pelo
   kill-switch/política se o rollback precisar parar tudo).
+
+## Doutrina v26 — resposta automática p/ todo mundo, sem limitador de carteira (19/12/2026)
+
+Decisão do João após teste fora da carteira não responder: executando a
+política (v25), qualquer remetente no WhatsApp comercial vira
+conversa/gatilho do agente pessoal — lead da carteira ou não, contato
+novo, conhecido, conversa pessoal ou marcado "não é lead" — mesmo sem
+lead vinculado e sem cadastrar todo mundo no CRM (lead só nasce pelas
+origens de sempre). Travas preservadas: opt-out barra sempre,
+horário/tetos/kill-switch/escopo seguro/claim/aprovação amarrada, e
+número comercial da equipe fora p/ não criar loop entre agentes.
+OpenAPI 26.0.0. Rollback: kill-switch/env `RESPOSTA_AUTOMATICA_DESLIGADA=1`.
