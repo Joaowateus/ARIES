@@ -474,7 +474,7 @@ export function claimLiberadoParaNovoAtor(
 // descartar — nunca gravado); texto entra como hash (ou cru só p/ hash).
 
 export const TIPOS_REGISTRO_MOTOR = [
-  'SAUDACAO', 'QUALIFICACAO', 'ESCALACAO', 'AGRADECIMENTO', 'AUDIO', 'MIDIA', 'TEXTO', 'OUTRO',
+  'SAUDACAO', 'QUALIFICACAO', 'ESCALACAO', 'AGRADECIMENTO', 'AUDIO', 'MIDIA', 'TEXTO', 'OUTRO', 'OPCOES',
 ] as const
 export type TipoRegistroMotor = (typeof TIPOS_REGISTRO_MOTOR)[number]
 
