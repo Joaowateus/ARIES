@@ -16,15 +16,18 @@ import { Vitrine } from './Vitrine'
 import { Follow } from './Follow'
 import { Simulacao } from './Simulacao'
 import { Processo } from './Processo'
+import { FluxosPadrao } from './FluxosPadrao'
 import { nomeProprio } from './util'
 import { Segmentado } from '../../_ui/ui'
 
-type Aba = 'visao' | 'conversas' | 'processo' | 'conhecimento' | 'estoque' | 'simulacao' | 'follow' | 'roteiro'
+type Aba = 'visao' | 'conversas' | 'processo' | 'fluxos' | 'conhecimento' | 'estoque' | 'simulacao' | 'follow' | 'roteiro'
 const ABAS: Array<{ valor: Aba; rotulo: string }> = [
   { valor: 'visao', rotulo: 'Desempenho' },
   { valor: 'conversas', rotulo: 'Conversas' },
   // O guia de atendimento da loja (links, fluxo, respostas prontas, regras).
   { valor: 'processo', rotulo: 'Processo' },
+  // Padrão de atendimento aprovado e versionado (leitura da equipe).
+  { valor: 'fluxos', rotulo: 'Fluxos padrão' },
   { valor: 'conhecimento', rotulo: 'Conhecimento' },
   { valor: 'estoque', rotulo: 'Estoque' },
   { valor: 'simulacao', rotulo: 'Simulação' },
@@ -49,7 +52,7 @@ export function WhatsApp({ cabecalho = true }: { cabecalho?: boolean }) {
   const [linkConversa] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('conversa')))
   const [vendedorEscolhido, setVendedorEscolhido] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('vendedor') ?? ''))
   // ?aba=estoque (Produtos, na tela inicial) abre direto a Vitrine.
-  const [aba, setAba] = useState<Aba>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('aba') === 'estoque' ? 'estoque' : linkConversa ? 'conversas' : 'visao'))
+  const [aba, setAba] = useState<Aba>(() => { const q = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('aba'); return q === 'estoque' ? 'estoque' : q === 'fluxos' ? 'fluxos' : linkConversa ? 'conversas' : 'visao' })
   const [dias, setDias] = useState<(typeof PERIODOS)[number]>(30)
   const [versao, setVersao] = useState(0)
   const [config, setConfig] = useState<{ chave: string; dados: ConfigAssistenteResposta } | null>(null)
@@ -208,6 +211,8 @@ export function WhatsApp({ cabecalho = true }: { cabecalho?: boolean }) {
           )}
 
           {aba === 'processo' && <Processo />}
+
+          {aba === 'fluxos' && <FluxosPadrao />}
 
           {aba === 'conhecimento' && <Conhecimento />}
 
