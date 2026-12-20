@@ -50,7 +50,7 @@ import { interpretarPergunta } from './assistentePessoal'
 import { leadsEsperando, primeiroNomeVendedor, responderPergunta, resumoDoDia, tempoDesde as tempoDesdePessoal } from './assistentePessoalDados'
 import { pl } from './formato'
 import { agenteRespondeSozinhoAgora, avisarRespostaAutomatica, concluirClaim, contagensRespostaAuto, lerPoliticaRespostaAuto, reivindicarResposta } from './respostaAutomatica'
-import { gerarRespostaRapida, type RespostaRapida } from './respostaRapidaRegras'
+import { gerarRespostaRapida, lerContextoProcesso, type RespostaRapida } from './respostaRapidaRegras'
 
 export const STATUS_ABERTOS = ['ATIVA', 'AGUARDANDO_VENDEDOR', 'ASSUMIDA']
 // Mais velha que isso o robô não responde (servidor fora do ar, reentrega);
@@ -447,8 +447,19 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
   // ar não para o atendimento: o roteiro segue sem elas.
   const [ativos, vitrine]: [ItemAtivo[], VitrineLoja | undefined] = await Promise.all([
     a.atendimentoAutomatico ? respostasAtivas(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: base de respostas indisponível'); return [] }) : [],
-    a.atendimentoAutomatico || a.cadastroAutomatico ? vitrineDaLoja(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: vitrine indisponível'); return undefined }) : undefined,
+    a.atendimentoAutomatico || a.cadastroAutomatico || agentePrioritario ? vitrineDaLoja(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: vitrine indisponível'); return undefined }) : undefined,
   ])
+  // Opcoes reais p/ continuar apos a saudacao (v29): uma por modelo
+  // (a mais nova), so DISPONIVEL, sem preco.
+  const opcoesEstoque = (() => {
+    const porModelo = new Map<string, { modelo: string; ano: number | null; cor: string | null }>()
+    for (const moto of vitrine?.motos ?? []) {
+      if (moto.situacao !== 'DISPONIVEL') continue
+      const atual = porModelo.get(moto.modelo)
+      if (!atual || (moto.ano ?? 0) > (atual.ano ?? 0)) porModelo.set(moto.modelo, moto)
+    }
+    return [...porModelo.values()].map(moto => [moto.modelo, moto.ano, moto.cor].filter(Boolean).join(' ')).slice(0, 8)
+  })()
   let origem: string | null = null
   if (!aberta && (a.atendimentoAutomatico || a.cadastroAutomatico || agentePrioritario)) {
     if (m.veioDeAnuncio) origem = 'ANUNCIO'
@@ -498,11 +509,15 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
         // (followParado/desiste), pausado e conversa assumida nunca recebem.
         if (agentePrioritario && !opcoes.semRobo && conversa.status === 'ATIVA' && !conversa.pausadoEm
           && !conversa.followParado && m.ehTexto && !desiste(m.texto)) {
-          await tx.assistenteConversa.update({ where: { id: conversa.id }, data: base })
+          // Processo de atendimento de venda (19/12/2026): memória em
+          // respostas._processo (JSON) — lê o contexto, avança uma
+          // pergunta e grava o atualizado junto do update da conversa.
           const rapida = gerarRespostaRapida({
             texto: m.texto, nomeContato: m.nomePerfil ?? conversa.nomeContato,
-            nomeVendedor: a.vendedor.nome, conversaNova: false,
+            nomeVendedor: a.vendedor.nome, conversaNova: false, opcoesEstoque,
+            contexto: lerContextoProcesso(estado.respostas._processo),
           })
+          await tx.assistenteConversa.update({ where: { id: conversa.id }, data: { ...base, respostas: { ...estado.respostas, _processo: JSON.stringify(rapida.contexto) } } })
           return { conversaId: conversa.id, jid: conversa.jid ?? m.jid, passo: null, mensagensAvulsas: [rapida.texto], nomeContato: m.nomePerfil ?? conversa.nomeContato, origem: conversa.origem, mensagemGatilhoId: msgGatilho.id, rapida }
         }
         // Mensagem que o robô perdeu (chegou atrasada): a conversa passa para o vendedor.
@@ -580,7 +595,13 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
           })
           const rapida = gerarRespostaRapida({
             texto: m.texto, nomeContato: m.nomePerfil,
-            nomeVendedor: a.vendedor.nome, conversaNova: true,
+            nomeVendedor: a.vendedor.nome, conversaNova: true, opcoesEstoque,
+          })
+          // Processo de atendimento de venda: grava o _processo inicial
+          // p/ a próxima mensagem continuar de onde esta parou.
+          await tx.assistenteConversa.update({
+            where: { id: conversaTocada },
+            data: { respostas: { _inicial: mascararDadosPessoais(m.texto), _processo: JSON.stringify(rapida.contexto) } },
           })
           return { conversaId: conversaTocada, jid: m.jid, passo: null, mensagensAvulsas: [rapida.texto], nomeContato: m.nomePerfil ?? formatarTelefone(m.numero), origem: origemDoCadastro, mensagemGatilhoId: msgGatilho?.id ?? null, rapida }
         }
