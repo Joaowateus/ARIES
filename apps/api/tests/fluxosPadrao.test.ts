@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FLUXOS_PADRAO, FLUXOS_PADRAO_VERSAO, MEDIAS_PARCELA_FLUXOS, REGRAS_FLUXOS_PADRAO } from '../../web/lib/fluxosAtendimentoPadrao'
+import { FLUXOS_PADRAO, FLUXOS_PADRAO_VERSAO, MEDIAS_PARCELA_FLUXOS, REGRAS_FLUXOS_PADRAO, STATUS_ATIVACAO_FLUXOS } from '../../web/lib/fluxosAtendimentoPadrao'
 
 const raiz = join(__dirname, '..', '..', '..')
 const ler = (p: string) => readFileSync(join(raiz, p), 'utf8')
@@ -47,4 +47,30 @@ test('rota da sub-aba ligada em Conversas, link direto e menu', () => {
   assert.match(pagina, /aba === 'fluxos'\) return <FluxosPadrao \/>/)
   const abas = ler('apps/web/lib/abasAries.ts')
   assert.match(abas, /chave: 'fluxos-padrao'.*href: '\/pro-labore\/whatsapp\?aba=fluxos'/)
+})
+
+test('status de ativação por pessoa é foto de conferência, só com finais', () => {
+  assert.equal(STATUS_ATIVACAO_FLUXOS.conferencia, '20/12/2026 às 21:07 (America/Belem)')
+  assert.match(STATUS_ATIVACAO_FLUXOS.nota, /não é tempo real/)
+  assert.deepEqual(
+    STATUS_ATIVACAO_FLUXOS.pessoas.map(p => [p.nome, p.finalWhatsapp ?? null, p.status]),
+    [
+      ['João Mateus', '0303', 'ATIVO'],
+      ['Ellen', '4430', 'ATIVO'],
+      ['Naiza', '3982', 'PENDENTE'],
+      ['Mano (João Tavares)', null, 'NÃO APLICÁVEL'],
+    ],
+  )
+  const tudo = JSON.stringify(STATUS_ATIVACAO_FLUXOS)
+  assert.match(tudo, /motor conectado/)
+  assert.match(tudo, /anti-loop/)
+  assert.match(tudo, /pareamento do motor/)
+  assert.match(tudo, /cmxwimx9e00a0b9tu1r21atb0/)
+  assert.match(tudo, /Sem WhatsApp comercial de vendas/)
+  // Nunca número completo na tela: nenhum bloco de 9+ dígitos seguidos.
+  assert.doesNotMatch(tudo, /\d{9,}/)
+  const tela = ler('apps/web/app/pro-labore/(painel)/assistente/_componentes/FluxosPadrao.tsx')
+  assert.match(tela, /Status de ativação por pessoa/)
+  assert.match(tela, /STATUS_ATIVACAO_FLUXOS\.pessoas\.map/)
+  assert.match(tela, /data-status-ativacao-fluxos/)
 })
