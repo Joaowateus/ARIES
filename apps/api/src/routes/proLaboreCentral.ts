@@ -14,6 +14,14 @@ import { fichas, historicoDaFicha, hojeBrt, ler, mesCorrente, type Ficha } from 
 import { formatar } from '../lib/pergunte'
 
 const router = Router()
+
+/** Esconde valores em R$, CPF e data de nascimento num texto que vai para a tela da visão geral. */
+export function mascararSensivel(t: string): string {
+  return t
+    .replace(/R\$\s?-?[\d.]+(,\d{1,2})?/g, 'R$ •••')
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '•••.•••.•••-••')
+    .replace(/(nasc\w*[^\d\n]{0,20})\d{1,2}\/\d{1,2}\/\d{2,4}/gi, '$1••/••/••••')
+}
 const TIPOS = Object.keys(NOME_TIPO) as TipoDoc[]
 
 // --- Topo ---
@@ -32,6 +40,11 @@ router.get('/central/busca', requireProLaboreAuth, async (req: Request, res: Res
   const vendedorId = !ctx.pessoal && typeof req.query.vendedorId === 'string' && req.query.vendedorId ? req.query.vendedorId : null
   const r = await buscar(ctx, termo, { tipos, desde: data(req.query.desde), ate: data(req.query.ate), vendedorId })
   await prisma.centralPesquisa.create({ data: { usuarioId: ctx.pessoa.usuarioId, pessoaId: ctx.pessoa.id, papel: ctx.pessoa.papel, termo, resultados: r.total } }).catch(() => undefined)
+  // Segundo Cérebro na visão geral (21/12, plano aprovado pelo João): mesma busca, com R$, CPF e nascimento mascarados.
+  if (req.query.mascarar === '1') {
+    res.json({ ...r, grupos: r.grupos.map(g => ({ ...g, itens: g.itens.map(i => ({ ...i, titulo: mascararSensivel(i.titulo), resumo: i.resumo == null ? i.resumo : mascararSensivel(i.resumo) })) })) })
+    return
+  }
   res.json(r)
 })
 

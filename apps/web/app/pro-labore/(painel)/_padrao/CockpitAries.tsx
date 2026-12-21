@@ -14,6 +14,7 @@ import { ABAS } from '@/lib/abasAries'
 import { NavIcon, type NavIconName } from '../../icons'
 import { EsferaAries } from './EsferaAries'
 import { Ico, MODULOS, NavAbasContext, NavModulosContext } from './Navegacao'
+import { BuscaCerebro, CamadaCerebro, useSegundoCerebro } from './SegundoCerebro'
 
 // Cor e pergunta de cada área (a cor só marca o ícone; o texto fica na cor do texto).
 const AREAS: Record<string, { cor: string; pergunta: string }> = {
@@ -77,6 +78,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
     return { m, ang, x: 50 + Math.cos(ang) * 39, y: 50 + Math.sin(ang) * 37 }
   })
 
+  const cerebro = useSegundoCerebro()
   const ramos = foco ? abasDe(foco) : []
   const pendentesFoco = ramos.reduce((t, r) => t + r.pendentes + (r.subs ?? []).reduce((x, sp) => x + sp.pendentes, 0), 0)
   const telasFoco = ramos.reduce((t, r) => t + 1 + (r.subs?.length ?? 0), 0)
@@ -103,6 +105,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
             <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
               <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
             </button>
+            {cerebro && <BuscaCerebro />}
           </>
         )}
       </header>
@@ -146,6 +149,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
           <svg className="ar-ck-linhas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
             {pos.map(p => <line key={p.m.chave} x1="50" y1="50" x2={p.x} y2={p.y} />)}
           </svg>
+          {cerebro && <CamadaCerebro pontos={pos.map(p => ({ x: p.x, y: p.y, cor: AREAS[p.m.chave].cor }))} />}
           <div className="ar-ck-centro">
             <AneisHud />
             <button type="button" className="ar-ck-esfera" onClick={() => temInteligencia && setFoco('inteligencia')} aria-label="Abrir a Inteligência" title="Inteligência">
