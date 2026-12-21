@@ -7,7 +7,7 @@
 // dados exibidos vêm de lib/fluxosAtendimentoPadrao.ts. Não altera o motor
 // de resposta automática.
 import { useMemo, useState } from 'react'
-import { FLUXOS_PADRAO, FLUXOS_PADRAO_VERSAO, MEDIAS_PARCELA_FLUXOS, REGRAS_FLUXOS_PADRAO } from '@/lib/fluxosAtendimentoPadrao'
+import { FLUXOS_PADRAO, FLUXOS_PADRAO_VERSAO, MEDIAS_PARCELA_FLUXOS, REGRAS_FLUXOS_PADRAO, STATUS_ATIVACAO_FLUXOS } from '@/lib/fluxosAtendimentoPadrao'
 
 export function FluxosPadrao() {
   const [fluxoId, setFluxoId] = useState(FLUXOS_PADRAO[0].id)
@@ -55,6 +55,28 @@ export function FluxosPadrao() {
             ))}
           </div>
         </details>
+      </div>
+
+
+      <div className="pl-card" style={{ padding: 18, marginBottom: 14 }} data-status-ativacao-fluxos={STATUS_ATIVACAO_FLUXOS.conferencia}>
+        <div className="pl-card-title">Status de ativação por pessoa</div>
+        <div className="pl-card-sub" style={{ marginBottom: 12 }}>
+          Conferência de {STATUS_ATIVACAO_FLUXOS.conferencia}. {STATUS_ATIVACAO_FLUXOS.nota}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          {STATUS_ATIVACAO_FLUXOS.pessoas.map(p => (
+            <article key={p.nome} style={{ border: '1px solid var(--pl-border)', borderRadius: 12, padding: 14 }} data-status-pessoa={`${p.nome}:${p.status}`}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <b style={{ color: 'var(--pl-ink-1)' }}>{p.nome}</b>
+                <span className={`pl-status-badge ${p.status === 'ATIVO' ? 'bom' : p.status === 'PENDENTE' ? 'atencao' : ''}`}>{p.status}</span>
+              </div>
+              <div className="pl-hint" style={{ marginTop: 6 }}>
+                {p.papel}{p.finalWhatsapp ? ` · WhatsApp comercial final ${p.finalWhatsapp}` : ''}
+              </div>
+              <div style={{ color: 'var(--pl-ink-2)', lineHeight: 1.55, marginTop: 8 }}>{p.detalhe}</div>
+            </article>
+          ))}
+        </div>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }} role="tablist" aria-label="Fluxos padrão">

@@ -3,8 +3,8 @@
 // (consolidação integral). Esta é a leitura da equipe em Conversas → Fluxos
 // padrão; serve de padrão para a operação e para outra loja (trocar nome da
 // loja, modelos, médias e cupom mantendo a estrutura, e subir a versão aqui e
-// no documento). Ainda NÃO implantado no motor de resposta automática: é o
-// padrão aprovado de leitura/treino até a implantação ser ordenada.
+// no documento). A ativação no motor é por pessoa e fica registrada em
+// STATUS_ATIVACAO_FLUXOS abaixo, como foto de conferência (não tempo real).
 // Normalizações declaradas sobre o texto consolidado, pelas regras finais
 // aprovadas: médias da CB 300F preenchidas (R$ 38/dia, R$ 263/semana,
 // R$ 1.141/mês). O Fluxo 2 ficou registrado em resumo na consolidação.
@@ -15,9 +15,55 @@ export interface FluxoPadrao { id: string; titulo: string; caminho: string; mens
 export const FLUXOS_PADRAO_VERSAO = {
   versao: 'v1',
   data: '20/12/2026',
-  status: 'Padrão aprovado para leitura da equipe — ainda não implantado no motor',
+  status: 'Padrão aprovado para leitura da equipe — ativação por pessoa na foto de conferência abaixo',
   fonte: 'docs/fluxos-atendimento/fluxos-padrao-atendimento-v1-2026-12-20.md',
 } as const
+
+export interface StatusAtivacaoFluxo {
+  nome: string
+  papel: string
+  // Só os 4 dígitos finais do WhatsApp comercial; número completo nunca aqui.
+  finalWhatsapp?: string
+  status: 'ATIVO' | 'PENDENTE' | 'NÃO APLICÁVEL'
+  detalhe: string
+}
+
+// Foto da conferência de ativação por pessoa — NÃO é tempo real: vale o que
+// foi conferido na data/hora abaixo. Nova conferência atualiza este bloco
+// (data, status e detalhe) no mesmo commit que muda a tela.
+export const STATUS_ATIVACAO_FLUXOS: { conferencia: string; nota: string; pessoas: StatusAtivacaoFluxo[] } = {
+  conferencia: '20/12/2026 às 21:07 (America/Belem)',
+  nota: 'Foto da conferência de 20/12/2026 às 21:07 (America/Belem) — não é tempo real. Se o motor de alguém cair ou parear depois disso, esta seção só muda na próxima conferência registrada. Para ativação, esta foto substitui a observação histórica do documento-fonte v1.',
+  pessoas: [
+    {
+      nome: 'João Mateus',
+      papel: 'Comercial (dono)',
+      finalWhatsapp: '0303',
+      status: 'ATIVO',
+      detalhe: 'Fluxo final provado, motor conectado.',
+    },
+    {
+      nome: 'Ellen',
+      papel: 'Vendedora',
+      finalWhatsapp: '4430',
+      status: 'ATIVO',
+      detalhe: 'Fluxo final provado, motor conectado, anti-loop ativo.',
+    },
+    {
+      nome: 'Naiza',
+      papel: 'Vendedora',
+      finalWhatsapp: '3982',
+      status: 'PENDENTE',
+      detalhe: 'Pendente pareamento do motor. Configuração de fluxo final + anti-loop pronta; Evolution saudável no processo v29. Diretiva urgente cmxwimx9e00a0b9tu1r21atb0.',
+    },
+    {
+      nome: 'Mano (João Tavares)',
+      papel: 'Social Media',
+      status: 'NÃO APLICÁVEL',
+      detalhe: 'Sem WhatsApp comercial de vendas; o fluxo de atendimento não se aplica.',
+    },
+  ],
+}
 
 export const REGRAS_FLUXOS_PADRAO: string[] = [
   "Compromisso em todos os fluxos: “O que ela precisa te entregar pra tu dizeres: fechado, é minha?” (sem “me diz de verdade”). Exceção: Fluxo 5, em que a faixa de preço é o compromisso.",
