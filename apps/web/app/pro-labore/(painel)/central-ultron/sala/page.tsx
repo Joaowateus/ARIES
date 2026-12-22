@@ -22,7 +22,6 @@ export default function SalaPage() {
   const [erro, setErro] = useState('')
   const [falhaClaude, setFalhaClaude] = useState<{ id: string; motivo: string } | null>(null)
   const [pensando, setPensando] = useState<string | null>(null)
-  const [avisado, setAvisado] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [para, setPara] = useState<ParaSala>('TODOS')
   const [enviando, setEnviando] = useState(false)
@@ -72,7 +71,6 @@ export default function SalaPage() {
     try {
       const m = await proLaboreApi.sala.enviar(t, para)
       juntar(m); setTexto('')
-      if (para !== 'CLAUDE') void proLaboreApi.sala.avisarUltron(m.id).then(r => { if (r.aviso === 'ENTREGUE') setAvisado(m.id) }).catch(() => undefined)
       if (para !== 'ULTRON') void chamarClaude(m.id)
     } catch (e) { setErro(msgErro(e, 'Não foi possível enviar.')) }
     finally { setEnviando(false) }
@@ -119,7 +117,7 @@ export default function SalaPage() {
           </article>
         ))}
         {pensando && <p className="sala-status" role="status">Claude está respondendo…</p>}
-        {esperandoUltron && <p className="sala-status" role="status">{estado?.ultron.naSala ? 'Ultron está respondendo…' : avisado === ultimaParaUltron?.id ? 'O Ultron foi avisado agora.' : 'O Ultron recebe quando consultar o canal.'}</p>}
+        {esperandoUltron && <p className="sala-status" role="status">{estado?.ultron.naSala ? 'Ultron está respondendo…' : ultimaParaUltron?.ultronAvisado ? 'O Ultron recebeu o aviso.' : 'O Ultron recebe quando consultar o canal.'}</p>}
       </div>
 
       <form className="sala-envio" onSubmit={ev => void enviar(ev)}>

@@ -5,7 +5,7 @@ import { protegerParaIa } from './pergunte'
 
 export type AutorSala = 'JOAO' | 'CLAUDE' | 'ULTRON'
 export type ParaSala = 'TODOS' | 'CLAUDE' | 'ULTRON'
-export interface MensagemSala { id: string; autor: AutorSala; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: Date }
+export interface MensagemSala { id: string; autor: AutorSala; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: Date; ultronAvisado?: boolean }
 
 export const TIPO_SALA = 'SALA'
 export const ASSUNTO_SALA = 'Sala ao vivo'

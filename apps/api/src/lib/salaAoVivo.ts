@@ -4,6 +4,7 @@ import { prisma } from './prisma'
 import { logger } from './logger'
 import { iaLigada } from './smIA'
 import { saidaSimples } from './iaModelo'
+import { avisarUltron } from './salaWebhook'
 import {
   ASSUNTO_SALA, INSTRUCOES_CLAUDE_SALA, MAX_RESPOSTAS_CLAUDE_DIA, PRESENCA_ULTRON_MS, TIPO_SALA,
   conversaDaSala, historicoParaClaude, idResposta, type AutorSala, type MensagemSala, type ParaSala,
@@ -16,10 +17,11 @@ type Falha = { ok: false; status: number; erro: string }
 let cliente: Anthropic | null = null
 const anthropic = () => (cliente ??= new Anthropic({ timeout: 24_000, maxRetries: 0 }))
 
-interface LinhaSala { id: string; remetentePessoa: string; alvoTipo: string; mensagem: string; emRespostaAId: string | null; criadoEm: Date }
-const SELECT = { id: true, remetentePessoa: true, alvoTipo: true, mensagem: true, emRespostaAId: true, criadoEm: true } as const
+interface LinhaSala { id: string; remetentePessoa: string; alvoTipo: string; mensagem: string; emRespostaAId: string | null; status: string; criadoEm: Date }
+const SELECT = { id: true, remetentePessoa: true, alvoTipo: true, mensagem: true, emRespostaAId: true, status: true, criadoEm: true } as const
 const dto = (l: LinhaSala): MensagemSala => ({
   id: l.id, autor: l.remetentePessoa as AutorSala, para: l.alvoTipo as ParaSala, texto: l.mensagem, emRespostaAId: l.emRespostaAId, criadoEm: l.criadoEm,
+  ...(l.remetentePessoa === 'JOAO' && l.alvoTipo !== 'CLAUDE' ? { ultronAvisado: l.status !== 'PENDENTE' } : {}),
 })
 const daSala = (usuarioId: string) => ({ usuarioId, conversaId: conversaDaSala(usuarioId), tipo: TIPO_SALA })
 
@@ -40,6 +42,14 @@ async function gravar(usuarioId: string, autor: AutorSala, para: ParaSala, texto
 }
 
 export const falarComoJoao = (usuarioId: string, para: ParaSala, texto: string) => gravar(usuarioId, 'JOAO', para, texto)
+
+/** Avisa o Ultron pelo webhook e marca a fala como recebida quando ele confirma. Nunca lança: roda depois da resposta. */
+export async function avisarEMarcar(usuarioId: string, mensagemId: string, avisar: (id: string) => ReturnType<typeof avisarUltron> = avisarUltron): Promise<void> {
+  try {
+    if (await avisar(mensagemId) !== 'ENTREGUE') return
+    await prisma.ultronMensagemAgente.updateMany({ where: { ...daSala(usuarioId), id: mensagemId, status: 'PENDENTE' }, data: { status: 'RECEBIDA', recebidaEm: new Date() } })
+  } catch (e) { logger.warn({ err: e }, 'sala: aviso ao Ultron falhou') }
+}
 
 export async function ultimasDaSala(usuarioId: string, quantas = 60): Promise<MensagemSala[]> {
   const linhas = await prisma.ultronMensagemAgente.findMany({ where: daSala(usuarioId), orderBy: { criadoEm: 'desc' }, take: quantas, select: SELECT })

@@ -128,6 +128,28 @@ test('webhook: aviso assinado, sem o texto da conversa, e falha não derruba nad
   assert.equal(r, 'ENTREGUE')
   assert.equal(h['x-aries-assinatura'], assinar(env.SALA_ULTRON_WEBHOOK_SEGREDO, h['x-aries-hora'], String(visto!.body)))
   assert.deepEqual(Object.keys(JSON.parse(String(visto!.body))).sort(), ['evento', 'lerEm', 'mensagemId', 'responderEm'])
-  assert.equal(await avisarUltron('m1', env, (async () => new Response('', { status: 500 })) as typeof fetch), 'FALHOU')
-  assert.equal(await avisarUltron('m1', env, (async () => { throw new Error('fora') }) as typeof fetch), 'FALHOU')
+})
+test('webhook: repete quando o Ultron está fora, com o mesmo evento, e desiste no erro de configuração', async () => {
+  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(20) }
+  const com = async (respostas: Array<number | 'cai'>) => {
+    const eventos: string[] = []
+    const r = await avisarUltron('m1', env, (async (_u: unknown, o?: RequestInit) => {
+      eventos.push((o!.headers as Record<string, string>)['x-aries-evento']); const s = respostas[eventos.length - 1]
+      if (s === 'cai') throw new Error('fora'); return new Response('', { status: s })
+    }) as typeof fetch, [0, 1, 1])
+    return { r, eventos }
+  }
+  assert.deepEqual(await com(['cai', 503, 200]), { r: 'ENTREGUE', eventos: ['m1', 'm1', 'm1'] })
+  assert.deepEqual(await com([500, 500, 500]), { r: 'FALHOU', eventos: ['m1', 'm1', 'm1'] })
+  assert.deepEqual(await com([401]), { r: 'FALHOU', eventos: ['m1'] })
+})
+test('aviso entregue marca a fala como recebida, mas ela segue na fila até o Ultron responder', async () => {
+  const m = await sala.falarComoJoao('u1', 'TODOS', 'oi')
+  assert.equal(m.ultronAvisado, false)
+  await sala.avisarEMarcar('u1', m.id, async () => 'FALHOU')
+  assert.equal((await sala.ultimasDaSala('u1'))[0].ultronAvisado, false)
+  await sala.avisarEMarcar('u1', m.id, async () => { throw new Error('não pode vazar') })
+  await sala.avisarEMarcar('u1', m.id, async () => 'ENTREGUE')
+  assert.equal((await sala.ultimasDaSala('u1'))[0].ultronAvisado, true)
+  assert.equal((await sala.pendentesDoUltron('u1')).length, 1)
 })

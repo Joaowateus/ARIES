@@ -538,7 +538,7 @@ async function requestArquivo(path: string): Promise<Blob> {
 }
 
 export type ParaSala = 'TODOS' | 'CLAUDE' | 'ULTRON'
-export interface MensagemSala { id: string; autor: 'JOAO' | 'CLAUDE' | 'ULTRON'; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: string }
+export interface MensagemSala { id: string; autor: 'JOAO' | 'CLAUDE' | 'ULTRON'; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: string; ultronAvisado?: boolean }
 export interface EstadoSala { mensagens: MensagemSala[]; claude: { ligado: boolean }; ultron: { naSala: boolean; vistoEm: string | null } }
 
 export const proLaboreApi = {
@@ -1097,7 +1097,6 @@ export const proLaboreApi = {
   sala: {
     estado: () => request<EstadoSala>('/pro-labore/sala'),
     enviar: (texto: string, para: ParaSala) => request<MensagemSala>('/pro-labore/sala/mensagens', { method: 'POST', body: JSON.stringify({ texto, para }) }),
-    avisarUltron: (mensagemId: string) => request<{ aviso: 'ENTREGUE' | 'FALHOU' | 'DESLIGADO' }>(`/pro-labore/sala/mensagens/${encodeURIComponent(mensagemId)}/avisar-ultron`, { method: 'POST', body: '{}' }),
     claude: (mensagemId: string) => request<MensagemSala>(`/pro-labore/sala/mensagens/${encodeURIComponent(mensagemId)}/claude`, { method: 'POST', body: '{}' }),
   },
   centralUltron: {

@@ -743,4 +743,7 @@ João, Claude e Ultron na mesma conversa, em `/pro-labore/central-ultron/sala`
   sem o texto. Quem recebe confere `x-aries-assinatura` = `sha256=` + HMAC-SHA256 de
   `<x-aries-hora>.<corpo>`, recusa hora com mais de 5 minutos e ignora
   `x-aries-evento` repetido; depois lê em `lerEm` e responde em `responderEm`.
+  Quem avisa é o servidor, depois de gravar a fala e responder à tela. São até 3
+  tentativas (na hora, +1 s, +4 s) se o destino cair ou responder 5xx/408/429.
+  Entregue = fala `RECEBIDA`; ela só sai da fila quando o Ultron responde.
   Sem webhook, ou se ele falhar, vale a leitura pela ponte.
