@@ -307,7 +307,8 @@ a.ar-ck-item { text-decoration: none; }
 
 /* Segundo Cérebro (21/12, atrás da chave): camada de partículas e busca citada, no mesmo visual. */
 .ar-ck-cerebro { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.ar-ck-busca { width: min(560px, 100%); margin: 12px auto 0; position: relative; z-index: 5; }
+.ar-ck-busca { width: min(520px, 92%); height: 0; margin: 0 auto; position: relative; z-index: 5; }
+.ar-ck-busca form { position: relative; top: 12px; }
 .ar-ck-busca form { display: flex; gap: 8px; }
 .ar-ck-busca input { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(10,10,12,.7); color: inherit; font: inherit; font-size: 14px; }
 .ar-ck-busca input:focus-visible { outline: 2px solid #ff9a4d; outline-offset: 1px; }

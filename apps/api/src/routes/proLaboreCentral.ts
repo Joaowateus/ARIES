@@ -18,9 +18,26 @@ const router = Router()
 /** Esconde valores em R$, CPF e data de nascimento num texto que vai para a tela da visão geral. */
 export function mascararSensivel(t: string): string {
   return t
-    .replace(/R\$\s?-?[\d.]+(,\d{1,2})?/g, 'R$ •••')
-    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '•••.•••.•••-••')
-    .replace(/(nasc\w*[^\d\n]{0,20})\d{1,2}\/\d{1,2}\/\d{2,4}/gi, '$1••/••/••••')
+    // CPF com pontuação, espaços ou só dígitos (antes dos valores, para não sobrar pedaço).
+    .replace(/\b\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}\b/g, '•••.•••.•••-••')
+    // Nascimento/aniversário com ou sem a palavra "nascido", em dd/mm/aaaa ou aaaa-mm-dd.
+    .replace(/((?:nasc\w*|anivers[aá]rio|data de nascimento|d\.?n\.?)\D{0,24})(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})/gi, '$1••/••/••••')
+    // Valor com R$, com "reais" ou em contexto de valor/preço/parcela/entrada/total.
+    .replace(/R\$\s?-?[\d.]+(?:,\d{1,2})?/gi, 'R$ •••')
+    .replace(/\b[\d.]+(?:,\d{1,2})?\s*(?:reais|real)\b/gi, '••• reais')
+    .replace(/((?:valor|pre[cç]o|parcela|entrada|total|saldo|comiss[aã]o)\D{0,16})[\d.]+(?:,\d{1,2})?/gi, '$1•••')
+    // Valor formatado sem R$ (1.234,56) — data de visita dd/mm/aaaa não casa aqui.
+    .replace(/\b\d{1,3}(?:\.\d{3})+,\d{2}\b/g, '•••')
+}
+
+/** Mascara todo campo de texto da resposta (título, resumo, fonte, grupo), preservando link/id/data. */
+function mascararResposta<T>(v: T, chave = ''): T {
+  if (typeof v === 'string') return (['id', 'link', 'data', 'tipo'].includes(chave) ? v : mascararSensivel(v)) as T
+  if (Array.isArray(v)) return v.map(x => mascararResposta(x)) as T
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mascararResposta(x, k)])) as T
+  }
+  return v
 }
 const TIPOS = Object.keys(NOME_TIPO) as TipoDoc[]
 
@@ -42,7 +59,7 @@ router.get('/central/busca', requireProLaboreAuth, async (req: Request, res: Res
   await prisma.centralPesquisa.create({ data: { usuarioId: ctx.pessoa.usuarioId, pessoaId: ctx.pessoa.id, papel: ctx.pessoa.papel, termo, resultados: r.total } }).catch(() => undefined)
   // Segundo Cérebro na visão geral (21/12, plano aprovado pelo João): mesma busca, com R$, CPF e nascimento mascarados.
   if (req.query.mascarar === '1') {
-    res.json({ ...r, grupos: r.grupos.map(g => ({ ...g, itens: g.itens.map(i => ({ ...i, titulo: mascararSensivel(i.titulo), resumo: i.resumo == null ? i.resumo : mascararSensivel(i.resumo) })) })) })
+    res.json(mascararResposta(r))
     return
   }
   res.json(r)

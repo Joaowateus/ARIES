@@ -10,18 +10,17 @@ import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { centralApi, type ResultadoCentral } from '@/lib/proLaboreApi'
 
-const CHAVE = 'pl_segundo_cerebro'
-
 function lerChave(): boolean {
-  let v = process.env.NEXT_PUBLIC_SEGUNDO_CEREBRO === '1'
+  // A variável do ambiente manda (rollback de verdade): ?cerebro=1/0 vale só
+  // nesta URL, sem salvar preferência no navegador que sobreviva ao desligar.
+  const ambiente = process.env.NEXT_PUBLIC_SEGUNDO_CEREBRO === '1'
   try {
+    localStorage.removeItem('pl_segundo_cerebro')
     const q = new URLSearchParams(window.location.search).get('cerebro')
-    if (q === '1' || q === '0') localStorage.setItem(CHAVE, q)
-    const salvo = localStorage.getItem(CHAVE)
-    if (salvo === '1') v = true
-    if (salvo === '0') v = false
-  } catch { /* sem armazenamento: vale a chave do ambiente */ }
-  return v
+    if (q === '1') return true
+    if (q === '0') return false
+  } catch { /* sem acesso à URL: vale a chave do ambiente */ }
+  return ambiente
 }
 const semAssinatura = () => () => undefined
 
