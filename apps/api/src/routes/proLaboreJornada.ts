@@ -16,6 +16,7 @@ import { ErroJornada, avancarPorFatos, checklist, leadDaJornada, moverEtapa, reg
 import { MOTIVOS_CANCELAMENTO, cancelarVenda, confirmarVenda, checkin, devolverAoSdr, marcarDisponivel, marcarVisita, passarAoVendedor, propostaEnviada, registrarFalta, registrarProposta, respostaDaProposta, resultadoDaVisita, rodizioDaEquipe } from '../lib/jornadaAtividades'
 import { requireDono, requireDonoOuSupervisor } from '../middleware/authProLabore'
 import { ORIGENS_ATV, configDaRegua, conferenciaDaMigracao, modoDaRegua } from '../lib/atividades'
+import { emitirCustoMensalDinheiro, indicadoresDinheiro, listarPendenciasDinheiro, resolverPendenciaDinheiro, varrerPendenciasDinheiro } from '../lib/dinheiroMinimo'
 
 const router = Router()
 const ver = [requireProLaboreAuth, requireModulo('crm', 'VER')]
@@ -285,6 +286,36 @@ router.patch('/jornada/analises/:id', ...editar, async (req: Request, res: Respo
     // Banco aprovou: o lead vai para SQL sozinho (fato que o sistema vê).
     res.json({ ok: true, avancou: await avancarPorFatos(l.id) })
   } catch (e) { falha(res, e) }
+})
+
+// --- Dinheiro mínimo (flag DINHEIRO_MINIMO; desligada = dry-run, nada grava) ---
+// Pendência visível sem bloqueio: PERDIDO sem motivo e avanço que pula MQL.
+// Vendedor vê só as dele; gestão vê todas. Indicadores só de eventos ATIVOS,
+// custo mensal exato com fonte (nunca faixa mascarada).
+router.get('/jornada/dinheiro/pendencias', ...ver, async (req: Request, res: Response) => {
+  const u = req.proLaboreUser!
+  res.json(await listarPendenciasDinheiro(u.sub, u.papel === 'VENDEDOR' ? u.vendedorId ?? null : null, u.papel === 'VENDEDOR'))
+})
+router.post('/jornada/dinheiro/pendencias/:id/resolver', ...editar, async (req: Request, res: Response) => {
+  const p = z.object({ resolucao: z.string().trim().min(3).max(200) }).safeParse(req.body)
+  if (!p.success) { res.status(400).json({ error: 'Informe a resolução' }); return }
+  const u = req.proLaboreUser!
+  const r = await resolverPendenciaDinheiro(u.sub, String(req.params.id), p.data.resolucao, u.papel === 'VENDEDOR' ? u.vendedorId ?? '__sem_vendedor__' : undefined)
+  res.status(r.ok ? 200 : 400).json(r)
+})
+router.post('/jornada/dinheiro/varredura', requireProLaboreAuth, requireDono, async (req: Request, res: Response) => {
+  res.json(await varrerPendenciasDinheiro(req.proLaboreUser!.sub))
+})
+router.post('/jornada/dinheiro/custo-mensal', requireProLaboreAuth, requireDono, async (req: Request, res: Response) => {
+  const p = z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/) }).safeParse(req.body)
+  if (!p.success) { res.status(400).json({ error: 'Informe mes AAAA-MM' }); return }
+  res.json(await emitirCustoMensalDinheiro(req.proLaboreUser!.sub, p.data.mes))
+})
+router.get('/jornada/dinheiro/indicadores', requireProLaboreAuth, requireDono, async (req: Request, res: Response) => {
+  const ate = typeof req.query.ate === 'string' ? new Date(req.query.ate) : new Date()
+  const de = typeof req.query.de === 'string' ? new Date(req.query.de) : new Date(ate.getTime() - 30 * 86_400_000)
+  if (Number.isNaN(de.getTime()) || Number.isNaN(ate.getTime())) { res.status(400).json({ error: 'Período inválido' }); return }
+  res.json(await indicadoresDinheiro(req.proLaboreUser!.sub, de, ate, typeof req.query.origem === 'string' ? req.query.origem : undefined))
 })
 
 // --- Conversão por etapa (pela data em que o lead chegou à etapa) ---

@@ -27,6 +27,7 @@ import { logger } from '../lib/logger'
 import { origemPorCodigo } from '../lib/smAtribuicao'
 import { ErroRegraVenda, alterarFechamento, darBaixaNaMoto, devolverMotoAoEstoque, exigirMesAberto, exigirSemRepetida, fechamentosDoAno, motoDaVenda, resolverPlaca } from '../lib/regrasVenda'
 import { normalizarModelo } from '../lib/vendasCrmQualidade'
+import { emitirPerdaDinheiro, emitirVendaDinheiro, invalidarPerdaDinheiro, invalidarVendaDinheiro } from '../lib/dinheiroMinimo'
 
 /** Responde os erros das regras de venda (placa, repetida, mês fechado); devolve true se respondeu. */
 function responderRegraVenda(res: Response, e: unknown) {
@@ -807,6 +808,7 @@ router.post('/vendas', requireProLaboreAuth, requireModulo('vendas', 'EDITAR'), 
     await prisma.leadFollow.updateMany({ where: { leadId: leadExistente.id, tipo: 'CREDITO', status: 'PENDENTE' }, data: { status: 'CANCELADO', resultado: 'Venda fechada' } })
     if (leadExistente.etapa && venda.situacao === 'CONFIRMADA') await criarPosVenda({ id: leadExistente.id, usuarioId, vendedorId: leadExistente.vendedorId }, agora)
   }
+  await emitirVendaDinheiro(venda.id) // Dinheiro mínimo (flag DINHEIRO_MINIMO)
   res.status(201).json(venda)
 })
 
@@ -921,6 +923,7 @@ router.patch('/vendas/:id', requireProLaboreAuth, requireModulo('vendas', 'EDITA
   if (motoNova) await darBaixaNaMoto(motoNova, atual.data)
   // Recibo do pró-labore já emitido: passa a ter o total novo (as vendas dele somadas de novo).
   if (proLaborePagoMudou) await recalcularPagamentoComissao(prisma, atual.pagamentoProLaboreId!)
+  await emitirVendaDinheiro(atual.id) // Dinheiro mínimo: reemissão atualiza valor (flag)
   res.json(proLaborePagoMudou ? await prisma.venda.findUnique({ where: { id: atual.id }, include: VENDA_INCLUDE }) : venda)
 })
 
@@ -931,6 +934,7 @@ router.delete('/vendas/:id', requireProLaboreAuth, requireModulo('vendas', 'EDIT
     return
   }
   try { await exigirMesAberto(atual.usuarioId, atual.data) } catch (e) { if (responderRegraVenda(res, e)) return; throw e }
+  await invalidarVendaDinheiro(atual.usuarioId, atual.id, 'EXCLUIDO') // Dinheiro mínimo (flag)
   await prisma.venda.delete({ where: { id: atual.id } })
   await devolverMotoAoEstoque(atual.motoId)
   // A venda saiu dos comprovantes: refaz o total (ou cancela o comprovante vazio).
@@ -1284,6 +1288,9 @@ router.post('/leads/:id/estagio', requireProLaboreAuth, requireModulo('crm', 'ED
   await prisma.leadEstagioHistorico.create({
     data: { leadId: atual.id, estagioAnterior: atual.estagio, estagioNovo: parse.data.estagio },
   })
+  // Dinheiro mínimo (flag): perda legada emite; reativação invalida a perda.
+  if (parse.data.estagio === 'PERDIDO') await emitirPerdaDinheiro(atual.id)
+  else if (atual.estagio === 'PERDIDO') await invalidarPerdaDinheiro(atual.usuarioId, atual.id)
   res.json(lead)
 })
 
@@ -1425,6 +1432,7 @@ router.post('/leads/:id/converter', requireProLaboreAuth, requireModulo('crm', '
   })
   // Venda da jornada registrada pelo dono já nasce confirmada: o Pós-venda começa agora.
   if (atual.etapa && venda.situacao === 'CONFIRMADA') await criarPosVenda({ id: atual.id, usuarioId, vendedorId: atual.vendedorId }, new Date())
+  await emitirVendaDinheiro(venda.id) // Dinheiro mínimo: aguardando confirmação não conta (flag)
 
   res.status(201).json({ lead, venda })
 })

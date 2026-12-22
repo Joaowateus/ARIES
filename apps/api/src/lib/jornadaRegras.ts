@@ -8,6 +8,7 @@
 import { prisma } from './prisma'
 import { comAutor, autorAtual, type Autor } from './autorAuditoria'
 import { ETAPAS, MOTIVOS_DA_ETAPA, NOME_ETAPA, destinoDoMotivo, faseDa, type Etapa } from './etapasJornada'
+import { emitirPerdaDinheiro, registrarAvancoDinheiro } from './dinheiroMinimo'
 
 export class ErroJornada extends Error {
   constructor(readonly status: number, message: string, readonly faltando: string[] = [], readonly podeForcar = false) { super(message) }
@@ -143,6 +144,9 @@ async function gravarEtapa(l: LeadJornada, destino: Etapa, extra: Record<string,
   // O vendedor fez o primeiro contato: a atividade da passagem está cumprida.
   if (destino === 'NEGOCIACAO') await prisma.leadFollow.updateMany({ where: { leadId: l.id, tipo: 'JORNADA', status: 'PENDENTE', contexto: { path: ['atividade'], equals: 'PRIMEIRO_CONTATO' } }, data: { status: 'FEITO', feitoEm: agora, resultado: 'Lead na Negociação' } })
   await prisma.leadEstagioHistorico.create({ data: { leadId: l.id, estagioAnterior: l.etapa ?? l.estagio, estagioNovo: destino, ...(motivo ? { motivo } : {}), ...(autorAtual().origem === 'AUTOMACAO' ? { origem: 'ASSISTENTE' } : {}) } })
+  // Dinheiro mínimo (flag DINHEIRO_MINIMO): entrar em MQL emite; pular MQL
+  // vira pendência visível. Nunca bloqueia nem derruba o avanço.
+  await registrarAvancoDinheiro(l.id, l.etapa, destino)
 }
 
 export async function leadDaJornada(usuarioId: string, id: string, where: Record<string, unknown> = {}) {
@@ -209,6 +213,7 @@ export async function registrarPerda(l: LeadJornada, motivo: string, nota?: stri
     data: { estagio: 'PERDIDO', perdidoEm: agora, fechadoEm: agora, motivoPerda: motivo, destinoPerda: destino, estagioPerda: ESTAGIO_LEGADO[etapa], notaPerda: nota || null },
   })
   await prisma.leadEstagioHistorico.create({ data: { leadId: l.id, estagioAnterior: etapa, estagioNovo: 'PERDIDO', motivo } })
+  await emitirPerdaDinheiro(l.id) // Dinheiro mínimo: perda com motivo (flag)
   if (motivo === 'PEDIU_NAO_CONTATO') {
     const c = await prisma.lead.findUnique({ where: { id: l.id }, select: { clienteId: true } })
     if (c?.clienteId) {
