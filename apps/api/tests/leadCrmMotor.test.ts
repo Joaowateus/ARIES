@@ -3,8 +3,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  chaveIdempotenciaFila, decisaoAssumir, decisaoResolver, leadCrmMotorLigado,
-  motivoReabreCliente, normalizarTelefoneMotor, podeVerItemFila, slaVenceEmFila,
+  MOTIVOS_FILA, alertaSlaFila, chaveContatoFila, chaveIdempotenciaFila, decisaoAssumir,
+  decisaoFilaAberta, decisaoResolver, donoRecompra, ehNumeroEquipeExtra,
+  leadCrmMotorLigado, mascararMensagemServidor, motivoMaisPrioritario, motivoReabreCliente,
+  normalizarTelefoneMotor, operacaoFilaPermitida, pessoaPermitidaLeadMotor,
+  pessoasPermitidasLeadMotor, planoCapturaMotor, podeVerItemFila, slaVenceEmFila,
   telefoneMascarado, validarEntradaLeadMotor,
 } from '../src/lib/leadCrmMotorRegras'
 
@@ -84,4 +87,89 @@ test('fila por papel, assumir 409 e resolver só quem assumiu/gestão', () => {
     decisaoResolver({ status: 'RESOLVIDO', vendedorId: 'ellen', assumidoPorId: 'ellen' }, { gestao: false, id: 'naiza' }),
     { ok: true, jaResolvido: true },
   )
+})
+
+// --- Correções do Crítico Automático (22/12/2026) ---
+
+test('rollback drenando: chave desligada barra só entrada; ler/assumir/resolver seguem', () => {
+  for (const env of [{}, { LEAD_CRM_MOTOR: '0' }]) {
+    assert.equal(operacaoFilaPermitida('ENTRADA', env), false)
+    assert.equal(operacaoFilaPermitida('LEITURA', env), true)
+    assert.equal(operacaoFilaPermitida('ASSUMIR', env), true)
+    assert.equal(operacaoFilaPermitida('RESOLVER', env), true)
+  }
+  assert.equal(operacaoFilaPermitida('ENTRADA', { LEAD_CRM_MOTOR: '1' }), true)
+})
+
+test('allowlist: vazia ninguém entra; só a pessoa listada (prova = só João)', () => {
+  assert.equal(pessoaPermitidaLeadMotor('joao', {}), false)
+  assert.equal(pessoaPermitidaLeadMotor('joao', { LEAD_CRM_MOTOR_PESSOAS: '' }), false)
+  assert.equal(pessoaPermitidaLeadMotor('joao', { LEAD_CRM_MOTOR_PESSOAS: 'joao' }), true)
+  assert.equal(pessoaPermitidaLeadMotor('ellen', { LEAD_CRM_MOTOR_PESSOAS: 'joao' }), false)
+  assert.equal(pessoaPermitidaLeadMotor('naiza', { LEAD_CRM_MOTOR_PESSOAS: ' joao , ellen ' }), false)
+  assert.deepEqual(pessoasPermitidasLeadMotor({ LEAD_CRM_MOTOR_PESSOAS: ' joao , ellen ' }), ['joao', 'ellen'])
+})
+
+test('reabertura não duplica: soma ocorrência e motivo só sobe por prioridade', () => {
+  assert.deepEqual(decisaoFilaAberta(null, 'CONTATO_NOVO'),
+    { acao: 'CRIAR', motivoFinal: 'CONTATO_NOVO', subiuMotivo: false })
+  // Mesmo contato volta com compra: mesmo item, motivo sobe.
+  assert.deepEqual(decisaoFilaAberta({ motivo: 'INTENCAO_AMBIGUA' }, 'PRONTO_PROPOSTA'),
+    { acao: 'SOMAR_OCORRENCIA', motivoFinal: 'PRONTO_PROPOSTA', subiuMotivo: true })
+  // Volta com motivo mais fraco: mesmo item, motivo não desce.
+  assert.deepEqual(decisaoFilaAberta({ motivo: 'JA_COMPROU' }, 'CONTATO_NOVO'),
+    { acao: 'SOMAR_OCORRENCIA', motivoFinal: 'JA_COMPROU', subiuMotivo: false })
+  assert.equal(motivoMaisPrioritario('POS_VENDA', 'JA_COMPROU'), 'JA_COMPROU')
+  // Chave do contato não depende de motivo/dia/motor: um aberto por contato.
+  assert.equal(chaveContatoFila('loja1', '5591999991234'), chaveContatoFila('loja1', '(91) 99999-1234'))
+  assert.notEqual(chaveContatoFila('loja1', '91999991234'), chaveContatoFila('loja2', '91999991234'))
+})
+
+test('já-comprou/pós-venda nunca cria lead de venda nem cadência; ambíguo sem cadência', () => {
+  for (const m of ['JA_COMPROU', 'POS_VENDA'] as const) {
+    assert.deepEqual(planoCapturaMotor(m),
+      { criarLeadNovo: false, cadencia: false, sinalRetorno: false, reabreCliente: false })
+  }
+  for (const m of ['INTENCAO_AMBIGUA', 'CONTATO_NOVO'] as const) {
+    const p = planoCapturaMotor(m)
+    assert.equal(p.criarLeadNovo, true)
+    assert.equal(p.cadencia, false) // até o vendedor assumir
+    assert.equal(p.reabreCliente, false)
+  }
+  for (const m of ['INTENCAO_COMPRA', 'PRONTO_PROPOSTA'] as const) {
+    assert.deepEqual(planoCapturaMotor(m),
+      { criarLeadNovo: true, cadencia: true, sinalRetorno: true, reabreCliente: true })
+  }
+})
+
+test('recompra não troca dono em silêncio', () => {
+  assert.equal(donoRecompra('ellen', 'joao'), 'ellen')
+  assert.equal(donoRecompra(null, 'joao'), 'joao')
+  assert.equal(donoRecompra(undefined, 'joao'), 'joao')
+})
+
+test('máscara no servidor: telefone/CPF/e-mail somem; preço e modelo ficam', () => {
+  const m = mascararMensagemServidor('meu numero 91 99999-1234 cpf 123.456.789-09 email a@b.com quero a XRE 300 de 25.900')
+  assert.equal(m.includes('99999'), false)
+  assert.equal(m.includes('123.456'), false)
+  assert.equal(m.includes('a@b.com'), false)
+  assert.equal(m.includes('****1234'), true)
+  assert.equal(m.includes('XRE 300'), true)
+  assert.equal(m.includes('25.900'), true)
+  // E a validação já entrega mascarado, mesmo se o motor mandar cru.
+  const v = validarEntradaLeadMotor({
+    pessoaId: 'joao', telefone: '91999991234', motivo: 'CONTATO_NOVO',
+    ultimaMensagemMascarada: 'liga no 91 98888-7777',
+  })
+  assert.equal(v.ok, true)
+  if (v.ok) assert.equal(v.dados.ultimaMensagemMascarada?.includes('98888'), false)
+})
+
+test('equipe extra (motor não cadastrado) e SLA sem alerta prometido', () => {
+  const env = { LEAD_CRM_MOTOR_NUMEROS_EQUIPE: '5591988887777, 91 97777-6666' }
+  assert.equal(ehNumeroEquipeExtra('91988887777', env), true)
+  assert.equal(ehNumeroEquipeExtra('(91) 97777-6666', env), true)
+  assert.equal(ehNumeroEquipeExtra('91999991234', env), false)
+  assert.equal(ehNumeroEquipeExtra('91988887777', {}), false)
+  for (const m of MOTIVOS_FILA) assert.equal(alertaSlaFila(m), false)
 })

@@ -1828,12 +1828,15 @@ router.post('/muse-pessoal/acoes/crm/lead-historico', ...basePonte, exigeAba('cr
 router.post('/muse-pessoal/acoes/crm/corrigir-pendencias', ...basePonte, exigeAba('crm'), async (req, res) => {
   await responderAcao(req, res, 'acoes/crm/corrigir-pendencias', () => corrigirPendenciasCrmAgente(req.musePessoal!, req.body ?? {}))
 })
-// Lead único do motor + fila única do vendedor (Fase 0, 22/12/2026): atrás
-// da flag LEAD_CRM_MOTOR (desligada por padrão — desligada, 503 e o motor
-// mantém a fila local). lead-motor só pela chave do dono/Ultron (worker do
-// motor, mesmo padrão do motor-registro); fila filtrada por papel, assumir
-// condicional (segundo recebe 409), resolver com desfecho. Telefone inteiro
-// nunca volta: só mascarado.
+// Lead único do motor + fila única do vendedor (Fase 0, 22/12/2026): a
+// flag LEAD_CRM_MOTOR (desligada por padrão) controla só a ENTRADA —
+// desligada, lead-motor responde 503 e o motor mantém a fila local, mas
+// listar/assumir/resolver seguem sempre para drenar a fila pendente no
+// rollback. Entrada exige allowlist LEAD_CRM_MOTOR_PESSOAS (vazia =
+// ninguém; prova liga só o motor do João). lead-motor só pela chave do
+// dono/Ultron (worker do motor, mesmo padrão do motor-registro); fila
+// filtrada por papel, assumir condicional (segundo recebe 409), resolver
+// com desfecho. Telefone inteiro nunca volta: só mascarado.
 router.post('/muse-pessoal/acoes/crm/lead-motor', ...basePonte, exigeAba('crm'), async (req, res) => {
   await responderAcao(req, res, 'acoes/crm/lead-motor', () => registrarLeadMotorAgente(req.musePessoal!, req.body ?? {}))
 })

@@ -1521,14 +1521,21 @@ model LeadEstagioHistorico {
 // Fila única do vendedor (Fase 0, 22/12/2026): contato que o motor Baileys
 // recebeu e o robô não resolve sozinho (ambíguo, pós-venda, já-comprou,
 // compra/pronto-proposta, contato novo) vira lead único no CRM + um item
-// nesta fila, atrás da flag LEAD_CRM_MOTOR (desligada por padrão). Uma
-// tabela para todos: vendedor vê a dele, gestão vê tudo. Telefone inteiro
-// nunca mora aqui — só mascarado; última mensagem já chega mascarada.
-// SLA 5 min seg–sáb 08–18 America/Belem (lib/leadCrmMotorRegras).
+// nesta fila. A flag LEAD_CRM_MOTOR (desligada por padrão) controla só a
+// ENTRADA, com allowlist LEAD_CRM_MOTOR_PESSOAS; leitura/assumir/resolver
+// seguem no rollback para drenar a fila. Uma tabela para todos: vendedor
+// vê a dele, gestão vê tudo. Telefone inteiro nunca mora aqui — só
+// mascarado + hash do contato; mensagem mascarada de novo no servidor.
+// Um item ABERTO por contato (chaveContato): índice parcial único na
+// migration (Prisma não expressa parcial) — reabertura soma ocorrência e
+// sobe o motivo, nunca duplica. leadId nulo só em já-comprou/pós-venda sem
+// vínculo no CRM: nunca se cria lead de venda para esse contato.
+// SLA 5 min seg–sáb 08–18 America/Belem é meta/ordenação, sem alerta
+// automático nesta fase (lib/leadCrmMotorRegras).
 model FilaVendedor {
   id                      String    @id @default(cuid())
   usuarioId               String
-  leadId                  String
+  leadId                  String?
   // Dono da fila: dono atual do lead; lead novo fica com quem recebeu.
   vendedorId              String
   // Pessoa do motor que recebeu o contato (pode diferir do dono do lead).
@@ -1540,6 +1547,8 @@ model FilaVendedor {
   tipoMidia               String?
   mensagemExternaId       String?
   telefoneMascarado       String?
+  // Hash loja+telefone (nunca o número): um item aberto por contato.
+  chaveContato            String
   ocorrencias             Int       @default(1)
   slaVenceEm              DateTime
   assumidoPorId           String?
@@ -1551,12 +1560,13 @@ model FilaVendedor {
   atualizadoEm            DateTime  @updatedAt
 
   usuario  ProLaboreUsuario @relation(fields: [usuarioId], references: [id])
-  lead     Lead             @relation(fields: [leadId], references: [id])
+  lead     Lead?            @relation(fields: [leadId], references: [id])
   vendedor Vendedor         @relation(fields: [vendedorId], references: [id])
 
   @@index([usuarioId, status, slaVenceEm])
   @@index([vendedorId, status])
   @@index([leadId])
+  @@index([usuarioId, chaveContato, status])
   @@map("pro_labore_fila_vendedor")
 }
 
