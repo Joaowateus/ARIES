@@ -980,6 +980,7 @@ model ProLaboreUsuario {
   smPlanejamentos           SmPlanejamento[]
   metaSaude                 MetaSaude?
   lancamentosFinanceiros    LancamentoFinanceiro[]
+  filaVendedor              FilaVendedor[]
 
   @@map("pro_labore_usuarios")
 }
@@ -1037,6 +1038,7 @@ model Vendedor {
   socialMediaContas      SocialMediaConta[]
   lancamentosFinanceiros LancamentoFinanceiro[]
   smMembro               SmMembro?
+  filaVendedor           FilaVendedor[]
 
   @@index([usuarioId])
   @@map("pro_labore_vendedores")
@@ -1480,6 +1482,7 @@ model Lead {
   assistenteConversas     AssistenteConversa[]
 
   disparoDestinatarios DisparoDestinatario[]
+  filaVendedor         FilaVendedor[]
 
   @@index([usuarioId])
   @@index([usuarioId, estagio])
@@ -1513,6 +1516,48 @@ model LeadEstagioHistorico {
 
   @@index([leadId])
   @@map("pro_labore_lead_estagio_historico")
+}
+
+// Fila única do vendedor (Fase 0, 22/12/2026): contato que o motor Baileys
+// recebeu e o robô não resolve sozinho (ambíguo, pós-venda, já-comprou,
+// compra/pronto-proposta, contato novo) vira lead único no CRM + um item
+// nesta fila, atrás da flag LEAD_CRM_MOTOR (desligada por padrão). Uma
+// tabela para todos: vendedor vê a dele, gestão vê tudo. Telefone inteiro
+// nunca mora aqui — só mascarado; última mensagem já chega mascarada.
+// SLA 5 min seg–sáb 08–18 America/Belem (lib/leadCrmMotorRegras).
+model FilaVendedor {
+  id                      String    @id @default(cuid())
+  usuarioId               String
+  leadId                  String
+  // Dono da fila: dono atual do lead; lead novo fica com quem recebeu.
+  vendedorId              String
+  // Pessoa do motor que recebeu o contato (pode diferir do dono do lead).
+  pessoaMotorId           String?
+  motivo                  String // CONTATO_NOVO | INTENCAO_AMBIGUA | POS_VENDA | JA_COMPROU | INTENCAO_COMPRA | PRONTO_PROPOSTA
+  origem                  String // WHATSAPP_MOTOR | ANUNCIO | ORGANICO | INDICACAO
+  status                  String    @default("AGUARDANDO") // AGUARDANDO | ASSUMIDO | RESOLVIDO | EXPIRADO
+  ultimaMensagemMascarada String?
+  tipoMidia               String?
+  mensagemExternaId       String?
+  telefoneMascarado       String?
+  ocorrencias             Int       @default(1)
+  slaVenceEm              DateTime
+  assumidoPorId           String?
+  assumidoEm              DateTime?
+  resolvidoEm             DateTime?
+  desfecho                String? // RESPONDIDO | VIROU_FLUXO | JA_CLIENTE | SEM_INTERESSE | DUPLICADO
+  idempotencyKey          String    @unique
+  criadoEm                DateTime  @default(now())
+  atualizadoEm            DateTime  @updatedAt
+
+  usuario  ProLaboreUsuario @relation(fields: [usuarioId], references: [id])
+  lead     Lead             @relation(fields: [leadId], references: [id])
+  vendedor Vendedor         @relation(fields: [vendedorId], references: [id])
+
+  @@index([usuarioId, status, slaVenceEm])
+  @@index([vendedorId, status])
+  @@index([leadId])
+  @@map("pro_labore_fila_vendedor")
 }
 
 // Notas da negociação do lead (painel do card): o que foi combinado, o que

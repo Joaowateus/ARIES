@@ -564,7 +564,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
     // Responder todo mundo não cadastra todo mundo: lead só nasce pelas
     // origens de sempre; a universal só cria conversa/gatilho do agente.
     const leadId = a.cadastroAutomatico && !bloqueado && origemDoCadastro !== 'RESPOSTA_AUTOMATICA'
-      ? await capturarLead(tx, a, m, origemDoCadastro, dados) : null
+      ? (await capturarLead(tx, a, m, origemDoCadastro, dados))?.id ?? null : null
     if (leadId) {
       if (pessoal) await tx.assistenteContatoIgnorado.delete({ where: { id: ignorado!.id } })
       await tx.assistenteContatoForaCrm.deleteMany({ where: { assistenteId: a.id, numero: m.numero } })
@@ -1319,7 +1319,20 @@ const primeiroNome = (nome: string) => { const n = nome.trim().split(/\s+/)[0] ?
  * ligado ao telefone (aberto, perdido que voltou ou recém-criado) ou null.
  * `origem` null = não é contato novo: só procura o que já existe.
  */
-async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto, m: MensagemWhatsapp, origem: string | null, dados: DadosDoCliente | null = null): Promise<string | null> {
+export interface LeadCapturado {
+  id: string
+  criado: boolean
+  /** ABERTO = já existia aberto; PERDIDO = voltou; FECHADO = já é cliente
+   *  (só quando naoCriarSeCliente); NOVO = criado agora. */
+  situacao: 'ABERTO' | 'PERDIDO' | 'FECHADO' | 'NOVO'
+  vendedorId: string | null
+}
+
+async function capturarLead(
+  tx: Prisma.TransactionClient, a: AssistenteCompleto, m: MensagemWhatsapp, origem: string | null,
+  dados: DadosDoCliente | null = null,
+  opcoes: { origemCadastro?: string; modeloInteresse?: string | null; naoCriarSeCliente?: boolean } = {},
+): Promise<LeadCapturado | null> {
   const usuarioId = a.vendedor.usuarioId
   const chaveContato = m.semTelefone ? null : chaveTelefone(m.numero)
   const candidatos = !chaveContato ? [] : await tx.$queryRaw<LeadDoTelefone[]>`
@@ -1330,15 +1343,20 @@ async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto,
   // Item 7: só é o mesmo telefone com DDD igual (chave DDD+8).
   const doTelefone = candidatos.filter(l => chaveTelefone(l.telefone) === chaveContato)
   const aberto = doTelefone.find(l => l.estagio !== 'FECHADO' && l.estagio !== 'PERDIDO')
-  if (aberto) return aberto.id
+  if (aberto) return { id: aberto.id, criado: false, situacao: 'ABERTO', vendedorId: aberto.vendedorId }
   const perdido = doTelefone.find(l => l.estagio === 'PERDIDO')
   if (perdido) {
     await sinalizarRetorno(tx, a, perdido, m)
-    return perdido.id
+    return { id: perdido.id, criado: false, situacao: 'PERDIDO', vendedorId: perdido.vendedorId }
   }
   if (!origem) return null
 
   const cliente = doTelefone.find(l => l.estagio === 'FECHADO')
+  // Motor (Fase 0): pós-venda/já-comprou de quem já é cliente não cria lead
+  // novo nem pitch — devolve o lead fechado p/ a fila do vendedor decidir.
+  if (cliente && opcoes.naoCriarSeCliente) {
+    return { id: cliente.id, criado: false, situacao: 'FECHADO', vendedorId: cliente.vendedorId }
+  }
   // Link rastreado do Instagram ("Vi a XRE 300 (#P-0917-XRE)") liga o lead ao post.
   const origemPost = origem === 'ANUNCIO' ? null : await origemPorCodigo(usuarioId, m.texto)
   const nomePerfil = m.nomePerfil?.trim()
@@ -1359,7 +1377,8 @@ async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto,
       ...(dados?.cpf && { cpf: formatarCpf(dados.cpf) }),
       ...(dados?.email && { email: dados.email }),
       observacao,
-      origemCadastro: 'WHATSAPP',
+      ...(opcoes.modeloInteresse ? { modeloInteresse: opcoes.modeloInteresse } : {}),
+      origemCadastro: opcoes.origemCadastro ?? 'WHATSAPP',
       tipoLead: origemPost ? 'ORGANICO' : origem === 'ANUNCIO' || origem === 'GATILHO' ? 'TRAFEGO' : null,
       // Origem (PDF 02): capturada da mensagem do anúncio quando a Meta manda.
       ...(origem === 'ANUNCIO' && !origemPost ? { origemTipo: 'ANUNCIO', origemAnuncio: m.anuncioId, origemTituloAnuncio: m.tituloAnuncio, origemAutomatica: true } : {}),
@@ -1368,7 +1387,40 @@ async function capturarLead(tx: Prisma.TransactionClient, a: AssistenteCompleto,
   await tx.leadEstagioHistorico.create({ data: { leadId: lead.id, estagioAnterior: null, estagioNovo: 'LEAD' } })
   await aplicarCadenciasDoLeadNovo(tx, { ...lead, veioDeAnuncio: origem === 'ANUNCIO' })
   logger.info({ leadId: lead.id, vendedorId: a.vendedorId, origem }, 'assistente: lead cadastrado automaticamente pelo WhatsApp')
-  return lead.id
+  return { id: lead.id, criado: true, situacao: 'NOVO', vendedorId: a.vendedorId }
+}
+
+/**
+ * Fase 0 (lead único do motor Baileys): mesma captura do assistente —
+ * dedupe DDD+8, perdido que volta sinaliza retorno, histórico e cadências —
+ * exposta p/ o endpoint lead-motor, sem duplicar a lógica. Lead nasce
+ * marcado origemCadastro WHATSAPP_MOTOR (auditável; rollback não apaga).
+ */
+export async function capturarLeadMotor(
+  tx: Prisma.TransactionClient,
+  entrada: {
+    usuarioId: string; vendedorId: string; vendedorNome: string
+    numero: string; nomePerfil: string | null; texto: string
+    origem: 'ANUNCIO' | 'CONTATO_NOVO'
+    anuncioId: string | null; tituloAnuncio: string | null
+    modeloInteresse: string | null; naoCriarSeCliente: boolean
+  },
+): Promise<LeadCapturado | null> {
+  const a = {
+    vendedorId: entrada.vendedorId,
+    vendedor: { id: entrada.vendedorId, nome: entrada.vendedorNome, usuarioId: entrada.usuarioId },
+  } as unknown as AssistenteCompleto
+  const m: MensagemWhatsapp = {
+    id: null, jid: '', numero: entrada.numero, deMim: false, texto: entrada.texto,
+    ehTexto: true, nomePerfil: entrada.nomePerfil, instanteMs: null,
+    veioDeAnuncio: entrada.origem === 'ANUNCIO', tituloAnuncio: entrada.tituloAnuncio,
+    anuncioId: entrada.anuncioId, semTelefone: false, midia: null,
+  }
+  return capturarLead(tx, a, m, entrada.origem, null, {
+    origemCadastro: 'WHATSAPP_MOTOR',
+    modeloInteresse: entrada.modeloInteresse,
+    naoCriarSeCliente: entrada.naoCriarSeCliente,
+  })
 }
 
 // Lead aberto do mesmo telefone (últimos 8 dígitos), se houver.

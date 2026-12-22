@@ -55,6 +55,7 @@ import { randomUUID } from 'node:crypto'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
 import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, ativarTodosRespostaAutomaticaAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, registrarMotorRespostaAutomaticaAgente, concluirMotorRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
+import { assumirFilaVendedorAgente, listarFilaVendedorAgente, registrarLeadMotorAgente, resolverFilaVendedorAgente } from '../lib/leadCrmMotor'
 import { carregarPermissoes, vendedorDoMembro } from '../lib/smAcesso'
 import {
   agendarPautaSocialAgente, criarPautaSocialAgente, lerAtendimentoSocial, lerCalendarioSocial,
@@ -1826,6 +1827,24 @@ router.post('/muse-pessoal/acoes/crm/lead-historico', ...basePonte, exigeAba('cr
 })
 router.post('/muse-pessoal/acoes/crm/corrigir-pendencias', ...basePonte, exigeAba('crm'), async (req, res) => {
   await responderAcao(req, res, 'acoes/crm/corrigir-pendencias', () => corrigirPendenciasCrmAgente(req.musePessoal!, req.body ?? {}))
+})
+// Lead único do motor + fila única do vendedor (Fase 0, 22/12/2026): atrás
+// da flag LEAD_CRM_MOTOR (desligada por padrão — desligada, 503 e o motor
+// mantém a fila local). lead-motor só pela chave do dono/Ultron (worker do
+// motor, mesmo padrão do motor-registro); fila filtrada por papel, assumir
+// condicional (segundo recebe 409), resolver com desfecho. Telefone inteiro
+// nunca volta: só mascarado.
+router.post('/muse-pessoal/acoes/crm/lead-motor', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/lead-motor', () => registrarLeadMotorAgente(req.musePessoal!, req.body ?? {}))
+})
+router.get('/muse-pessoal/acoes/crm/fila-vendedor', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/fila-vendedor', () => listarFilaVendedorAgente(req.musePessoal!, req.query.status))
+})
+router.post('/muse-pessoal/acoes/crm/fila-vendedor/:id/assumir', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/fila-vendedor/assumir', () => assumirFilaVendedorAgente(req.musePessoal!, String(req.params.id)))
+})
+router.post('/muse-pessoal/acoes/crm/fila-vendedor/:id/resolver', ...basePonte, exigeAba('crm'), async (req, res) => {
+  await responderAcao(req, res, 'acoes/crm/fila-vendedor/resolver', () => resolverFilaVendedorAgente(req.musePessoal!, String(req.params.id), req.body ?? {}))
 })
 
 // Ações sociais do agente SM (v11): pedidoDona + módulo COMPLETO + auditoria.
