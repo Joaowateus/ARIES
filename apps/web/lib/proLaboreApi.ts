@@ -4161,8 +4161,9 @@ export interface SaudeCentral {
 
 export const centralApi = {
   topo: () => request<TopoCentral>('/pro-labore/central/topo'),
-  buscar: (q: string, f: { tipos?: TipoDocCentral[]; desde?: string; ate?: string; vendedorId?: string } = {}) => {
+  buscar: (q: string, f: { tipos?: TipoDocCentral[]; desde?: string; ate?: string; vendedorId?: string; mascarar?: boolean } = {}) => {
     const p = new URLSearchParams({ q })
+    if (f.mascarar) p.set('mascarar', '1')
     if (f.tipos?.length) p.set('tipos', f.tipos.join(','))
     if (f.desde) p.set('desde', f.desde)
     if (f.ate) p.set('ate', f.ate)
