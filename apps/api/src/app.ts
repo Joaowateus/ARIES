@@ -77,6 +77,7 @@ import proLaboreAssistenteCreditoRoutes from './routes/proLaboreAssistenteCredit
 import proLaboreAssistenteCapturaRoutes from './routes/proLaboreAssistenteCaptura'
 import proLaboreAgendaTarefasRoutes from './routes/proLaboreAgendaTarefas'
 import proLaboreAgenteRoutes from './routes/proLaboreAgente'
+import proLaboreSalaRoutes from './routes/proLaboreSala'
 import proLaboreBarraLateralRoutes from './routes/proLaboreBarraLateral'
 import proLaboreAssistenteFollowRoutes from './routes/proLaboreAssistenteFollow'
 import proLaboreInicioRoutes from './routes/proLaboreInicio'
@@ -291,6 +292,7 @@ app.use('/pro-labore', proLaboreAssistenteCreditoRoutes)
 app.use('/pro-labore', proLaboreAssistenteCapturaRoutes)
 app.use('/pro-labore', proLaboreAgendaTarefasRoutes)
 app.use('/pro-labore', proLaboreAgenteRoutes)
+app.use('/pro-labore', proLaboreSalaRoutes)
 app.use('/pro-labore', proLaboreBarraLateralRoutes)
 app.use('/pro-labore', proLaboreAssistenteFollowRoutes)
 app.use('/pro-labore', proLaboreInicioRoutes)

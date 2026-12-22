@@ -721,3 +721,19 @@ origens de sempre). Travas preservadas: opt-out barra sempre,
 horário/tetos/kill-switch/escopo seguro/claim/aprovação amarrada, e
 número comercial da equipe fora p/ não criar loop entre agentes.
 OpenAPI 26.0.0. Rollback: kill-switch/env `RESPOSTA_AUTOMATICA_DESLIGADA=1`.
+
+## Sala ao vivo (22/12/2026)
+
+João, Claude e Ultron na mesma conversa, em `/pro-labore/central-ultron/sala`
+(só o dono).
+
+- **Chaves:** `SALA_AO_VIVO=1` na API liga as rotas; `NEXT_PUBLIC_SALA_AO_VIVO=1`
+  no site mostra o botão na Central. Desligadas por padrão. Rollback: tirar as duas.
+- **Claude:** responde pela API da Anthropic (`ANTHROPIC_API_KEY`, com saldo).
+  Modelo em `SALA_IA_MODELO` (senão, o do Pergunte). Teto de 150 respostas em 24 h.
+  Só conversa: não lê dado da loja nem executa. R$, CPF e data não vão para a IA.
+- **Ultron:** com a chave do dono, `GET /pro-labore/muse-pessoal/sala/pendentes?esperar=20`
+  em laço (segura até chegar fala nova) e `POST /pro-labore/muse-pessoal/sala/responder`
+  `{"texto","mensagemId"}`. As falas também aparecem em `/mensagens` (tipo `SALA`);
+  responder por lá cai na sala.
+- **Banco:** usa `pro_labore_ultron_mensagens_agentes` com `tipo = 'SALA'`. Sem migration.
