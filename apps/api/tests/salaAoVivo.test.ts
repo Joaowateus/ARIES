@@ -1,16 +1,16 @@
 // Sala ao vivo: regras e o caminho inteiro com banco e IA de mentira.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import type { MensagemSala } from '../src/lib/salaAoVivoRegras'
 
 type Linha = Record<string, unknown> & { id: string; criadoEm: Date }
-let linhas: Linha[] = []
+let linhas: Linha[] = [], escutas: Linha[] = []
 let n = 0
 const bate = (l: Linha, w: Record<string, unknown>): boolean => Object.entries(w).every(([k, v]) => {
   if (v && typeof v === 'object') {
-    const c = v as { in?: unknown[]; not?: unknown; gte?: Date }
+    const c = v as { in?: unknown[]; not?: unknown; gte?: Date; gt?: Date }
     if (c.in) return c.in.includes(l[k])
     if ('not' in c) return l[k] !== c.not
+    if (c.gt) return (l[k] as Date) > c.gt
     if (c.gte) return (l[k] as Date) >= c.gte
   }
   return l[k] === v
@@ -32,24 +32,26 @@ const falso = {
     count: async (a: Parameters<typeof filtra>[0]) => filtra(a).length,
     updateMany: async ({ where, data }: { where: Record<string, unknown>; data: object }) => { const r = filtra({ where }); r.forEach(l => Object.assign(l, data)); return { count: r.length } },
   },
-  musePessoalAuditoria: { findFirst: async () => null, create: async () => ({}) },
-  iaEnvio: { create: async () => ({}) },
+  musePessoalAuditoria: {
+    findFirst: async ({ where }: { where: Record<string, unknown> }) => escutas.filter(l => bate(l, where)).at(-1) ?? null,
+    create: async ({ data }: { data: Record<string, unknown> }) => { escutas.push({ ...data, id: 'a', criadoEm: new Date() }) },
+  },
 }
 // O banco de mentira entra antes de carregar o código da sala (por isso require, e não import no topo).
 const caminhoPrisma = require.resolve('../src/lib/prisma')
 require.cache[caminhoPrisma] = { id: caminhoPrisma, filename: caminhoPrisma, loaded: true, exports: { prisma: falso } } as unknown as NodeJS.Module
 const sala = require('../src/lib/salaAoVivo') as typeof import('../src/lib/salaAoVivo')
 const { assinar, avisarUltron, configWebhook } = require('../src/lib/salaWebhook') as typeof import('../src/lib/salaWebhook')
-const { conversaDaSala, historicoParaClaude, idResposta, paraValido, podeFalarComoUltron, salaLigada, validarTextoSala } = require('../src/lib/salaAoVivoRegras') as typeof import('../src/lib/salaAoVivoRegras')
-beforeEach(() => { linhas = []; delete process.env.ANTHROPIC_API_KEY })
+const { MAX_FALAS_SEM_JOAO, falaPara, paraValido, podeUsarSala, salaLigada, validarTextoSala } = require('../src/lib/salaAoVivoRegras') as typeof import('../src/lib/salaAoVivoRegras')
+beforeEach(() => { linhas = []; escutas = [] })
 
 test('nasce desligada e só a chave do dono fala como Ultron', () => {
   assert.equal(salaLigada({}), false)
   assert.equal(salaLigada({ SALA_AO_VIVO: '0' }), false)
   assert.equal(salaLigada({ SALA_AO_VIVO: '1' }), true)
-  assert.equal(podeFalarComoUltron('DONO', 'EQUIPE'), true)
-  assert.equal(podeFalarComoUltron('SUPERVISOR', 'v1'), false)
-  assert.equal(podeFalarComoUltron('VENDEDOR', 'v1'), false)
+  assert.equal(podeUsarSala('DONO', 'EQUIPE'), true)
+  assert.equal(podeUsarSala('SUPERVISOR', 'v1'), false)
+  assert.equal(podeUsarSala('VENDEDOR', 'v1'), false)
 })
 test('texto vazio ou longo demais não entra; destino desconhecido vale para os dois', () => {
   assert.equal(validarTextoSala('  ').ok, false)
@@ -57,13 +59,6 @@ test('texto vazio ou longo demais não entra; destino desconhecido vale para os 
   assert.equal(validarTextoSala('a'.repeat(4001)).ok, false)
   assert.deepEqual(validarTextoSala(' oi '), { ok: true, texto: 'oi' })
   assert.equal(paraValido('x'), 'TODOS')
-})
-test('histórico: nomes certos, sem dinheiro nem CPF, começa por fala de fora', () => {
-  const m = (autor: MensagemSala['autor'], texto: string): MensagemSala => ({ id: texto, autor, para: 'TODOS', texto, emRespostaAId: null, criadoEm: new Date() })
-  const h = historicoParaClaude([m('CLAUDE', 'antiga'), m('JOAO', 'vendi por R$ 12.500, CPF 123.456.789-09'), m('ULTRON', 'anotado'), m('CLAUDE', 'boa')])
-  assert.deepEqual(h.map(x => x.role), ['user', 'assistant'])
-  assert.match(h[0].content, /\[João\].*\[Ultron\] anotado/s)
-  assert.doesNotMatch(h[0].content, /12\.500|123\.456/)
 })
 test('fala para os dois fica pendente para o Ultron; só para o Claude, não', async () => {
   await sala.falarComoJoao('u1', 'CLAUDE', 'só claude')
@@ -73,45 +68,13 @@ test('fala para os dois fica pendente para o Ultron; só para o Claude, não', a
 })
 test('Ultron responde uma vez, sai da fila, e não alcança outra loja', async () => {
   const m = await sala.falarComoJoao('u1', 'TODOS', 'oi')
-  assert.equal((await sala.falarComoUltron('u2', 'intruso', m.id)).ok, false)
-  assert.equal((await sala.falarComoUltron('u1', 'cheguei', m.id)).ok, true)
+  assert.equal((await sala.falarComoAgente('u2', 'ULTRON', 'intruso', m.id)).ok, false)
+  assert.equal((await sala.falarComoAgente('u1', 'ULTRON', 'cheguei', m.id)).ok, true)
   assert.equal((await sala.pendentesDoUltron('u1')).length, 0)
-  const de_novo = await sala.falarComoUltron('u1', 'cheguei', m.id)
+  const de_novo = await sala.falarComoAgente('u1', 'ULTRON', 'cheguei', m.id)
   assert.equal(!de_novo.ok && de_novo.status, 409)
-  assert.equal((await sala.falarComoUltron('u1', 'mais uma coisa', null)).ok, true)
+  assert.equal((await sala.falarComoAgente('u1', 'ULTRON', 'mais uma coisa', null)).ok, true)
   assert.equal((await sala.estadoDaSala('u1')).ultron.naSala, true)
-})
-test('Claude sem chave explica o motivo e não grava nada', async () => {
-  const m = await sala.falarComoJoao('u1', 'TODOS', 'oi')
-  const r = await sala.responderComoClaude('u1', m.id)
-  assert.equal(!r.ok && r.status, 503)
-  assert.equal(linhas.length, 1)
-})
-test('Claude responde pela API uma vez só, e conta sem crédito vira aviso claro', async () => {
-  const { createServer } = await import('node:http')
-  let chamadas = 0, semCredito = true, corpo = ''
-  const srv = createServer((req, res) => {
-    let b = ''; req.on('data', d => { b += d }); req.on('end', () => {
-      chamadas++; corpo = b; res.setHeader('content-type', 'application/json')
-      if (semCredito) { res.statusCode = 400; res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } })); return }
-      res.end(JSON.stringify({ id: 'x', type: 'message', role: 'assistant', model: 'm', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: 'Fala, João.' }] }))
-    })
-  })
-  await new Promise<void>(ok => srv.listen(0, ok))
-  process.env.ANTHROPIC_API_KEY = 'teste'
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${(srv.address() as { port: number }).port}`
-  try {
-    const m = await sala.falarComoJoao('u1', 'TODOS', 'oi, vale R$ 900?')
-    const falha = await sala.responderComoClaude('u1', m.id)
-    assert.match(falha.ok ? '' : falha.erro, /sem crédito/)
-    semCredito = false
-    const r = await sala.responderComoClaude('u1', m.id)
-    assert.equal(r.ok && r.mensagem.texto, 'Fala, João.')
-    assert.doesNotMatch(corpo, /900/)
-    await sala.responderComoClaude('u1', m.id)
-    assert.equal(chamadas, 2)
-    assert.equal(linhas.filter(l => l.id === idResposta('CLAUDE', m.id) && l.conversaId === conversaDaSala('u1')).length, 1)
-  } finally { srv.close(); delete process.env.ANTHROPIC_BASE_URL }
 })
 test('webhook: desligado sem https ou sem segredo forte', async () => {
   const segredo = 'x'.repeat(16)
@@ -152,4 +115,29 @@ test('aviso entregue marca a fala como recebida, mas ela segue na fila até o Ul
   await sala.avisarEMarcar('u1', m.id, async () => 'ENTREGUE')
   assert.equal((await sala.ultimasDaSala('u1'))[0].ultronAvisado, true)
   assert.equal((await sala.pendentesDoUltron('u1')).length, 1)
+})
+test('escuta: cada agente recebe o que é dele, sem a própria fala, e não alcança outra loja', async () => {
+  const m0 = await sala.falarComoJoao('u1', 'TODOS', 'oi')
+  await sala.falarComoJoao('u1', 'ULTRON', 'só ultron')
+  await sala.falarComoAgente('u1', 'CLAUDE', 'oi, João', m0.id)
+  await sala.falarComoAgente('u1', 'ULTRON', 'cheguei', m0.id)
+  assert.deepEqual((await sala.falasNovas('u1', 'CLAUDE', m0.id))!.map(m => m.texto), ['cheguei'])
+  assert.deepEqual((await sala.falasNovas('u1', 'ULTRON', m0.id))!.map(m => m.texto), ['só ultron', 'oi, João'])
+  assert.equal(await sala.falasNovas('u2', 'CLAUDE', m0.id), null)
+  assert.equal(falaPara('CLAUDE', { autor: 'JOAO', para: 'ULTRON' }), false)
+})
+test('presença é de cada agente e não grava a cada consulta', async () => {
+  await sala.marcarEscuta('t', 'u1', 'CLAUDE'); await sala.marcarEscuta('t', 'u1', 'CLAUDE')
+  assert.equal(escutas.length, 1)
+  const e = await sala.estadoDaSala('u1')
+  assert.equal(e.claude.naSala, true); assert.equal(e.ultron.naSala, false)
+  assert.equal((await sala.estadoDaSala('u1', new Date(Date.now() + 91_000))).claude.naSala, false)
+})
+test('agentes não conversam sem fim: param e só o João destrava', async () => {
+  await sala.falarComoJoao('u1', 'TODOS', 'oi')
+  for (let i = 0; i < MAX_FALAS_SEM_JOAO; i++) assert.equal((await sala.falarComoAgente('u1', i % 2 ? 'ULTRON' : 'CLAUDE', `f${i}`, null)).ok, true)
+  const r = await sala.falarComoAgente('u1', 'CLAUDE', 'mais', null)
+  assert.equal(!r.ok && r.status, 429)
+  await sala.falarComoJoao('u1', 'TODOS', 'segue')
+  assert.equal((await sala.falarComoAgente('u1', 'CLAUDE', 'seguindo', null)).ok, true)
 })

@@ -1,10 +1,10 @@
 'use client'
 
 // Sala ao vivo: João, Claude e Ultron na mesma conversa. Só o dono, atrás de SALA_AO_VIVO (API).
-// A fala do João aparece na hora; o Claude responde em seguida e o Ultron, assim que escutar pela ponte dele.
+// A tela só grava e lê: o Claude escuta pelo conector (assinatura do João, sem API paga) e o Ultron, pela ponte.
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { proLaboreApi, type EstadoSala, type MensagemSala, type ParaSala } from '@/lib/proLaboreApi'
+import { proLaboreApi, type EstadoSala, type MensagemSala, type ParaSala, type PresencaSala } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import './sala.css'
 
@@ -20,8 +20,6 @@ export default function SalaPage() {
   const [desligada, setDesligada] = useState(false)
   const [semConexao, setSemConexao] = useState(false)
   const [erro, setErro] = useState('')
-  const [falhaClaude, setFalhaClaude] = useState<{ id: string; motivo: string } | null>(null)
-  const [pensando, setPensando] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [para, setPara] = useState<ParaSala>('TODOS')
   const [enviando, setEnviando] = useState(false)
@@ -52,16 +50,9 @@ export default function SalaPage() {
   const mensagens = estado?.mensagens ?? []
   const quantas = mensagens.length
   const ultima = mensagens[quantas - 1]?.id
-  useEffect(() => { const el = lista.current; if (el && noFim.current) el.scrollTop = el.scrollHeight }, [ultima, pensando])
+  useEffect(() => { const el = lista.current; if (el && noFim.current) el.scrollTop = el.scrollHeight }, [ultima])
 
   const juntar = (m: MensagemSala) => setEstado(s => (s && !s.mensagens.some(x => x.id === m.id) ? { ...s, mensagens: [...s.mensagens, m] } : s))
-
-  async function chamarClaude(id: string) {
-    setPensando(id); setFalhaClaude(null)
-    try { juntar(await proLaboreApi.sala.claude(id)) }
-    catch (e) { setFalhaClaude({ id, motivo: msgErro(e, 'O Claude não conseguiu responder agora.') }) }
-    finally { setPensando(p => (p === id ? null : p)) }
-  }
 
   async function enviar(ev?: FormEvent) {
     ev?.preventDefault()
@@ -71,7 +62,6 @@ export default function SalaPage() {
     try {
       const m = await proLaboreApi.sala.enviar(t, para)
       juntar(m); setTexto('')
-      if (para !== 'ULTRON') void chamarClaude(m.id)
     } catch (e) { setErro(msgErro(e, 'Não foi possível enviar.')) }
     finally { setEnviando(false) }
   }
@@ -83,9 +73,9 @@ export default function SalaPage() {
   if (!dono) return <p className="pl-hint">A sala ao vivo é só para o dono da operação.</p>
   if (desligada) return <p className="pl-hint">A sala ao vivo está desligada. Ligue SALA_AO_VIVO=1 na API para usar.</p>
 
-  const respondidas = new Set(mensagens.filter(m => m.autor === 'CLAUDE').map(m => m.emRespostaAId))
-  const ultimaParaUltron = [...mensagens].reverse().find(m => m.autor === 'JOAO' && m.para !== 'CLAUDE')
-  const esperandoUltron = !!ultimaParaUltron && !mensagens.some(m => m.autor === 'ULTRON' && m.criadoEm > ultimaParaUltron.criadoEm)
+  const ultimaDoJoao = [...mensagens].reverse().find(m => m.autor === 'JOAO')
+  const espera = (agente: 'CLAUDE' | 'ULTRON') => !!ultimaDoJoao && (ultimaDoJoao.para === 'TODOS' || ultimaDoJoao.para === agente) && !mensagens.some(m => m.autor === agente && m.criadoEm > ultimaDoJoao.criadoEm)
+  const presenca = (p?: PresencaSala) => (!p ? '…' : p.naSala ? 'na sala' : p.vistoEm ? `visto às ${hora(p.vistoEm)}` : 'ainda não entrou')
 
   return (
     <div className="sala">
@@ -95,8 +85,8 @@ export default function SalaPage() {
           <h1>Sala ao vivo</h1>
         </div>
         <ul className="sala-presenca" aria-label="Quem está na sala">
-          <li data-on={estado?.claude.ligado ? 1 : 0}>Claude: {estado ? (estado.claude.ligado ? 'na sala' : 'sem chave') : '…'}</li>
-          <li data-on={estado?.ultron.naSala ? 1 : 0}>Ultron: {estado ? (estado.ultron.naSala ? 'na sala' : estado.ultron.vistoEm ? `visto às ${hora(estado.ultron.vistoEm)}` : 'ainda não entrou') : '…'}</li>
+          <li data-on={estado?.claude.naSala ? 1 : 0}>Claude: {presenca(estado?.claude)}</li>
+          <li data-on={estado?.ultron.naSala ? 1 : 0}>Ultron: {presenca(estado?.ultron)}</li>
         </ul>
       </header>
 
@@ -108,16 +98,10 @@ export default function SalaPage() {
           <article key={m.id} className="sala-fala" data-autor={m.autor}>
             <div className="sala-quem"><b>{NOME[m.autor]}</b>{m.autor === 'JOAO' && m.para !== 'TODOS' ? ` para ${NOME[m.para]}` : ''} <time dateTime={m.criadoEm}>{hora(m.criadoEm)}</time></div>
             <p>{m.texto}</p>
-            {m.autor === 'ULTRON' && !respondidas.has(m.id) && (
-              <button type="button" className="pl-link-action" disabled={!!pensando} onClick={() => void chamarClaude(m.id)}>Claude, o que você acha?</button>
-            )}
-            {falhaClaude?.id === m.id && (
-              <p className="sala-falha" role="alert">{falhaClaude.motivo} <button type="button" className="pl-link-action" onClick={() => void chamarClaude(m.id)}>Tentar de novo</button></p>
-            )}
           </article>
         ))}
-        {pensando && <p className="sala-status" role="status">Claude está respondendo…</p>}
-        {esperandoUltron && <p className="sala-status" role="status">{estado?.ultron.naSala ? 'Ultron está respondendo…' : ultimaParaUltron?.ultronAvisado ? 'O Ultron recebeu o aviso.' : 'O Ultron recebe quando consultar o canal.'}</p>}
+        {estado && espera('CLAUDE') && <p className="sala-status" role="status">{estado.claude.naSala ? 'Claude está respondendo…' : 'O Claude está fora. No app do Claude, peça: “entra na sala ao vivo do ARIES”.'}</p>}
+        {estado && espera('ULTRON') && <p className="sala-status" role="status">{estado.ultron.naSala ? 'Ultron está respondendo…' : ultimaDoJoao?.ultronAvisado ? 'O Ultron recebeu o aviso.' : 'O Ultron recebe quando consultar o canal.'}</p>}
       </div>
 
       <form className="sala-envio" onSubmit={ev => void enviar(ev)}>

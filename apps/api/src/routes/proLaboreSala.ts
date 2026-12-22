@@ -2,7 +2,7 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { requireProLaboreAuth, requireDono } from '../middleware/authProLabore'
 import { waitUntil } from '@vercel/functions'
-import { avisarEMarcar, estadoDaSala, falarComoJoao, responderComoClaude } from '../lib/salaAoVivo'
+import { avisarEMarcar, estadoDaSala, falarComoJoao } from '../lib/salaAoVivo'
 import { paraValido, salaLigada, validarTextoSala } from '../lib/salaAoVivoRegras'
 
 const router = Router()
@@ -25,13 +25,6 @@ router.post('/sala/mensagens', ...base, async (req: Request, res: Response) => {
   // Quem avisa é o servidor, depois de responder: fechar a aba não perde o aviso e um webhook lento não atrasa a tela.
   if (mensagem.para !== 'CLAUDE') waitUntil(avisarEMarcar(req.proLaboreUser!.sub, mensagem.id))
   res.status(201).json(mensagem)
-})
-
-// Pedido separado do envio: a fala do João aparece na hora e o Claude responde em seguida.
-router.post('/sala/mensagens/:id/claude', ...base, async (req: Request, res: Response) => {
-  const r = await responderComoClaude(req.proLaboreUser!.sub, String(req.params.id))
-  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
-  res.json(r.mensagem)
 })
 
 export default router

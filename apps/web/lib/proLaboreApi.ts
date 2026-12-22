@@ -539,7 +539,8 @@ async function requestArquivo(path: string): Promise<Blob> {
 
 export type ParaSala = 'TODOS' | 'CLAUDE' | 'ULTRON'
 export interface MensagemSala { id: string; autor: 'JOAO' | 'CLAUDE' | 'ULTRON'; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: string; ultronAvisado?: boolean }
-export interface EstadoSala { mensagens: MensagemSala[]; claude: { ligado: boolean }; ultron: { naSala: boolean; vistoEm: string | null } }
+export interface PresencaSala { naSala: boolean; vistoEm: string | null }
+export interface EstadoSala { mensagens: MensagemSala[]; claude: PresencaSala; ultron: PresencaSala }
 
 export const proLaboreApi = {
   // Ligações: lembretes, cadências e auditoria.
@@ -1097,7 +1098,6 @@ export const proLaboreApi = {
   sala: {
     estado: () => request<EstadoSala>('/pro-labore/sala'),
     enviar: (texto: string, para: ParaSala) => request<MensagemSala>('/pro-labore/sala/mensagens', { method: 'POST', body: JSON.stringify({ texto, para }) }),
-    claude: (mensagemId: string) => request<MensagemSala>(`/pro-labore/sala/mensagens/${encodeURIComponent(mensagemId)}/claude`, { method: 'POST', body: '{}' }),
   },
   centralUltron: {
     painel: () => request<CentralUltronPainel>('/pro-labore/central-ultron'),

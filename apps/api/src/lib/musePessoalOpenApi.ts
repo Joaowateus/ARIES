@@ -86,6 +86,11 @@ export const OPERACOES_CENTRAL_ULTRON: OperacaoPonte[] = [
     type: 'object', required: ['texto'], additionalProperties: false,
     properties: { texto: { type: 'string', minLength: 1, maxLength: 4000 }, mensagemId: { type: ['string', 'null'] } },
   } },
+  { metodo: 'GET', caminho: `${B}/sala/aguardar`, somenteDono: true, resumo: 'Sala ao vivo: escuta de um agente (?agente=CLAUDE|ULTRON&desdeId=<ultimoId>&esperar=20); sem desdeId devolve a conversa recente' },
+  { metodo: 'POST', caminho: `${B}/sala/falar`, somenteDono: true, resumo: 'Sala ao vivo: um agente fala na sala', corpo: {
+    type: 'object', required: ['agente', 'texto'], additionalProperties: false,
+    properties: { agente: { type: 'string', enum: ['CLAUDE', 'ULTRON'] }, texto: { type: 'string', minLength: 1, maxLength: 4000 }, mensagemId: { type: ['string', 'null'] } },
+  } },
   { metodo: 'GET', caminho: `${B}/doutrina`, resumo: 'Ler Doutrina ARIES vigente' },
   { metodo: 'POST', caminho: `${B}/doutrina/confirmar`, resumo: 'Confirmar versão da Doutrina lida', corpo: {
     type: 'object', required: ['versao'], additionalProperties: false,
