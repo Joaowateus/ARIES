@@ -39,6 +39,7 @@ const falso = {
 const caminhoPrisma = require.resolve('../src/lib/prisma')
 require.cache[caminhoPrisma] = { id: caminhoPrisma, filename: caminhoPrisma, loaded: true, exports: { prisma: falso } } as unknown as NodeJS.Module
 const sala = require('../src/lib/salaAoVivo') as typeof import('../src/lib/salaAoVivo')
+const { assinar, avisarUltron, configWebhook } = require('../src/lib/salaWebhook') as typeof import('../src/lib/salaWebhook')
 const { conversaDaSala, historicoParaClaude, idResposta, paraValido, podeFalarComoUltron, salaLigada, validarTextoSala } = require('../src/lib/salaAoVivoRegras') as typeof import('../src/lib/salaAoVivoRegras')
 beforeEach(() => { linhas = []; delete process.env.ANTHROPIC_API_KEY })
 
@@ -111,4 +112,22 @@ test('Claude responde pela API uma vez só, e conta sem crédito vira aviso clar
     assert.equal(chamadas, 2)
     assert.equal(linhas.filter(l => l.id === idResposta('CLAUDE', m.id) && l.conversaId === conversaDaSala('u1')).length, 1)
   } finally { srv.close(); delete process.env.ANTHROPIC_BASE_URL }
+})
+test('webhook: desligado sem https ou sem segredo forte', async () => {
+  const segredo = 'x'.repeat(16)
+  assert.equal(configWebhook({}), null)
+  assert.equal(configWebhook({ SALA_ULTRON_WEBHOOK_URL: 'http://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: segredo }), null)
+  assert.equal(configWebhook({ SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 'curto' }), null)
+  assert.equal(await avisarUltron('m1', {}, async () => { throw new Error('não pode chamar') }), 'DESLIGADO')
+})
+test('webhook: aviso assinado, sem o texto da conversa, e falha não derruba nada', async () => {
+  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(20) }
+  let visto: RequestInit | undefined
+  const r = await avisarUltron('m1', env, (async (_u: unknown, o?: RequestInit) => { visto = o; return new Response('', { status: 200 }) }) as typeof fetch)
+  const h = visto!.headers as Record<string, string>
+  assert.equal(r, 'ENTREGUE')
+  assert.equal(h['x-aries-assinatura'], assinar(env.SALA_ULTRON_WEBHOOK_SEGREDO, h['x-aries-hora'], String(visto!.body)))
+  assert.deepEqual(Object.keys(JSON.parse(String(visto!.body))).sort(), ['evento', 'lerEm', 'mensagemId', 'responderEm'])
+  assert.equal(await avisarUltron('m1', env, (async () => new Response('', { status: 500 })) as typeof fetch), 'FALHOU')
+  assert.equal(await avisarUltron('m1', env, (async () => { throw new Error('fora') }) as typeof fetch), 'FALHOU')
 })

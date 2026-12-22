@@ -1097,6 +1097,7 @@ export const proLaboreApi = {
   sala: {
     estado: () => request<EstadoSala>('/pro-labore/sala'),
     enviar: (texto: string, para: ParaSala) => request<MensagemSala>('/pro-labore/sala/mensagens', { method: 'POST', body: JSON.stringify({ texto, para }) }),
+    avisarUltron: (mensagemId: string) => request<{ aviso: 'ENTREGUE' | 'FALHOU' | 'DESLIGADO' }>(`/pro-labore/sala/mensagens/${encodeURIComponent(mensagemId)}/avisar-ultron`, { method: 'POST', body: '{}' }),
     claude: (mensagemId: string) => request<MensagemSala>(`/pro-labore/sala/mensagens/${encodeURIComponent(mensagemId)}/claude`, { method: 'POST', body: '{}' }),
   },
   centralUltron: {

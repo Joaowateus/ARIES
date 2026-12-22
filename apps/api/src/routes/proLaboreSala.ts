@@ -1,7 +1,8 @@
 // Sala ao vivo na tela: só o dono, atrás da flag SALA_AO_VIVO. O lado do Ultron fica na ponte (proLaboreMusePessoal.ts).
 import { Router, Request, Response, NextFunction } from 'express'
 import { requireProLaboreAuth, requireDono } from '../middleware/authProLabore'
-import { estadoDaSala, falarComoJoao, responderComoClaude } from '../lib/salaAoVivo'
+import { estadoDaSala, falarComoJoao, pendentesDoUltron, responderComoClaude } from '../lib/salaAoVivo'
+import { avisarUltron } from '../lib/salaWebhook'
 import { paraValido, salaLigada, validarTextoSala } from '../lib/salaAoVivoRegras'
 
 const router = Router()
@@ -20,7 +21,15 @@ router.get('/sala', ...base, async (req: Request, res: Response) => {
 router.post('/sala/mensagens', ...base, async (req: Request, res: Response) => {
   const v = validarTextoSala(req.body?.texto)
   if (!v.ok) { res.status(400).json({ error: v.erro }); return }
-  res.status(201).json(await falarComoJoao(req.proLaboreUser!.sub, paraValido(req.body?.para), v.texto))
+  const mensagem = await falarComoJoao(req.proLaboreUser!.sub, paraValido(req.body?.para), v.texto)
+  res.status(201).json(mensagem)
+})
+
+// Também separado do envio: um webhook lento não atrasa a fala do João nem a resposta do Claude.
+router.post('/sala/mensagens/:id/avisar-ultron', ...base, async (req: Request, res: Response) => {
+  const pendente = (await pendentesDoUltron(req.proLaboreUser!.sub)).find(m => m.id === String(req.params.id))
+  if (!pendente) { res.status(404).json({ error: 'Não há fala pendente para o Ultron com esse id.' }); return }
+  res.json({ aviso: await avisarUltron(pendente.id) })
 })
 
 // Pedido separado do envio: a fala do João aparece na hora e o Claude responde em seguida.
