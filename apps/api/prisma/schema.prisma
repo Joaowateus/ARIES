@@ -981,6 +981,8 @@ model ProLaboreUsuario {
   metaSaude                 MetaSaude?
   lancamentosFinanceiros    LancamentoFinanceiro[]
   filaVendedor              FilaVendedor[]
+  eventosDinheiro           EventoDinheiro[]
+  pendenciasDinheiro        PendenciaDinheiro[]
 
   @@map("pro_labore_usuarios")
 }
@@ -1483,6 +1485,8 @@ model Lead {
 
   disparoDestinatarios DisparoDestinatario[]
   filaVendedor         FilaVendedor[]
+  eventosDinheiro      EventoDinheiro[]
+  pendenciasDinheiro   PendenciaDinheiro[]
 
   @@index([usuarioId])
   @@index([usuarioId, estagio])
@@ -1568,6 +1572,73 @@ model FilaVendedor {
   @@index([leadId])
   @@index([usuarioId, chaveContato, status])
   @@map("pro_labore_fila_vendedor")
+}
+
+// Dinheiro mínimo (22/12/2026, departamento Dinheiro): evento agregável de
+// MQL/venda/perda/custo emitido nos pontos de escrita existentes, atrás de
+// DINHEIRO_MINIMO (desligada = dry-run, nada grava). Idempotente por
+// (usuarioId, chave): venda:<id> | perda:<leadId> | mql:<leadId> |
+// custo:<usuarioId>:<AAAA-MM>. Sem nome/telefone/CPF/placa/observação.
+// margemCentavos nasce null: SmMotoEstoque (moto da venda) não tem
+// valorCompra/custos — cobertura declarada até existir fonte real.
+model EventoDinheiro {
+  id                String   @id @default(cuid())
+  usuarioId         String
+  chave             String
+  tipo              String // mql | venda | perda | custo
+  status            String   @default("ATIVO") // ATIVO | CANCELADO | EXCLUIDO | REATIVADO
+  ocorridoEm        DateTime
+  origem            String // campanha | instagram | whatsapp | indicacao | loja | organico | desconhecida
+  campanhaId        String?
+  leadId            String?
+  vendaId           String?
+  vendedorId        String?
+  produto           String?
+  motivoPerda       String?
+  motivoOriginal    String?
+  etapaPerda        String?
+  receitaCentavos   Int?
+  margemCentavos    Int?
+  comissaoCentavos  Int?
+  custoCentavos     Int?
+  fonteCusto        String?
+  fonte             String
+  criadoEm          DateTime @default(now())
+  atualizadoEm      DateTime @updatedAt
+
+  usuario ProLaboreUsuario @relation(fields: [usuarioId], references: [id])
+  lead    Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([usuarioId, chave])
+  @@index([usuarioId, status, ocorridoEm])
+  @@index([usuarioId, tipo, ocorridoEm])
+  @@index([leadId])
+  @@map("pro_labore_eventos_dinheiro")
+}
+
+// Pendência visível do Dinheiro mínimo: PERDIDO sem motivo e avanço que
+// pula MQL não bloqueiam o vendedor nem inventam dado — ficam abertas aqui
+// até confirmação humana ou motivo real registrado.
+model PendenciaDinheiro {
+  id           String    @id @default(cuid())
+  usuarioId    String
+  leadId       String
+  vendedorId   String?
+  tipo         String // PERDIDO_SEM_MOTIVO | PULOU_MQL
+  status       String    @default("ABERTA") // ABERTA | RESOLVIDA
+  detalhe      String
+  resolucao    String?
+  resolvidaEm  DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  usuario ProLaboreUsuario @relation(fields: [usuarioId], references: [id])
+  lead    Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, leadId, tipo])
+  @@index([usuarioId, status, criadoEm])
+  @@index([vendedorId, status])
+  @@map("pro_labore_pendencias_dinheiro")
 }
 
 // Notas da negociação do lead (painel do card): o que foi combinado, o que
