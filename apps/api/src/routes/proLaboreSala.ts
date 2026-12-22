@@ -1,0 +1,30 @@
+// Sala ao vivo na tela: só o dono, atrás da flag SALA_AO_VIVO. O lado do Ultron fica na ponte (proLaboreMusePessoal.ts).
+import { Router, Request, Response, NextFunction } from 'express'
+import { requireProLaboreAuth, requireDono } from '../middleware/authProLabore'
+import { waitUntil } from '@vercel/functions'
+import { avisarEMarcar, estadoDaSala, falarComoJoao } from '../lib/salaAoVivo'
+import { paraValido, salaLigada, validarTextoSala } from '../lib/salaAoVivoRegras'
+
+const router = Router()
+
+export function exigeSalaLigada(_req: Request, res: Response, next: NextFunction): void {
+  res.set('Cache-Control', 'no-store')
+  if (!salaLigada()) { res.status(503).json({ error: 'A sala ao vivo está desligada.', codigo: 'SALA_DESLIGADA' }); return }
+  next()
+}
+const base = [requireProLaboreAuth, requireDono, exigeSalaLigada]
+
+router.get('/sala', ...base, async (req: Request, res: Response) => {
+  res.json(await estadoDaSala(req.proLaboreUser!.sub))
+})
+
+router.post('/sala/mensagens', ...base, async (req: Request, res: Response) => {
+  const v = validarTextoSala(req.body?.texto)
+  if (!v.ok) { res.status(400).json({ error: v.erro }); return }
+  const mensagem = await falarComoJoao(req.proLaboreUser!.sub, paraValido(req.body?.para), v.texto)
+  // Quem avisa é o servidor, depois de responder: fechar a aba não perde o aviso e um webhook lento não atrasa a tela.
+  if (mensagem.para !== 'CLAUDE') waitUntil(avisarEMarcar(req.proLaboreUser!.sub, mensagem.id))
+  res.status(201).json(mensagem)
+})
+
+export default router

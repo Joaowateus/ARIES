@@ -3,10 +3,14 @@
 // Central Ultron: o Ultron é o centro na relação com o sistema. O dono (ou o
 // supervisor) envia diretivas para uma pessoa, a equipe ou todos; cada pessoa
 // vê as suas aqui e o Muse pessoal dela lê/confirma pela ponte. WhatsApp comercial destravado a pedido da dona (v8).
+import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
 import { abaPorChave } from '@/lib/abasAries'
 import { proLaboreApi, type CentralUltronDiretiva, type CentralUltronPainel } from '@/lib/proLaboreApi'
+import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { Cabecalho, Detalhes } from '../_padrao/Padrao'
+
+const SALA_LIGADA = process.env.NEXT_PUBLIC_SALA_AO_VIVO === '1'
 
 const ROTULO_STATUS: Record<string, string> = {
   PENDENTE: 'Pendente', RECEBIDA: 'Recebida', CONCLUIDA: 'Concluída', CANCELADA: 'Cancelada', VENCIDA: 'Vencida',
@@ -26,6 +30,7 @@ function quando(iso: string | null): string {
 
 export default function CentralUltronPage() {
   const aba = abaPorChave('central-ultron')!
+  const { usuario } = useProLaboreAuth()
   const [painel, setPainel] = useState<CentralUltronPainel | null>(null)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
@@ -134,6 +139,13 @@ export default function CentralUltronPage() {
     <div>
       <Cabecalho aba={aba} />
       <div style={{ maxWidth: 860, display: 'grid', gap: 14 }}>
+        {SALA_LIGADA && usuario?.papel === 'DONO' && (
+          <section className="pl-card" aria-label="Sala ao vivo">
+            <div className="pl-card-title">Sala ao vivo</div>
+            <div className="pl-card-sub">Você, o Claude e o Ultron na mesma conversa.</div>
+            <div style={{ marginTop: 10 }}><Link className="pl-btn pl-btn-primary" href="/pro-labore/central-ultron/sala">Entrar na sala</Link></div>
+          </section>
+        )}
         <section className="pl-card" aria-label="Hierarquia da Central Ultron" data-central-ultron-regra>
           <div className="pl-card-title">Ultron no centro</div>
           <div className="pl-card-sub">

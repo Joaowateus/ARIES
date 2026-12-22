@@ -52,6 +52,9 @@ import {
   validarAprendizadoAgente, podeArquivarVencida, CARENCIA_ARQUIVAR_VENCIDA_HORAS, type EntradaAprendizadoAgente,
 } from '../lib/centralUltron'
 import { randomUUID } from 'node:crypto'
+import { falarComoAgente, falasNovas, marcarEscuta, pendentesDoUltron, ultimasDaSala } from '../lib/salaAoVivo'
+import { REGRA_SALA, TIPO_SALA, agenteValido, podeUsarSala, salaLigada, validarTextoSala } from '../lib/salaAoVivoRegras'
+import { exigeSalaLigada } from './proLaboreSala'
 import { openApiPonteMuse } from '../lib/musePessoalOpenApi'
 import { abrirPreviaMidia, aplicarCadenciaAgente, controlarDisparoAgente, corrigirPendenciasCrmAgente, criarDisparoAgente, criarLeadHistoricoCrmAgente, sanearWhatsappAgente, aprovarEnvioWhatsappAgente, enviarWhatsappAgente, listarMidiasAgente, moverEtapaCrmAgente, vincularVendaCrmAgente, ativarTodosRespostaAutomaticaAgente, definirPoliticaRespostaAutomaticaAgente, killSwitchRespostaAutomaticaAgente, responderAutomaticoWhatsappAgente, statusRespostaAutomaticaAgente, registrarMotorRespostaAutomaticaAgente, concluirMotorRespostaAutomaticaAgente, type ResultadoAcao } from '../lib/musePessoalAcoes'
 import { anoVendasValido } from '../lib/musePessoalCrm'
@@ -310,7 +313,7 @@ router.get(['/central-ultron', '/sm/central-ultron'], ...baseSessao, async (req:
     prisma.vendedor.findMany({ where: { usuarioId: c.usuarioId, ativo: true }, select: { id: true, nome: true, papel: true }, orderBy: { nome: 'asc' } }),
     prisma.ultronMensagemAgente.findMany({
       where: {
-        usuarioId: c.usuarioId,
+        usuarioId: c.usuarioId, tipo: { not: TIPO_SALA }, // a sala ao vivo tem tela própria
         ...(auditoria ? {} : { OR: [{ destinatarioPessoa: c.pessoa }, { remetentePessoa: c.pessoa }] }),
       },
       orderBy: { criadoEm: 'desc' }, take: 100, select: selectMensagem,
@@ -427,11 +430,12 @@ type MensagemLinha = {
   alvoTipo: string; tipo: string; assunto: string; mensagem: string; prioridade: string; emRespostaAId: string | null
   aprendizadoId: string | null; status: string; recebidaEm: Date | null; concluidaEm: Date | null; criadoEm: Date
 }
+const NOMES_SALA: Record<string, string> = { JOAO: 'João (sala ao vivo)', CLAUDE: 'Claude (sala ao vivo)', ULTRON: 'Ultron (sala ao vivo)', [TIPO_SALA]: 'Sala ao vivo' }
 const dtoMensagem = (m: MensagemLinha, nomes: Map<string, string>) => ({
   ...m,
   conversaId: m.conversaId ?? m.grupoId,
-  remetenteNome: m.remetentePessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.remetentePessoa) ?? 'Agente da equipe',
-  destinatarioNome: m.destinatarioPessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.destinatarioPessoa) ?? 'Agente da equipe',
+  remetenteNome: m.remetentePessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.remetentePessoa) ?? NOMES_SALA[m.remetentePessoa] ?? 'Agente da equipe',
+  destinatarioNome: m.destinatarioPessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.destinatarioPessoa) ?? NOMES_SALA[m.destinatarioPessoa] ?? 'Agente da equipe',
   responderEm: `/pro-labore/muse-pessoal/mensagens/${m.id}/responder`,
   confirmarEm: `/pro-labore/muse-pessoal/mensagens/${m.id}/confirmar`,
   conversaEm: `/pro-labore/muse-pessoal/mensagens/conversas/${m.conversaId ?? m.grupoId}`,
@@ -1394,6 +1398,89 @@ router.post('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'),
   }))
 })
 
+// Sala ao vivo (João, Claude e Ultron): o Ultron escuta e responde com a
+// chave do dono. ?esperar=1..20 segura o pedido até chegar fala nova, então
+// ele recebe em 1-2 s sem ficar perguntando. As duas escutas não passam por
+// exigeAba (que audita toda chamada, ~4.300 linhas/dia por agente em laço):
+// soUltronDaSala já exige a chave do dono e marcarEscuta audita 1 vez por minuto.
+const soUltronDaSala = (req: Request, res: Response, next: NextFunction): void => {
+  const ctx = req.musePessoal!
+  if (!podeUsarSala(ctx.papel, ctx.pessoaChave)) { res.status(403).json({ error: 'Só a chave do dono põe agente na sala ao vivo.' }); return }
+  next()
+}
+router.get('/muse-pessoal/sala/pendentes', ...basePonte, soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const pedido = Number(req.query.esperar ?? 0)
+  const limite = Date.now() + (Number.isFinite(pedido) ? Math.min(20, Math.max(0, pedido)) : 0) * 1000
+  let foi = false
+  res.on('close', () => { foi = true })
+  await marcarEscuta(ctx.tokenId, ctx.usuarioId, 'ULTRON').catch(() => undefined)
+  let pendentes = await pendentesDoUltron(ctx.usuarioId)
+  while (!pendentes.length && !foi && Date.now() < limite) {
+    await new Promise(ok => setTimeout(ok, 1500))
+    pendentes = await pendentesDoUltron(ctx.usuarioId)
+  }
+  if (foi) return
+  res.json(mascararProfundo({
+    pendentes, conversa: pendentes.length ? await ultimasDaSala(ctx.usuarioId, 20) : [],
+    responderEm: '/pro-labore/muse-pessoal/sala/responder',
+    regra: REGRA_SALA,
+  }))
+})
+router.post('/muse-pessoal/sala/responder', ...basePonte, exigeAba('central-ultron'), soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const b = (req.body ?? {}) as { texto?: unknown; mensagemId?: unknown }
+  const v = validarTextoSala(b.texto)
+  if (!v.ok) { res.status(400).json({ error: v.erro }); return }
+  const r = await falarComoAgente(ctx.usuarioId, 'ULTRON', v.texto, typeof b.mensagemId === 'string' && b.mensagemId ? b.mensagemId : null)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.status(201).json(mascararProfundo({ mensagem: r.mensagem }))
+})
+
+// Contrato das ferramentas sala_aguardar e sala_falar do conector (Claude) e da escuta do Ultron.
+// Sem desdeId, devolve a conversa recente na hora; com desdeId, segura até chegar fala nova para o agente.
+// Quem chama informa o agente: o conector do Claude deve fixar CLAUDE no servidor, nunca aceitar da conversa.
+router.get('/muse-pessoal/sala/aguardar', ...basePonte, soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const agente = agenteValido(req.query.agente)
+  if (!agente) { res.status(400).json({ error: 'agente deve ser CLAUDE ou ULTRON.' }); return }
+  await marcarEscuta(ctx.tokenId, ctx.usuarioId, agente).catch(() => undefined)
+  const desdeId = typeof req.query.desdeId === 'string' ? req.query.desdeId : ''
+  const pedido = Number(req.query.esperar ?? 0)
+  const limite = Date.now() + (Number.isFinite(pedido) ? Math.min(20, Math.max(0, pedido)) : 0) * 1000
+  let foi = false
+  res.on('close', () => { foi = true })
+  if (!desdeId) {
+    let conversa = await ultimasDaSala(ctx.usuarioId, 20)
+    // Sala vazia não tem de onde contar: segura até a primeira fala.
+    while (!conversa.length && !foi && Date.now() < limite) {
+      await new Promise(ok => setTimeout(ok, 1500))
+      conversa = await ultimasDaSala(ctx.usuarioId, 20)
+    }
+    if (foi) return
+    res.json(mascararProfundo({ agente, falas: [], conversa, ultimoId: conversa[conversa.length - 1]?.id ?? null, regra: REGRA_SALA })); return
+  }
+  let falas = await falasNovas(ctx.usuarioId, agente, desdeId)
+  while (falas && !falas.length && !foi && Date.now() < limite) {
+    await new Promise(ok => setTimeout(ok, 1500))
+    falas = await falasNovas(ctx.usuarioId, agente, desdeId)
+  }
+  if (foi) return
+  if (!falas) { res.status(404).json({ error: 'desdeId não é desta sala. Chame sem desdeId para recomeçar.' }); return }
+  res.json(mascararProfundo({ agente, falas, conversa: [], ultimoId: falas[falas.length - 1]?.id ?? desdeId, regra: REGRA_SALA }))
+})
+router.post('/muse-pessoal/sala/falar', ...basePonte, exigeAba('central-ultron'), soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  const b = (req.body ?? {}) as { agente?: unknown; texto?: unknown; mensagemId?: unknown }
+  const agente = agenteValido(b.agente)
+  if (!agente) { res.status(400).json({ error: 'agente deve ser CLAUDE ou ULTRON.' }); return }
+  const v = validarTextoSala(b.texto)
+  if (!v.ok) { res.status(400).json({ error: v.erro }); return }
+  const r = await falarComoAgente(ctx.usuarioId, agente, v.texto, typeof b.mensagemId === 'string' && b.mensagemId ? b.mensagemId : null)
+  if (!r.ok) { res.status(r.status).json({ error: r.erro }); return }
+  res.status(201).json(mascararProfundo({ mensagem: r.mensagem }))
+})
+
 // Doutrina ARIES pela ponte: leitura obrigatória antes de responder sobre o
 // sistema; o agente confirma a versão e desatualizado fica sinalizado.
 router.get('/muse-pessoal/doutrina', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
@@ -1588,6 +1675,17 @@ router.post('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'),
 
 router.post('/muse-pessoal/mensagens/:id/responder', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
+  // Mensagem da sala ao vivo respondida pelo canal comum: a resposta vai para a sala.
+  if (salaLigada() && podeUsarSala(ctx.papel, ctx.pessoaChave)) {
+    const daSala = await prisma.ultronMensagemAgente.findFirst({ where: { id: String(req.params.id), usuarioId: ctx.usuarioId, tipo: TIPO_SALA }, select: { id: true } })
+    if (daSala) {
+      const v = validarTextoSala((req.body as { mensagem?: unknown } | undefined)?.mensagem)
+      if (!v.ok) { res.status(400).json({ error: v.erro }); return }
+      const rs = await falarComoAgente(ctx.usuarioId, 'ULTRON', v.texto, daSala.id)
+      if (!rs.ok) { res.status(rs.status).json({ error: rs.erro }); return }
+      res.status(201).json(mascararProfundo({ sala: true, mensagem: rs.mensagem })); return
+    }
+  }
   const r = await responderMensagemAgente(ctx.usuarioId, ctx.pessoaChave, ctx.papel, String(req.params.id), req.body ?? {})
   await auditar({
     tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,

@@ -537,6 +537,11 @@ async function requestArquivo(path: string): Promise<Blob> {
   return res.blob()
 }
 
+export type ParaSala = 'TODOS' | 'CLAUDE' | 'ULTRON'
+export interface MensagemSala { id: string; autor: 'JOAO' | 'CLAUDE' | 'ULTRON'; para: ParaSala; texto: string; emRespostaAId: string | null; criadoEm: string; ultronAvisado?: boolean }
+export interface PresencaSala { naSala: boolean; vistoEm: string | null }
+export interface EstadoSala { mensagens: MensagemSala[]; claude: PresencaSala; ultron: PresencaSala }
+
 export const proLaboreApi = {
   // Ligações: lembretes, cadências e auditoria.
   ligacoes: {
@@ -1088,6 +1093,11 @@ export const proLaboreApi = {
     revogarMuseToken: (id: string) => request<{ ok: boolean; revogado: boolean }>(`/pro-labore/copiloto/pergunte/muse-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     perfil: () => request<CpPerfil & { whatsappDisponivel: boolean }>('/pro-labore/copiloto/perfil'),
     salvarPerfil: (data: Partial<Pick<CpPerfil, 'nivel' | 'minutosEstudoDia' | 'objetivo' | 'whatsappDiario'>>) => request<CpPerfil>('/pro-labore/copiloto/perfil', { method: 'PUT', body: JSON.stringify(data) }),
+  },
+  // Sala ao vivo: João, Claude e Ultron na mesma conversa (só o dono).
+  sala: {
+    estado: () => request<EstadoSala>('/pro-labore/sala'),
+    enviar: (texto: string, para: ParaSala) => request<MensagemSala>('/pro-labore/sala/mensagens', { method: 'POST', body: JSON.stringify({ texto, para }) }),
   },
   centralUltron: {
     painel: () => request<CentralUltronPainel>('/pro-labore/central-ultron'),

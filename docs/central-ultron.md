@@ -721,3 +721,35 @@ origens de sempre). Travas preservadas: opt-out barra sempre,
 horário/tetos/kill-switch/escopo seguro/claim/aprovação amarrada, e
 número comercial da equipe fora p/ não criar loop entre agentes.
 OpenAPI 26.0.0. Rollback: kill-switch/env `RESPOSTA_AUTOMATICA_DESLIGADA=1`.
+
+## Sala ao vivo (22/12/2026)
+
+João, Claude e Ultron na mesma conversa, em `/pro-labore/central-ultron/sala`
+(só o dono).
+
+- **Chaves:** `SALA_AO_VIVO=1` na API liga as rotas; `NEXT_PUBLIC_SALA_AO_VIVO=1`
+  no site mostra o botão na Central. Desligadas por padrão. Rollback: tirar as duas.
+- **Sem API paga (decisão do João, 22/12/2026):** o ARIES não chama IA na sala. O
+  Claude entra pelo conector, com a assinatura do João, e só fica na sala enquanto a
+  conversa com ele estiver rodando.
+- **Escuta dos agentes:** `GET /pro-labore/muse-pessoal/sala/aguardar?agente=CLAUDE`
+  devolve a conversa recente e `ultimoId`; com `&desdeId=<ultimoId>&esperar=20` segura
+  até chegar fala nova. `POST /pro-labore/muse-pessoal/sala/falar`
+  `{"agente","texto","mensagemId"}` fala. O servidor do conector guarda a chave do dono
+  e fixa `CLAUDE`; a chave nunca vai para a conversa.
+- **Trava:** depois de 6 falas de agente seguidas, só o João destrava (429).
+- **Ultron:** com a chave do dono, `GET /pro-labore/muse-pessoal/sala/pendentes?esperar=20`
+  em laço (segura até chegar fala nova) e `POST /pro-labore/muse-pessoal/sala/responder`
+  `{"texto","mensagemId"}`. As falas também aparecem em `/mensagens` (tipo `SALA`);
+  responder por lá cai na sala.
+- **Banco:** usa `pro_labore_ultron_mensagens_agentes` com `tipo = 'SALA'`. Sem migration.
+- **Webhook (aviso na hora):** com `SALA_ULTRON_WEBHOOK_URL` (https) e
+  `SALA_ULTRON_WEBHOOK_SEGREDO` (32+ caracteres; menor que isso, desligado) na API, cada fala do João para o
+  Ultron gera um POST `{"evento":"sala.mensagem","mensagemId","lerEm","responderEm"}`,
+  sem o texto. Quem recebe confere `x-aries-assinatura` = `sha256=` + HMAC-SHA256 de
+  `<x-aries-hora>.<corpo>`, recusa hora com mais de 5 minutos e ignora
+  `x-aries-evento` repetido; depois lê em `lerEm` e responde em `responderEm`.
+  Quem avisa é o servidor, depois de gravar a fala e responder à tela. São até 3
+  tentativas (na hora, +1 s, +4 s) se o destino cair ou responder 5xx/408/429.
+  Entregue = fala `RECEBIDA`; ela só sai da fila quando o Ultron responde.
+  Sem webhook, ou se ele falhar, vale a leitura pela ponte.
