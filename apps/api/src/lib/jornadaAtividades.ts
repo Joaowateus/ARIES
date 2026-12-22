@@ -6,6 +6,7 @@ import { prisma } from './prisma'
 import { autorAtual, comAutor } from './autorAuditoria'
 import { ErroJornada, moverEtapa, registrarPerda } from './jornadaRegras'
 import { ETAPAS, type Etapa } from './etapasJornada'
+import { emitirVendaDinheiro, invalidarVendaDinheiro } from './dinheiroMinimo'
 
 type LeadBase = { id: string; usuarioId: string; etapa: string | null; estagio: string; vendaId: string | null; modeloInteresse: string | null; formaPagamento: string | null; situacaoCnh: string | null; temEntrada: boolean | null; responsavelQualificacaoId: string | null; responsavelFechamentoId: string | null; vendedorId: string | null }
 export type AtividadeJornada = 'PRIMEIRO_CONTATO' | 'FOLLOW_PROPOSTA' | 'CONFIRMAR_VISITA' | 'VISITA' | 'REMARCAR_VISITA' | 'RESULTADO_VISITA' | 'POS_ENTREGA' | 'POS_DOCUMENTACAO' | 'POS_REVISAO'
@@ -202,6 +203,7 @@ export async function confirmarVenda(usuarioId: string, vendaId: string, quem: s
   if (!v) throw new ErroJornada(404, 'Venda não encontrada ou já confirmada')
   const agora = new Date()
   await prisma.venda.update({ where: { id: v.id }, data: { situacao: 'CONFIRMADA', confirmadaEm: agora, confirmadaPor: quem } })
+  await emitirVendaDinheiro(v.id) // Dinheiro mínimo: só CONFIRMADA conta (flag)
   if (v.lead) await criarPosVenda(v.lead, agora)
 }
 
@@ -225,6 +227,7 @@ export async function cancelarVenda(usuarioId: string, vendaId: string, motivo: 
   if (!v) throw new ErroJornada(404, 'Venda não encontrada')
   if (v.pagamentoComissaoId || v.pagamentoProLaboreId) throw new ErroJornada(409, 'Esta venda já tem comissão ou pró-labore pago: desfaça o pagamento antes de cancelar')
   await prisma.venda.update({ where: { id: v.id }, data: { situacao: 'CANCELADA', canceladaEm: new Date(), motivoCancelamento: motivo } })
+  await invalidarVendaDinheiro(usuarioId, v.id, 'CANCELADO') // Dinheiro mínimo (flag)
   if (v.motoId) await prisma.smMotoEstoque.updateMany({ where: { id: v.motoId, situacao: 'VENDIDA' }, data: { situacao: 'DISPONIVEL', saidaEm: null } })
   if (!v.lead) return
   await prisma.leadFollow.updateMany({ where: { leadId: v.lead.id, tipo: 'JORNADA', status: 'PENDENTE', contexto: { path: ['atividade'], string_starts_with: 'POS_' } }, data: { status: 'CANCELADO', resultado: 'Venda cancelada' } })
