@@ -3,7 +3,7 @@ import { prisma } from './prisma'
 import { logger } from './logger'
 import { avisarUltron } from './salaWebhook'
 import {
-  ASSUNTO_SALA, MAX_FALAS_SEM_JOAO, PRESENCA_MS, TIPO_SALA,
+  ASSUNTO_SALA, MAX_FALAS_SEM_JOAO, PRESENCA_MS, REGISTRO_ESCUTA_MS, TIPO_SALA,
   agentesDemais, conversaDaSala, falaPara, idResposta, type AgenteSala, type AutorSala, type MensagemSala, type ParaSala,
 } from './salaAoVivoRegras'
 
@@ -73,11 +73,14 @@ export async function pendentesDoUltron(usuarioId: string) {
   return linhas.map(dto)
 }
 
-/** Presença: no máximo um registro a cada 40 s, para a escuta contínua não encher a auditoria. */
+/** Presença: no máximo um registro por minuto e por agente, para a escuta contínua não encher a auditoria. */
 export async function marcarEscuta(tokenId: string, usuarioId: string, agente: AgenteSala, agora = new Date()) {
   const ultima = await ultimaEscuta(usuarioId, agente)
-  if (ultima && agora.getTime() - ultima.getTime() < 40_000) return
-  await prisma.musePessoalAuditoria.create({ data: { tokenId, usuarioId, pessoa: 'EQUIPE', rota: ROTA_ESCUTA[agente], escopo: null, resultado: 'PERMITIDO' } })
+  if (ultima && agora.getTime() - ultima.getTime() < REGISTRO_ESCUTA_MS) return
+  await Promise.all([
+    prisma.musePessoalAuditoria.create({ data: { tokenId, usuarioId, pessoa: 'EQUIPE', rota: ROTA_ESCUTA[agente], escopo: null, resultado: 'PERMITIDO' } }),
+    prisma.musePessoalToken.update({ where: { id: tokenId }, data: { ultimoUsoEm: agora } }),
+  ])
 }
 
 /** Falas novas para o agente depois de `desdeId`. Null = esse id não é desta sala. */

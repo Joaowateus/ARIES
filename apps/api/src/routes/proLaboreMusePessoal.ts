@@ -1400,13 +1400,15 @@ router.post('/muse-pessoal/diretivas', ...basePonte, exigeAba('central-ultron'),
 
 // Sala ao vivo (João, Claude e Ultron): o Ultron escuta e responde com a
 // chave do dono. ?esperar=1..20 segura o pedido até chegar fala nova, então
-// ele recebe em 1-2 s sem ficar perguntando.
+// ele recebe em 1-2 s sem ficar perguntando. As duas escutas não passam por
+// exigeAba (que audita toda chamada, ~4.300 linhas/dia por agente em laço):
+// soUltronDaSala já exige a chave do dono e marcarEscuta audita 1 vez por minuto.
 const soUltronDaSala = (req: Request, res: Response, next: NextFunction): void => {
   const ctx = req.musePessoal!
   if (!podeUsarSala(ctx.papel, ctx.pessoaChave)) { res.status(403).json({ error: 'Só a chave do dono põe agente na sala ao vivo.' }); return }
   next()
 }
-router.get('/muse-pessoal/sala/pendentes', ...basePonte, exigeAba('central-ultron'), soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+router.get('/muse-pessoal/sala/pendentes', ...basePonte, soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   const pedido = Number(req.query.esperar ?? 0)
   const limite = Date.now() + (Number.isFinite(pedido) ? Math.min(20, Math.max(0, pedido)) : 0) * 1000
@@ -1438,7 +1440,7 @@ router.post('/muse-pessoal/sala/responder', ...basePonte, exigeAba('central-ultr
 // Contrato das ferramentas sala_aguardar e sala_falar do conector (Claude) e da escuta do Ultron.
 // Sem desdeId, devolve a conversa recente na hora; com desdeId, segura até chegar fala nova para o agente.
 // Quem chama informa o agente: o conector do Claude deve fixar CLAUDE no servidor, nunca aceitar da conversa.
-router.get('/muse-pessoal/sala/aguardar', ...basePonte, exigeAba('central-ultron'), soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
+router.get('/muse-pessoal/sala/aguardar', ...basePonte, soUltronDaSala, exigeSalaLigada, async (req: Request, res: Response) => {
   const ctx = req.musePessoal!
   const agente = agenteValido(req.query.agente)
   if (!agente) { res.status(400).json({ error: 'agente deve ser CLAUDE ou ULTRON.' }); return }

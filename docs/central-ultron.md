@@ -744,7 +744,7 @@ João, Claude e Ultron na mesma conversa, em `/pro-labore/central-ultron/sala`
   responder por lá cai na sala.
 - **Banco:** usa `pro_labore_ultron_mensagens_agentes` com `tipo = 'SALA'`. Sem migration.
 - **Webhook (aviso na hora):** com `SALA_ULTRON_WEBHOOK_URL` (https) e
-  `SALA_ULTRON_WEBHOOK_SEGREDO` (16+ caracteres) na API, cada fala do João para o
+  `SALA_ULTRON_WEBHOOK_SEGREDO` (32+ caracteres; menor que isso, desligado) na API, cada fala do João para o
   Ultron gera um POST `{"evento":"sala.mensagem","mensagemId","lerEm","responderEm"}`,
   sem o texto. Quem recebe confere `x-aries-assinatura` = `sha256=` + HMAC-SHA256 de
   `<x-aries-hora>.<corpo>`, recusa hora com mais de 5 minutos e ignora

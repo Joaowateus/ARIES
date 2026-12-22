@@ -12,7 +12,9 @@ export const TIPO_SALA = 'SALA'
 export const ASSUNTO_SALA = 'Sala ao vivo'
 export const MAX_TEXTO_SALA = 4000
 /** Um agente conta como na sala se escutou ou respondeu neste intervalo. */
-export const PRESENCA_MS = 90_000
+export const PRESENCA_MS = 120_000
+/** A escuta contínua deixa no máximo um registro por agente neste intervalo. */
+export const REGISTRO_ESCUTA_MS = 60_000
 
 export const salaLigada = (env: Record<string, string | undefined> = process.env): boolean => env.SALA_AO_VIVO === '1'
 export const conversaDaSala = (usuarioId: string): string => `sala-${usuarioId}`

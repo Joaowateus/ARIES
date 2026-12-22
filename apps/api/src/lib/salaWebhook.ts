@@ -1,17 +1,21 @@
 // Sala ao vivo: avisa o Ultron na hora em que o João fala, em vez de ele perguntar de minuto em minuto.
 // O aviso não leva o texto da conversa: só diz que há fala nova e onde ler com a chave do dono.
-// Desligado sem SALA_ULTRON_WEBHOOK_URL (https) e SALA_ULTRON_WEBHOOK_SEGREDO (16+ caracteres).
+// Desligado sem SALA_ULTRON_WEBHOOK_URL (https) e SALA_ULTRON_WEBHOOK_SEGREDO (32+ caracteres).
 // Falha no aviso nunca impede a mensagem: ela já está gravada e o Ultron a encontra pela ponte.
 import { createHmac } from 'node:crypto'
 import { logger } from './logger'
 
 export type AvisoUltron = 'ENTREGUE' | 'FALHOU' | 'DESLIGADO'
 const ESPERA_MS = 2500
+export const SEGREDO_MINIMO = 32
 
 type Env = Record<string, string | undefined>
 export function configWebhook(env: Env = process.env): { url: string; segredo: string } | null {
   const url = env.SALA_ULTRON_WEBHOOK_URL?.trim() ?? '', segredo = env.SALA_ULTRON_WEBHOOK_SEGREDO?.trim() ?? ''
-  if (segredo.length < 16) return null
+  if (segredo.length < SEGREDO_MINIMO) {
+    if (url) logger.warn(`sala: webhook desligado, o segredo precisa de ${SEGREDO_MINIMO}+ caracteres`)
+    return null
+  }
   try { if (new URL(url).protocol !== 'https:') return null } catch { return null }
   return { url, segredo }
 }

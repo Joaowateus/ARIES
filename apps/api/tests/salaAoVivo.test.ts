@@ -32,6 +32,7 @@ const falso = {
     count: async (a: Parameters<typeof filtra>[0]) => filtra(a).length,
     updateMany: async ({ where, data }: { where: Record<string, unknown>; data: object }) => { const r = filtra({ where }); r.forEach(l => Object.assign(l, data)); return { count: r.length } },
   },
+  musePessoalToken: { update: async () => ({}) },
   musePessoalAuditoria: {
     findFirst: async ({ where }: { where: Record<string, unknown> }) => escutas.filter(l => bate(l, where)).at(-1) ?? null,
     create: async ({ data }: { data: Record<string, unknown> }) => { escutas.push({ ...data, id: 'a', criadoEm: new Date() }) },
@@ -77,14 +78,14 @@ test('Ultron responde uma vez, sai da fila, e não alcança outra loja', async (
   assert.equal((await sala.estadoDaSala('u1')).ultron.naSala, true)
 })
 test('webhook: desligado sem https ou sem segredo forte', async () => {
-  const segredo = 'x'.repeat(16)
+  const segredo = 'x'.repeat(32)
   assert.equal(configWebhook({}), null)
   assert.equal(configWebhook({ SALA_ULTRON_WEBHOOK_URL: 'http://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: segredo }), null)
-  assert.equal(configWebhook({ SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 'curto' }), null)
+  assert.equal(configWebhook({ SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 'x'.repeat(31) }), null)
   assert.equal(await avisarUltron('m1', {}, async () => { throw new Error('não pode chamar') }), 'DESLIGADO')
 })
 test('webhook: aviso assinado, sem o texto da conversa, e falha não derruba nada', async () => {
-  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(20) }
+  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(32) }
   let visto: RequestInit | undefined
   const r = await avisarUltron('m1', env, (async (_u: unknown, o?: RequestInit) => { visto = o; return new Response('', { status: 200 }) }) as typeof fetch)
   const h = visto!.headers as Record<string, string>
@@ -93,7 +94,7 @@ test('webhook: aviso assinado, sem o texto da conversa, e falha não derruba nad
   assert.deepEqual(Object.keys(JSON.parse(String(visto!.body))).sort(), ['evento', 'lerEm', 'mensagemId', 'responderEm'])
 })
 test('webhook: repete quando o Ultron está fora, com o mesmo evento, e desiste no erro de configuração', async () => {
-  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(20) }
+  const env = { SALA_ULTRON_WEBHOOK_URL: 'https://a.b/c', SALA_ULTRON_WEBHOOK_SEGREDO: 's'.repeat(32) }
   const com = async (respostas: Array<number | 'cai'>) => {
     const eventos: string[] = []
     const r = await avisarUltron('m1', env, (async (_u: unknown, o?: RequestInit) => {
@@ -129,9 +130,11 @@ test('escuta: cada agente recebe o que é dele, sem a própria fala, e não alca
 test('presença é de cada agente e não grava a cada consulta', async () => {
   await sala.marcarEscuta('t', 'u1', 'CLAUDE'); await sala.marcarEscuta('t', 'u1', 'CLAUDE')
   assert.equal(escutas.length, 1)
+  await sala.marcarEscuta('t', 'u1', 'CLAUDE', new Date(Date.now() + 59_000)); assert.equal(escutas.length, 1)
+  await sala.marcarEscuta('t', 'u1', 'CLAUDE', new Date(Date.now() + 61_000)); assert.equal(escutas.length, 2)
   const e = await sala.estadoDaSala('u1')
   assert.equal(e.claude.naSala, true); assert.equal(e.ultron.naSala, false)
-  assert.equal((await sala.estadoDaSala('u1', new Date(Date.now() + 91_000))).claude.naSala, false)
+  assert.equal((await sala.estadoDaSala('u1', new Date(Date.now() + 121_000))).claude.naSala, false)
 })
 test('agentes não conversam sem fim: param e só o João destrava', async () => {
   await sala.falarComoJoao('u1', 'TODOS', 'oi')
