@@ -23,6 +23,7 @@ import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSo
 import { pendenciaDaVenda } from './musePessoalCrm'
 import { avaliarSaudeSessao } from './whatsappSaudeRegras'
 import { agregarDemandaEstoque, normalizarModelo } from './modeloNormalizacao'
+import { caminhosFotoVitrine, estoqueFotoPonteAtiva, midiaPublicaVitrine } from './estoqueFotoRegras'
 import {
   codificarCursorHistorico, filtroCursorHistorico, previaUrlConversa,
   sequenciaAtualPonte, type CursorHistorico,
@@ -1134,7 +1135,7 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
       ...filtroCursorMuse(p.cursor),
     } as never,
     orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }], take: p.limite + 1,
-    select: { id: true, modelo: true, marca: true, ano: true, cor: true, versao: true, km: true, cilindrada: true, preco: true, situacao: true, entradaEm: true, destaques: true, enviosWhatsapp: true, criadoEm: true },
+    select: { id: true, modelo: true, marca: true, ano: true, cor: true, versao: true, km: true, cilindrada: true, preco: true, situacao: true, entradaEm: true, destaques: true, fotos: true, videoUrl: true, enviosWhatsapp: true, criadoEm: true },
   })
   const pagina = paginarMuse(motos, p.limite)
   const porModelo = await prisma.smMotoEstoque.groupBy({
@@ -1144,7 +1145,7 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
   // presença e nunca sai daqui (valor não vai para a IA, regra da ficha).
   const cadastro = await prisma.smMotoEstoque.findMany({
     where: { usuarioId: ctx.usuarioId, situacao: { not: 'VENDIDA' } },
-    select: { modelo: true, ano: true, placa: true },
+    select: { modelo: true, ano: true, placa: true, situacao: true, fotos: true },
   })
   const anoLimite = new Date().getFullYear() + 1
   const qualidadeCadastro = {
@@ -1152,6 +1153,11 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
     semPlaca: cadastro.filter(m => !m.placa).length,
     anoAusenteOuInvalido: cadastro.filter(m => m.ano == null || m.ano < 1980 || m.ano > anoLimite).length,
     modeloForaDaLista: cadastro.filter(m => !normalizarModelo(m.modelo).canonico).length,
+    // Foto da vitrine (Oferta): DISPONIVEL sem foto válida = oferta sem
+    // prova de foto p/ essa unidade; só contagem, atrás da mesma flag.
+    ...(estoqueFotoPonteAtiva()
+      ? { disponivelSemFoto: cadastro.filter(m => m.situacao === 'DISPONIVEL' && !caminhosFotoVitrine(m.fotos).length).length }
+      : {}),
   }
   // Demanda × estoque (auditoria 19/12/2026 item 11): leads abertos do
   // período por modelo normalizado contra unidades DISPONIVEL. Social
@@ -1198,6 +1204,11 @@ export async function lerEstoque(ctx: CtxPonte, p: ParamsPonte) {
         marca: m.marca, ano: m.ano, cor: m.cor, versao: m.versao, km: m.km,
         cilindrada: m.cilindrada, precoFaixa: ctx.papel === 'SOCIAL_MEDIA' ? null : faixaMonetaria(m.preco), situacao: m.situacao,
         diasParada: diasEntre(m.entradaEm), destaques: m.destaques, enviosWhatsapp: m.enviosWhatsapp,
+        // Foto/vídeo reais da unidade (Oferta): fotoUrl = capa, fotos =
+        // galeria, videoUrl = vídeo, só DISPONIVEL e só caminho da
+        // própria API, atrás de ESTOQUE_FOTO_PONTE=1 (flag desligada =
+        // nenhum campo novo). Preço segue só em faixa; placa nunca sai.
+        ...midiaPublicaVitrine(m, m.situacao),
       })),
       temMais: pagina.temMais, proximoCursor: pagina.proximoCursor,
     },
