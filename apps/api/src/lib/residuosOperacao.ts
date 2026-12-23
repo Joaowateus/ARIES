@@ -1,6 +1,7 @@
 // Serviço de expiração de resíduos de operação (22/12/2026).
-// NÃO está ligado a rota/cron neste PR: quem chama decide quando, e a
-// execução real exige RESIDUOS_EXPIRACAO_ATIVA=1 no ambiente. Sem a
+// Ligado ao cron horário /pro-labore/sm/cron/residuos e à ação do dono
+// na ponte (22/12/2026, ordem do João); a execução real exige
+// RESIDUOS_EXPIRACAO_ATIVA=1 no ambiente. Sem a
 // flag, qualquer chamada é dry-run (só conta). Idempotente por desenho:
 // updateMany condicional no estado+corte — rodar 2x, a 2ª conta 0.
 // Nada aqui envia mensagem, disca ou toca atendimento: claim vencido

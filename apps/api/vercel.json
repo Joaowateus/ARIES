@@ -30,6 +30,10 @@
     {
       "path": "/pro-labore/sm/cron/semana",
       "schedule": "0 12 * * 6"
+    },
+    {
+      "path": "/pro-labore/sm/cron/residuos",
+      "schedule": "17 * * * *"
     }
   ]
 }

@@ -19,6 +19,30 @@ export const PENDENTE_MOTOR_EXPIRA_MIN = 30
 export const residuosExpiracaoAtiva = (env: Record<string, string | undefined>) =>
   ['1', 'true', 'sim', 'on'].includes((env.RESIDUOS_EXPIRACAO_ATIVA ?? '').trim().toLowerCase())
 
+// ---------- Ligação ao cron (22/12/2026, ordem do João) ----------
+// Mesmo padrão das rotinas sm/cron: POST com x-cron-secret igual a
+// SOCIAL_MEDIA_CRON_SECRET (o adaptador cronVercel traduz o GET da
+// Vercel com Bearer CRON_SECRET para esse POST). Sem segredo no
+// ambiente ou segredo curto = fechado (fail-closed), nunca aberto.
+export function cronResiduosAutorizado(
+  segredoRecebido: string | undefined,
+  env: Record<string, string | undefined>,
+): boolean {
+  const esperado = env.SOCIAL_MEDIA_CRON_SECRET ?? ''
+  if (esperado.length < 16 || !segredoRecebido) return false
+  if (segredoRecebido.length !== esperado.length) return false
+  let dif = 0
+  for (let i = 0; i < esperado.length; i++) dif |= esperado.charCodeAt(i) ^ segredoRecebido.charCodeAt(i)
+  return dif === 0
+}
+
+/** dryRun só sai do padrão com valor explícito reconhecido. */
+export function dryRunExplicito(valor: unknown): boolean | null {
+  if (valor === true || valor === 'true' || valor === '1' || valor === 1) return true
+  if (valor === false || valor === 'false' || valor === '0' || valor === 0) return false
+  return null
+}
+
 export interface CortesResiduos {
   /** REIVINDICADA com expiraEm < este instante pode virar EXPIRADA. */
   claimExpiraEmAntesDe: Date

@@ -77,3 +77,49 @@ test('script verificar-rls-migrations: limpo=0, achado=1 (fixture)', () => {
   writeFileSync(join(mig, 'migration.sql'), 'CREATE TABLE "t2" ("id" TEXT);\n')
   assert.throws(() => execFileSync('node', [script, dir], { stdio: 'pipe' }))
 })
+
+// ---------- ERR-2026-12-22-025: torneira da Central ----------
+import {
+  centralAutoLogConcluidoAtivo, statusMensagemCentralRespostaAutomatica,
+} from '../src/lib/centralAutoLogRegras'
+import { cronResiduosAutorizado, dryRunExplicito } from '../src/lib/residuosOperacaoRegras'
+
+test('torneira: ENVIADA com flag nasce CONCLUIDA (não aumenta PENDENTE)', () => {
+  const env = { CENTRAL_AUTO_LOG_CONCLUIDO: '1' }
+  assert.equal(statusMensagemCentralRespostaAutomatica('ENVIADA', env), 'CONCLUIDA')
+})
+
+test('torneira: desfecho que exige atenção segue PENDENTE mesmo com flag', () => {
+  const env = { CENTRAL_AUTO_LOG_CONCLUIDO: '1' }
+  for (const estado of ['ESCALADA', 'FALHA', 'BLOQUEADA', 'POLITICA'] as const) {
+    assert.equal(statusMensagemCentralRespostaAutomatica(estado, env), 'PENDENTE', estado)
+  }
+})
+
+test('torneira: flag desligada = comportamento anterior (rollback)', () => {
+  assert.equal(centralAutoLogConcluidoAtivo({}), false)
+  assert.equal(centralAutoLogConcluidoAtivo({ CENTRAL_AUTO_LOG_CONCLUIDO: '0' }), false)
+  assert.equal(statusMensagemCentralRespostaAutomatica('ENVIADA', {}), 'PENDENTE')
+  assert.equal(
+    statusMensagemCentralRespostaAutomatica('ENVIADA', { CENTRAL_AUTO_LOG_CONCLUIDO: '0' }),
+    'PENDENTE',
+  )
+})
+
+test('cron resíduos: segredo confere, errado/curto/ausente fecha', () => {
+  const env = { SOCIAL_MEDIA_CRON_SECRET: 'segredo-de-teste-123456' }
+  assert.equal(cronResiduosAutorizado('segredo-de-teste-123456', env), true)
+  assert.equal(cronResiduosAutorizado('segredo-de-teste-123457', env), false)
+  assert.equal(cronResiduosAutorizado(undefined, env), false)
+  assert.equal(cronResiduosAutorizado('curto', { SOCIAL_MEDIA_CRON_SECRET: 'curto' }), false)
+  assert.equal(cronResiduosAutorizado('qualquer-coisa-123456', {}), false)
+})
+
+test('dryRun: só valor explícito reconhecido sai do padrão', () => {
+  assert.equal(dryRunExplicito(false), false)
+  assert.equal(dryRunExplicito('false'), false)
+  assert.equal(dryRunExplicito(true), true)
+  assert.equal(dryRunExplicito('1'), true)
+  assert.equal(dryRunExplicito(undefined), null)
+  assert.equal(dryRunExplicito('sim'), null)
+})
