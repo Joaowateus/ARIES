@@ -1480,7 +1480,7 @@ router.get('/muse-pessoal/mensagens/resumo', ...basePonte, exigeAba('central-ult
   }
   const ondeResumo = {
     usuarioId: ctx.usuarioId, destinatarioPessoa: ctx.pessoaChave,
-    status: { in: ['PENDENTE', 'RECEBIDA'] as const },
+    status: { in: ['PENDENTE', 'RECEBIDA'] },
     ...(desde ? { criadoEm: { gt: desde } } : {}),
   }
   // ERR-2026-12-22-025: total/pendentes são count real do banco, não o
