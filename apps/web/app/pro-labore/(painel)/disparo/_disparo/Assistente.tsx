@@ -59,6 +59,9 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
   const [erroPrevia, setErroPrevia] = useState<string | null>(null)
   // A confirmação vale para o que foi preparado: mudou algo depois, a revisão volta e pede preparar de novo.
   const assinatura = useMemo(() => JSON.stringify(f), [f])
+  // Trava de segurança (23/12/2026): campanha nova nasce sem público escolhido.
+  // O padrão { base: 'LEADS' } contava a base inteira (2.510) sem ninguém escolher.
+  const [publicoEscolhido, setPublicoEscolhido] = useState<boolean>(!!campanha || !!preset?.publico)
   const [preparadaCom, setPreparadaCom] = useState<string | null>(() => (campanha && JA_PREPARADA.includes(campanha.status) ? JSON.stringify(f) : null))
   const confirmando = passo === REVISAO && !!salva && preparadaCom === assinatura
   useEffect(() => { void Promise.all([disparoApi.midias.listar(), disparoApi.modelos.listar(), disparoApi.publicos.listar()]).then(([m, mo, p]) => { setMidias(m); setModelos(mo); setPublicos(p) }).catch(() => undefined) }, [])
@@ -68,12 +71,12 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
   const remetente = meta.remetentes.find(r => r.id === f.assistenteId)
   const ig = f.canal === 'INSTAGRAM'
   // Trocar o canal troca o público (os do Instagram são só de quem falou com a conta) e tira o que o direct não aceita.
-  const trocarCanal = (canal: CanalDisparo) => setF(x => (x.canal === canal ? x : {
+  const trocarCanal = (canal: CanalDisparo) => { setPublicoEscolhido(false); setF(x => (x.canal === canal ? x : {
     ...x, canal, publicoId: null,
     publico: canal === 'INSTAGRAM' ? { base: 'INSTAGRAM_DM', predefinido: 'IG_DM' } : { base: 'LEADS' },
     config: { ...x.config, remetentePorVendedor: false },
     conteudo: canal === 'INSTAGRAM' ? { ...x.conteudo, passos: x.conteudo.passos.map(p => (p.tipo === 'DOCUMENTO' ? { ...p, tipo: 'TEXTO' as const, midiaId: null } : p)) } : x.conteudo,
-  }))
+  })) }
 
   // Prévia com o conteúdo (contagem e exemplo real com as variáveis trocadas) para o resumo ao lado.
   const verPrevia = useCallback(() => {
@@ -103,6 +106,9 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
     } catch (e) { setErro(erroDe(e)); return null } finally { setOcupado(false) }
   }
   async function preparar() {
+    if (f.nome.trim().length < 2) { setErro('Dê um nome à campanha antes de preparar o público'); setPasso(0); return }
+    if (!f.conteudo.passos.some(p => (p.texto ?? '').trim().length > 0 || p.midiaId)) { setErro('Escreva a mensagem antes de preparar o público'); setPasso(2); return }
+    if (!publicoEscolhido) { setErro('Escolha o público antes de preparar: campanha nova não nasce com a base inteira selecionada'); setPasso(1); return }
     const cid = await salvar()
     if (!cid) return
     setOcupado(true)
@@ -175,12 +181,12 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
             <>
               {publicos.length > 0 && !ig && (
                 <div className="pl-field" style={{ marginBottom: 10 }}><label htmlFor="dp-pub">Usar um público salvo</label>
-                  <select id="dp-pub" className="pl-select" value={f.publicoId ?? ''} onChange={e => { const p = publicos.find(x => x.id === e.target.value); setF({ ...f, publicoId: p?.id ?? null, publico: p ? p.definicao : f.publico }) }}>
+                  <select id="dp-pub" className="pl-select" value={f.publicoId ?? ''} onChange={e => { const p = publicos.find(x => x.id === e.target.value); if (p) setPublicoEscolhido(true); setF({ ...f, publicoId: p?.id ?? null, publico: p ? p.definicao : f.publico }) }}>
                     <option value="">—</option>{publicos.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
                   </select>
                 </div>
               )}
-              <PublicoEditor definicao={f.publico} mudar={d => setF({ ...f, publico: d, publicoId: null })} finalidade={f.finalidade} conteudo={null} assistenteId={ig ? null : f.assistenteId} canal={f.canal ?? 'WHATSAPP'} />
+              <PublicoEditor definicao={f.publico} mudar={d => { setPublicoEscolhido(true); setF({ ...f, publico: d, publicoId: null }) }} finalidade={f.finalidade} conteudo={null} assistenteId={ig ? null : f.assistenteId} canal={f.canal ?? 'WHATSAPP'} />
             </>
           )}
 
@@ -321,7 +327,7 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
             {passo > 0 && !confirmando && <button type="button" className="pl-btn pl-btn-ghost" onClick={() => setPasso(p => p - 1)}>Voltar</button>}
             {!confirmando && <button type="button" className="pl-btn" disabled={ocupado} onClick={() => void salvar()}>Salvar rascunho</button>}
             {passo < REVISAO && <button type="button" className="pl-btn pl-btn-primary" onClick={() => setPasso(p => p + 1)}>Continuar</button>}
-            {passo === REVISAO && !confirmando && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado} onClick={() => void preparar()}>{ocupado ? 'Preparando…' : 'Preparar o público'}</button>}
+            {passo === REVISAO && !confirmando && <button type="button" className="pl-btn pl-btn-primary" disabled={ocupado || !publicoEscolhido || f.nome.trim().length < 2} onClick={() => void preparar()}>{ocupado ? 'Preparando…' : 'Preparar o público'}</button>}
             {confirmando && salva && <button type="button" className="pl-btn" onClick={() => abrirMonitor(salva.id)}>Ver a campanha</button>}
           </div>
         </div>
