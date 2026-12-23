@@ -181,7 +181,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
                 <span className="ar-ck-rastro" aria-hidden style={{ transform: `rotate(${p.ang}rad)` }}>
                   {Array.from({ length: pontos }, (_, i) => <i key={i} style={{ left: (Math.sin(p.ang) > 0.3 ? 64 : 34) + i * 7, opacity: 1 - i * 0.09 }} />)}
                 </span>
-                <button type="button" className="ar-ck-icone" onClick={() => setFoco(p.m.chave)} title={`${p.m.nome}: ${ab.length} ${ab.length === 1 ? 'tela' : 'telas'}${pend ? ` · ${pend} ${pend === 1 ? 'pendência' : 'pendências'}` : ''}`} aria-label={`Abrir ${p.m.nome}`} data-area={p.m.chave}>
+                <button type="button" className="ar-ck-icone" onClick={() => setFoco(p.m.chave)} title={`${p.m.nome}: ${ab.reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0)} ${ab.reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0) === 1 ? 'tela' : 'telas'}${pend ? ` · ${pend} ${pend === 1 ? 'pendência' : 'pendências'}` : ''}`} aria-label={`Abrir ${p.m.nome}`} data-area={p.m.chave}>
                   <Ico n={icoDe(p.m.chave)} className="ar-ck-svg" />
                   {pend > 0 && <span className="ar-ck-selo" title={`${pend} ${pend === 1 ? 'pendência real' : 'pendências reais'} (follows, ligações, disparo ou reuniões)`}>{pend}</span>}
                 </button>
