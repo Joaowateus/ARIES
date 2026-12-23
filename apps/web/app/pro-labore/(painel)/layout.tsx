@@ -8,14 +8,15 @@ import { disparoApi, proLaboreApi } from '@/lib/proLaboreApi'
 import { PLThemeToggle } from '@/lib/proLaboreTheme'
 import { AriesBrandMark } from '../AriesBrandMark'
 import { NavIcon, NavIconName } from '../icons'
-import { Ico, MODULOS, NavAbasContext, NavModulosContext, ParaHojeContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
+import { Ico, MODULOS, MODULOS_NOVOS, NavAbasContext, NavModulosContext, NovasAbasContext, ParaHojeContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
 import { PaisagemNoite } from './hoje/PaisagemNoite'
 import { AvisoBanco } from './_banco/AvisoBanco'
 import { PaletaComandos } from './_comando/PaletaComandos'
 import { AvisoLigacao } from './_ligacoes/AvisoLigacao'
 import type { LigacaoAgora } from '@/lib/proLaboreApi'
 import { telasApi, type PapelHoje, type VersaoTelas } from '@/lib/proLaboreApi'
-import { ABAS, GRUPOS, abaDaRota, abaPorChave, type AbaAries } from '@/lib/abasAries'
+import { ABAS, GRUPOS, abaDaRota, type AbaAries } from '@/lib/abasAries'
+import { AREAS_NOVAS, ICONE_ABA, abaDaRotaComQuery, destinoDaRotaExtra, foraDoMenuNovo, grupoDaAba, menuNovoVisivel, rotuloBreadcrumb, somaPendentes, visivelDestino, visivelPara } from '@/lib/novasAbas'
 import { TelaPadrao, TelasContext } from './_padrao/Padrao'
 import { AtalhoAries } from './_padrao/PergunteChat'
 import { AriesUi } from './_ui/ui'
@@ -25,7 +26,7 @@ import { AriesUi } from './_ui/ui'
 // gestao: só dono e supervisor (a página é da gestão, mesmo com o módulo liberado).
 interface NavPagina { href: string; label: string; modulo?: string; donoOnly?: boolean; hideFromVendedor?: boolean; paraEquipe?: boolean; gestao?: boolean }
 // Item do menu: uma página só ou várias páginas juntas, que viram abas no topo da tela.
-interface NavItem extends NavPagina { icon: NavIconName; abas?: NavPagina[] }
+interface NavItem extends NavPagina { icon: NavIconName; abas?: NavPagina[]; chave?: string; subsNav?: Array<{ href: string; label: string; chave: string }> }
 interface NavGroup { label: string | null; items: NavItem[] }
 
 // Menu enxuto (fase 6): o que é do mesmo trabalho fica num item só, com abas
@@ -107,13 +108,7 @@ const APELIDOS: Record<string, string[]> = {
   '/pro-labore/reativacao': ['Reativação'],
   '/pro-labore/assistente': ['Relatórios da operação'],
 }
-// PDF 04 · ícone de cada aba do menu novo (7 grupos).
-const ICONE_ABA: Record<string, NavIconName> = {
-  hoje: 'home', disparo: 'chat', pergunte: 'spark', 'central-ultron': 'spark', recomendacoes: 'flag', crm: 'kanban', conversas: 'chat', credito: 'shield', atividades: 'calendar', reativacao: 'refresh',
-  'estoque-demanda': 'cart', 'pos-venda': 'file', trafego: 'funnel', 'social-media': 'at', 'origem-vendas': 'chart', equipe: 'users', desenvolvimento: 'compass',
-  'rotina-auditoria': 'shield', ocorrencias: 'flag', reunioes: 'mic', 'vendas-pagamentos': 'cart', financeiro: 'wallet', 'metas-premissas': 'chart',
-  'plano-crescimento': 'chart', relatorios: 'file', playbook: 'notebook', 'central-conhecimento': 'notebook', anotacoes: 'notebook', configuracoes: 'gear', 'meu-aries': 'spark',
-}
+// Ícone de cada aba: fonte única em lib/novasAbas (ICONE_ABA), com teste de cobertura.
 const paginasDo = (item: NavItem): NavPagina[] => item.abas ?? [item]
 const bate = (pathname: string, href: string) => pathname === href || (href !== '/pro-labore' && pathname.startsWith(`${href}/`))
 
@@ -228,20 +223,38 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   // PDF 04 · piloto: versão das telas desta pessoa (nova ou atual) e o registro de uso de cada aba.
   const [telas, setTelas] = useState<VersaoTelas | null>(null)
   const [usoId, setUsoId] = useState<string | null>(null)
+  const [alternandoNovasAbas, setAlternandoNovasAbas] = useState(false)
+  const [erroNovasAbas, setErroNovasAbas] = useState<string | null>(null)
+  // Revalida a versão/chave: rollback do piloto (tirar a pessoa, desligar) vale
+  // na sessão aberta em até 60s ou ao focar a aba — sem precisar recarregar.
   useEffect(() => {
     if (!usuario || usuario.papel === 'SOCIAL_MEDIA') return
-    telasApi.versao().then(setTelas).catch(() => setTelas(null))
+    let cancelado = false
+    const buscar = () => {
+      telasApi.versao()
+        .then(v => { if (!cancelado) setTelas(t => (JSON.stringify(t) === JSON.stringify(v) ? t : v)) })
+        .catch(() => undefined) // falha transitória mantém o estado; o próximo ciclo tenta de novo
+    }
+    buscar()
+    const t = setInterval(() => { if (!document.hidden) buscar() }, 60_000)
+    window.addEventListener('focus', buscar)
+    document.addEventListener('visibilitychange', buscar)
+    return () => { cancelado = true; clearInterval(t); window.removeEventListener('focus', buscar); document.removeEventListener('visibilitychange', buscar) }
   }, [usuario])
   // Social Media (18/12): as telas do painel abertas para o papel usam sempre o visual novo.
   const ehSM = usuario?.papel === 'SOCIAL_MEDIA'
   const nova = telas?.versao === 'NOVA' || ehSM
+  // Novas abas (23/12): chave por usuário no servidor, padrão desligada. Só vale
+  // na versão nova das telas e nunca para o SOCIAL_MEDIA (espaço próprio).
+  const novasAbasAtiva = nova && !ehSM && telas?.novasAbas?.ativa === true
+  const versaoTelas = telas?.versao
   useEffect(() => {
-    if (!usuario || usuario.papel === 'SOCIAL_MEDIA' || !telas) return
+    if (!usuario || usuario.papel === 'SOCIAL_MEDIA' || !versaoTelas) return
     const aba = abaDaRota(pathname)
     let vivo = true
-    telasApi.usoAbrir(aba?.chave || pathname.replace('/pro-labore', '') || 'inicio', telas.versao).then(r => { if (vivo) setUsoId(r.id) }).catch(() => undefined)
+    telasApi.usoAbrir(aba?.chave || pathname.replace('/pro-labore', '') || 'inicio', versaoTelas).then(r => { if (vivo) setUsoId(r.id) }).catch(() => undefined)
     return () => { vivo = false }
-  }, [pathname, telas, usuario])
+  }, [pathname, versaoTelas, usuario])
   // Versão nova: a tela inicial é o Hoje do papel.
   useEffect(() => { if (nova && pathname === '/pro-labore') router.replace('/pro-labore/pergunte') }, [nova, pathname, router])
   // Página aberta direto com ?parâmetros (atualizar, link colado): o roteador guarda o endereço sem o "?…" e
@@ -347,14 +360,18 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const nivelAtual = nivelModulo === 'NENHUM' && itemAtual?.paraEquipe && daEquipe ? null : nivelModulo
   // PDF 04 · menu novo: 7 grupos com os nomes aprovados (versão do piloto e, depois da liberação, de todos).
   const papelHoje: PapelHoje | null = telas?.papel ?? null
-  const podeAba = (a: AbaAries) => {
-    if (ehSM) return smPodeAbrir(usuario.acessos, a.href)
-    if (isDono) return true
-    if (a.papeis && (!papelHoje || !a.papeis.includes(papelHoje))) return false
-    if (a.modulo && acessos) return (acessos[a.modulo] ?? 'NENHUM') !== 'NENHUM'
-    return true
-  }
-  const gruposNovos = GRUPOS.map(g => ({ label: g as string | null, items: ABAS.filter(a => a.grupo === g && podeAba(a)).map(a => ({ href: a.href, label: a.nome, icon: ICONE_ABA[a.chave] ?? 'home', modulo: a.modulo } as NavItem)) })).filter(g => g.items.length)
+  const podeAba = (a: AbaAries) => ehSM ? smPodeAbrir(usuario.acessos, a.href) : visivelPara(a, papelHoje, acessos, isDono)
+  const itemDaAba = (a: AbaAries) => ({ href: a.href, label: a.nome, icon: (ICONE_ABA[a.chave] ?? 'home') as NavIconName, modulo: a.modulo } as NavItem)
+  // Reagrupamento das novas abas: mesmos itens/permissões, só o grupo muda
+  // (lib/novasAbas). Desligada, o menu é exatamente o de hoje.
+  // Mesmo mapa resolvido por pessoa (lib/novasAbas): ramificação com pai
+  // invisível é promovida a item do grupo — menu, faixa, órbita e busca iguais.
+  const gruposNovos = novasAbasAtiva
+    ? menuNovoVisivel(papelHoje, acessos, isDono).map(g => ({
+        label: g.grupo as string | null,
+        items: g.itens.map(i => ({ href: i.href, label: i.nome, icon: i.icone as NavIconName, modulo: i.modulo, chave: i.chave, subsNav: i.subs.map(sp => ({ href: sp.href, label: sp.nome, chave: sp.chave })) } as NavItem)),
+      }))
+    : GRUPOS.map(g => ({ label: g as string | null, items: ABAS.filter(a => a.grupo === g && podeAba(a)).map(itemDaAba) })).filter(g => g.items.length)
   const gruposAntigos = [
     // Social Media: volta para o espaço dele, acima das ferramentas liberadas.
     ...(usuario.papel === 'SOCIAL_MEDIA' ? [{ label: null, items: [{ href: '/pro-labore/sm', label: 'Social Media', icon: 'at' as NavIconName }] }] : []),
@@ -374,30 +391,51 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const itensVisiveis = grupos.flatMap(g => g.items)
   const paginasVisiveis = itensVisiveis.flatMap(paginasDo)
   const itemDoMenuAtual = itemAtual ? itensVisiveis.find(i => paginasDo(i).some(p => p.href === itemAtual.href)) : undefined
-  const abaAtual = nova ? (pathname === '/pro-labore/hoje' && subInicio === 'painel' ? abaPorChave('painel') : pathname === '/pro-labore/whatsapp' && abaQuery === 'estoque' ? abaPorChave('vitrine') : abaDaRota(pathname)) : null
-  const ativo = (item: NavItem) => (nova ? !!abaAtual && item.href === abaAtual.href : item === itemDoMenuAtual)
+  const abaAtual = nova ? abaDaRotaComQuery(pathname, subInicio, abaQuery, novasAbasAtiva) : null
+  // Tela sem aba própria (Ligações, Agenda…): nas novas abas manda o destino
+  // dela (Ligações é Comercial), não o grupo da aba que a rota herdava.
+  const destinoExtra = novasAbasAtiva ? destinoDaRotaExtra(pathname) : null
+  const ativo = (item: NavItem) => (nova
+    ? (!!abaAtual && item.href === abaAtual.href && !destinoExtra) || item.href === destinoExtra?.href || !!item.subsNav?.some(sp => sp.href === pathname)
+    : item === itemDoMenuAtual)
   const paginaAtual = itemAtual && bate(pathname, itemAtual.href) ? paginasVisiveis.find(p => p.href === itemAtual.href) : undefined
-  const grupoAtual = nova ? abaAtual?.grupo ?? null : grupos.find(g => g.items.includes(itemDoMenuAtual as NavItem))?.label ?? null
+  const grupoAtual = nova
+    ? (destinoExtra?.grupo ?? (abaAtual ? grupoDaAba(abaAtual, novasAbasAtiva) || null : null))
+    : grupos.find(g => g.items.includes(itemDoMenuAtual as NavItem))?.label ?? null
+  const rotuloGrupoAtual = nova ? rotuloBreadcrumb(pathname, abaAtual, novasAbasAtiva) : grupoAtual
+  const tituloAtual = nova ? destinoExtra?.nome ?? abaAtual?.nome ?? 'ARIES' : itemDoMenuAtual?.label ?? 'ARIES' 
   const abasDoTopo = !nova && itemDoMenuAtual?.abas && itemDoMenuAtual.abas.length > 1 ? itemDoMenuAtual.abas : null
   const semLateral = nova && !menuFixo
   // Subpáginas liberadas para a pessoa (mesma regra do menu antigo; sem regra própria, vale a aba de cima).
   const paginasPermitidas = new Set(NAV_GROUPS.flatMap(g => g.items.flatMap(paginasDo)).filter(podeVerItem).map(p => p.href))
   const paginasConhecidas = new Set(NAV_GROUPS.flatMap(g => g.items.flatMap(paginasDo)).map(p => p.href))
-  const subpaginasDe = (href: string) => (SUBPAGINAS[href] ?? [])
-    .filter(sp => !paginasConhecidas.has(sp.href) || paginasPermitidas.has(sp.href))
-    .map(sp => ({ ...sp, pendentes: contagem({ href: sp.href, label: sp.nome, icon: 'file' } as NavItem) }))
-  const chaveDoGrupo = grupoAtual === 'Inteligência' ? 'inteligencia' : ehSM && grupoAtual === 'Sistema' ? 'sistema' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
+  const subpaginasDe = (href: string) => {
+    if (novasAbasAtiva) {
+      const item = gruposNovos.flatMap(g => g.items).find(i => i.href === href)
+      return (item?.subsNav ?? []).map(sp => ({ href: sp.href, nome: sp.label, pendentes: contagem({ href: sp.href, label: sp.label, icon: 'file' } as NavItem) }))
+    }
+    return (SUBPAGINAS[href] ?? [])
+      .filter(sp => !paginasConhecidas.has(sp.href) || paginasPermitidas.has(sp.href))
+      .map(sp => ({ href: sp.href, nome: sp.nome, pendentes: contagem({ href: sp.href, label: sp.nome, icon: 'file' } as NavItem) }))
+  }
+  const chaveDoGrupo = novasAbasAtiva
+    ? AREAS_NOVAS.find(a => a.grupo === grupoAtual)?.chave
+    : grupoAtual === 'Inteligência' ? 'inteligencia' : ehSM && grupoAtual === 'Sistema' ? 'sistema' : MODULOS.find(m => m.grupo === grupoAtual)?.chave
   // Sem o menu ao lado, as abas irmãs da área aparecem numa faixa no alto (o Pergunte já mostra a visão geral).
-  const abasDoGrupo = semLateral && !pathname.startsWith('/pro-labore/pergunte') ? ((gruposNovos.find(g => g.label === grupoAtual)?.items.length ?? 0) > 1 ? gruposNovos.find(g => g.label === grupoAtual)!.items : null) : null
+  const itensDoGrupoAtual = gruposNovos.find(g => g.label === grupoAtual)?.items ?? []
+  const faixaDoGrupo = semLateral && !pathname.startsWith('/pro-labore/pergunte')
+    ? itensDoGrupoAtual.flatMap(i => [{ href: i.href, label: i.label, sub: false }, ...(novasAbasAtiva ? (i.subsNav ?? []).map(sp => ({ href: sp.href, label: sp.label, sub: true })) : [])])
+    : []
+  const abasDoGrupo = faixaDoGrupo.length > 1 ? faixaDoGrupo : null
   const temPagina = (item: NavItem, href: string) => paginasDo(item).some(p => p.href === href)
   // Menu pelos 9 módulos (17/11): selos somados no módulo fechado; o módulo da página aberta fica aberto.
   const contagem = (item: NavItem) => (temPagina(item, '/pro-labore/leads') ? followsDia.atrasados + followsDia.hoje : 0) + (temPagina(item, '/pro-labore/ligacoes') ? ligacoesDia.atrasadas + ligacoesDia.hoje : 0) + (item.href === '/pro-labore/reunioes' && reunioesAoVivo === 0 ? pedidosReuniao : 0) + (item.href === '/pro-labore/disparo' ? disparoAprovar : 0)
   const atrasado = (itens: NavItem[]) => itens.some(i => (temPagina(i, '/pro-labore/leads') && followsDia.atrasados > 0) || (temPagina(i, '/pro-labore/ligacoes') && ligacoesDia.atrasadas > 0))
-  const modulosVisiveis = MODULOS.flatMap(m => { const g = gruposNovos.find(x => x.label === m.grupo); return g ? [{ chave: m.chave, nome: m.nome, rota: m.rota, href: m.chave === 'inicio' ? '/pro-labore/hoje' : g.items[0].href }] : [] })
+  const modulosVisiveis = (novasAbasAtiva ? MODULOS_NOVOS : MODULOS).flatMap(m => { const g = gruposNovos.find(x => x.label === m.grupo); return g ? [{ chave: m.chave, nome: m.nome, rota: m.rota, href: m.chave === 'inicio' || m.chave === 'hoje' ? '/pro-labore/hoje' : g.items[0].href }] : [] })
   // Seta do módulo: abre/recolhe a lista sem sair da tela (também no módulo da página aberta).
-  const alternarModulo = (label: string, contemAtivo: boolean) => {
-    const troca = (m: string[]) => (m.includes(label) ? m.filter(x => x !== label) : [...m, label])
-    if (contemAtivo) setModulosFechados(troca); else setModulosAbertos(troca)
+  const alternarModulo = (label: string, aberto: boolean) => {
+    if (aberto) { setModulosFechados(m => [...new Set([...m, label])]); setModulosAbertos(m => m.filter(x => x !== label)) }
+    else { setModulosFechados(m => m.filter(x => x !== label)); setModulosAbertos(m => [...new Set([...m, label])]) }
   }
   const podeCrm = paginasVisiveis.some(item => item.href === '/pro-labore/leads')
   const abrirPaleta = () => { setMenuAberto(false); window.dispatchEvent(new Event('pl-abrir-paleta')) }
@@ -438,11 +476,15 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
         {nova ? (
           <nav className="pl-sidebar-nav pl-nav-modulos" aria-label="Módulos">
             {grupos.map(grupo => {
-              const mod = moduloDoGrupo(grupo.label)
+              const mod = moduloDoGrupo(grupo.label, novasAbasAtiva)
               const unico = grupo.items.length === 1
+              // Grupo único com ramificação (Oferta: Vitrine + Estoque e demanda)
+              // também abre: a sub nunca fica escondida atrás do cabeçalho-link.
+              const temSubs = novasAbasAtiva && grupo.items.some(i => i.subsNav?.length)
               const contemAtivo = grupo.items.some(ativo)
-              const aberto = !sidebarColapsada && !unico && (contemAtivo ? !modulosFechados.includes(grupo.label ?? '') : modulosAbertos.includes(grupo.label ?? ''))
-              const somaSelos = grupo.items.reduce((t, it) => t + contagem(it), 0)
+              const aberto = !sidebarColapsada && (!unico || temSubs) && !modulosFechados.includes(grupo.label ?? '')
+                && (contemAtivo || (unico && temSubs) || modulosAbertos.includes(grupo.label ?? ''))
+              const somaSelos = somaPendentes(grupo.items.map(it => ({ pendentes: contagem(it), subs: subpaginasDe(it.href) })), novasAbasAtiva)
               const cabeca = (
                 <>
                   <Ico n={mod} />
@@ -453,16 +495,16 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               )
               return (
                 <div key={grupo.label ?? 'x'} className={`pl-modulo${contemAtivo ? ' tem-ativo' : ''}`} data-modulo-menu={mod}>
-                  {unico || sidebarColapsada
+                  {(unico && !temSubs) || sidebarColapsada
                     ? <Link href={grupo.items[0].href} className={`pl-sidebar-link${contemAtivo ? ' active' : ''}`} title={sidebarColapsada ? (grupo.label === 'Sistema' ? grupo.items[0].label : grupo.label ?? undefined) : undefined} aria-current={contemAtivo ? 'page' : undefined}>{cabeca}</Link>
                     : (
                       <div className="pl-modulo-cab">
-                        {contemAtivo
+                        {contemAtivo && !unico
                           // Módulo da página aberta: o nome recolhe/abre a lista (antes o clique era ignorado).
-                          ? <button type="button" className="pl-sidebar-link pl-modulo-botao active" aria-expanded={aberto} onClick={() => alternarModulo(grupo.label ?? '', true)}>{cabeca}</button>
-                          // Outro módulo: o nome abre a primeira aba dele na hora (antes só abria a lista).
-                          : <Link href={grupo.items[0].href} className="pl-sidebar-link pl-modulo-botao" data-abrir-modulo>{cabeca}</Link>}
-                        <button type="button" className="pl-mod-alternar" aria-label={`${aberto ? 'Recolher' : 'Mostrar'} as abas de ${grupo.label}`} aria-expanded={aberto} onClick={() => alternarModulo(grupo.label ?? '', contemAtivo)}>
+                          ? <button type="button" className="pl-sidebar-link pl-modulo-botao active" aria-expanded={aberto} onClick={() => alternarModulo(grupo.label ?? '', aberto)}>{cabeca}</button>
+                          // Outro módulo (ou grupo único com ramificação): o nome abre a primeira aba dele na hora.
+                          : <Link href={grupo.items[0].href} className={`pl-sidebar-link pl-modulo-botao${contemAtivo ? ' active' : ''}`} data-abrir-modulo>{cabeca}</Link>}
+                        <button type="button" className="pl-mod-alternar" aria-label={`${aberto ? 'Recolher' : 'Mostrar'} as abas de ${grupo.label}`} aria-expanded={aberto} onClick={() => alternarModulo(grupo.label ?? '', aberto)}>
                           <svg className={`pl-mod-seta${aberto ? ' aberto' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
                         </button>
                       </div>
@@ -470,13 +512,25 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                   {aberto && (
                     <div className="pl-sublinks">
                       {grupo.items.map(item => (
-                        <Link key={item.href} href={item.href} className={`pl-sublink${ativo(item) ? ' active' : ''}`} aria-current={ativo(item) ? 'page' : undefined}>
-                          <span>{item.label}</span>
-                          <SinalAbrindo />
-                          {contagem(item) > 0 && <span className={`pl-nav-pedidos ${atrasado([item]) ? 'pl-nav-follow-atrasado' : ''}`}>{contagem(item)}</span>}
-                          {item.href === '/pro-labore/reunioes' && reunioesAoVivo > 0 && <span className="pl-nav-aovivo" title="Apresentação ao vivo agora"><span className="pl-ap-pulso" aria-hidden="true" />AO VIVO</span>}
-                          {item.href === '/pro-labore/social-media' && avisosSocial.length > 0 && <span className="pl-nav-alerta" title={avisosSocial.join(' · ')}>!</span>}
-                        </Link>
+                        <span key={item.href} className="pl-sublink-bloco">
+                          <Link href={item.href} className={`pl-sublink${ativo(item) && pathname !== item.subsNav?.find(sp => sp.href === pathname)?.href ? ' active' : ''}`} aria-current={ativo(item) && !item.subsNav?.some(sp => sp.href === pathname) ? 'page' : undefined}>
+                            <span>{item.label}</span>
+                            <SinalAbrindo />
+                            {contagem(item) > 0 && <span className={`pl-nav-pedidos ${atrasado([item]) ? 'pl-nav-follow-atrasado' : ''}`}>{contagem(item)}</span>}
+                            {item.href === '/pro-labore/reunioes' && reunioesAoVivo > 0 && <span className="pl-nav-aovivo" title="Apresentação ao vivo agora"><span className="pl-ap-pulso" aria-hidden="true" />AO VIVO</span>}
+                            {item.href === '/pro-labore/social-media' && avisosSocial.length > 0 && <span className="pl-nav-alerta" title={avisosSocial.join(' · ')}>!</span>}
+                          </Link>
+                          {novasAbasAtiva && item.subsNav?.map(sp => {
+                            const pend = contagem({ href: sp.href, label: sp.label, icon: 'file' } as NavItem)
+                            return (
+                              <Link key={sp.href} href={sp.href} className={`pl-sublink pl-sublink-ramo${pathname === sp.href ? ' active' : ''}`} aria-current={pathname === sp.href ? 'page' : undefined} data-sub-menu={sp.chave}>
+                                <span>{sp.label}</span>
+                                <SinalAbrindo />
+                                {pend > 0 && <span className="pl-nav-pedidos">{pend}</span>}
+                              </Link>
+                            )
+                          })}
+                        </span>
                       ))}
                     </div>
                   )}
@@ -569,6 +623,9 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
       <PaletaComandos itens={[
         ...itensVisiveis.map(({ href, label }) => ({ href, label })),
         ...itensVisiveis.flatMap(i => (i.abas && i.abas.length > 1 ? i.abas.map(a => ({ href: a.href, label: `${i.label} · ${a.label}` })) : [])),
+        // Novas abas: ramificação e tela fora do menu continuam acháveis na busca.
+        ...(novasAbasAtiva ? itensVisiveis.flatMap(i => subpaginasDe(i.href).map(sp => ({ href: sp.href, label: sp.nome }))) : []),
+        ...(novasAbasAtiva ? foraDoMenuNovo().filter(d => visivelDestino(d, papelHoje, acessos, isDono)).map(d => ({ href: d.href, label: d.nome })) : []),
         ...paginasVisiveis.flatMap(p => (APELIDOS[p.href] ?? []).map(label => ({ href: p.href, label }))),
       ]} podeCrm={podeCrm} />
       <AvisoLigacao itens={ligacoesAgora} onMudou={() => setVersaoBarra(v => v + 1)} />
@@ -587,11 +644,11 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
           <div className="pl-breadcrumb">
             {semLateral && chaveDoGrupo && !pathname.startsWith('/pro-labore/pergunte')
               ? <Link href={ehSM ? `/pro-labore/sm?area=${AREA_SM[chaveDoGrupo] ?? ''}` : `/pro-labore/pergunte?area=${chaveDoGrupo}`} title={`Ver ${grupoAtual} na visão geral`} data-topo-area>{grupoAtual}</Link>
-              : <span>{grupoAtual ?? 'ARIES'}</span>}
+              : <span>{rotuloGrupoAtual ?? 'ARIES'}</span>}
           </div>
           </div>
           <div className="pl-topo-titulo" aria-live="polite">
-            {nova ? abaAtual?.nome ?? 'ARIES' : itemDoMenuAtual?.label ?? 'ARIES'}
+            {tituloAtual}
             {abasDoTopo && paginaAtual ? ` · ${paginaAtual.label}` : ''}
           </div>
           <div className="pl-topbar-acoes">
@@ -607,6 +664,24 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 {nova ? 'Voltar às telas atuais' : 'Ver as telas novas'}
               </button>
             )}
+            {nova && !ehSM && telas?.novasAbas?.podeAlternar && (
+              <>
+                <button type="button" className="pl-btn pl-novas-abas-btn" data-novas-abas={novasAbasAtiva ? 'ligadas' : 'desligadas'}
+                  aria-pressed={novasAbasAtiva} aria-busy={alternandoNovasAbas} disabled={alternandoNovasAbas}
+                  onClick={() => {
+                    if (alternandoNovasAbas) return
+                    setAlternandoNovasAbas(true); setErroNovasAbas(null)
+                    void telasApi.alternarNovasAbas(!novasAbasAtiva)
+                      .then(v => setTelas(t => (t ? { ...t, novasAbas: v.novasAbas } : t)))
+                      .catch((e: unknown) => setErroNovasAbas(e instanceof Error ? e.message : 'Não foi possível alternar as novas abas agora. Tente de novo.'))
+                      .finally(() => setAlternandoNovasAbas(false))
+                  }}
+                  title="Novas abas: reagrupa o menu e a visão geral só para você; desligar volta na hora, sem sair da tela">
+                  {alternandoNovasAbas ? 'Novas abas: alternando…' : novasAbasAtiva ? 'Novas abas: ligadas' : 'Novas abas: desligadas'}
+                </button>
+                {erroNovasAbas && <span className="pl-novas-abas-erro" role="alert">{erroNovasAbas}</span>}
+              </>
+            )}
             {paginasVisiveis.some(p => p.href === '/pro-labore/pergunte') && !pathname.startsWith('/pro-labore/pergunte') && (
               <Link href="/pro-labore/pergunte" className="pl-topo-agente" data-topo-pergunte>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>
@@ -617,7 +692,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="pl-shell" data-grupo={grupoAtual ?? undefined}>
+        <div className="pl-shell" data-grupo={grupoAtual === 'Cérebro' ? 'Inteligência' : grupoAtual ?? undefined}>
           {nivelAtual === 'NENHUM' ? (
             <div className="pl-card pl-sem-acesso" role="alert">
               <div className="pl-card-title">Seu acesso não inclui {itemAtual?.label}</div>
@@ -631,12 +706,16 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               )}
               {!abasDoTopo && abasDoGrupo && (
                 <nav className="pl-hub-abas pl-abas-grupo" aria-label={grupoAtual ?? 'Abas'} data-abas-grupo>
-                  {abasDoGrupo.map(a => (
-                    <Link key={a.href} href={a.href} className={a.href === abaAtual?.href ? 'ativo' : ''} aria-current={a.href === abaAtual?.href ? 'page' : undefined}>
-                      {a.label}
-                      {contagem(a) > 0 && <span className="pl-hub-abas-n">{contagem(a)}</span>}
-                    </Link>
-                  ))}
+                  {abasDoGrupo.map(a => {
+                    const ativaFaixa = a.href === pathname || (!a.sub && !destinoExtra && a.href === abaAtual?.href)
+                    const pendFaixa = contagem({ href: a.href, label: a.label, icon: 'file' } as NavItem)
+                    return (
+                      <Link key={a.href} href={a.href} className={`${ativaFaixa ? 'ativo' : ''}${a.sub ? ' pl-abas-sub' : ''}`} aria-current={ativaFaixa ? 'page' : undefined} data-faixa-sub={a.sub || undefined}>
+                        {a.label}
+                        {pendFaixa > 0 && <span className="pl-hub-abas-n">{pendFaixa}</span>}
+                      </Link>
+                    )
+                  })}
                 </nav>
               )}
               {abasDoTopo && (
@@ -649,6 +728,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                   ))}
                 </nav>
               )}
+              <NovasAbasContext.Provider value={novasAbasAtiva}>
               <NavModulosContext.Provider value={modulosVisiveis}>
               <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i), subs: subpaginasDe(i.href) })) }))}>
               <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
@@ -659,6 +739,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               </ParaHojeContext.Provider>
               </NavAbasContext.Provider>
               </NavModulosContext.Provider>
+              </NovasAbasContext.Provider>
             </>
           )}
 

@@ -1,4 +1,5 @@
 import { createContext } from "react"
+import { AREAS_NOVAS } from "@/lib/novasAbas"
 import { useLinkStatus } from "next/link"
 // Ícones e módulos da navegação do ARIES (tela inicial e menu lateral usam
 // a mesma lista, na mesma ordem e com os mesmos ícones).
@@ -33,6 +34,12 @@ export const ICONES: Record<string, string> = {
   conversa: 'M4 6.5h16v10H9l-5 4v-14Z',
   dinheiro: 'M4 7h16v10H4zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM7 10v4M17 10v4',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  // Novas abas: aliases herdados (Hoje=Início, Oferta=Produtos, Demanda=Tráfego, Cérebro=Inteligência, Operação=engrenagem).
+  hoje: 'M4 11.5 12 4.5l8 7M6.5 10v9.5h11V10',
+  oferta: 'M5.5 16.5a2.5 2.5 0 1 0 0-.01M18.5 16.5a2.5 2.5 0 1 0 0-.01M8 16.5h6l2-5h-4l-1.5-3H8M14 8h2.5l2 4',
+  demanda: 'M4 5.5h16l-6.2 7.2V18l-3.6 1.5v-6.8L4 5.5Z',
+  cerebro: 'M12 3.5l1.6 4.3 4.4 1.7-4.4 1.6L12 15.5l-1.6-4.4L6 9.5l4.4-1.7L12 3.5ZM18 15l.7 1.8 1.8.7-1.8.7L18 20l-.7-1.8-1.8-.7 1.8-.7L18 15Z',
+  operacao: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.5a7.6 7.6 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7.6 7.6 0 0 0 2 1.2l.4 2.5h5l.4-2.5a7.6 7.6 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
 }
 export function Ico({ n, className }: { n: string; className?: string }) {
   return <svg className={className ?? 'ia-ico'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONES[n] ?? ICONES.brilho} /></svg>
@@ -52,12 +59,19 @@ export const MODULOS: Array<{ chave: string; nome: string; href: string; rota: s
   { chave: 'relatorios', grupo: 'Relatórios', nome: 'Relatórios', href: '/pro-labore/assistente', rota: 'Relatórios do período' },
 ]
 
+/** Os 8 módulos das novas abas, derivados da fonte única (lib/novasAbas). */
+export const MODULOS_NOVOS = AREAS_NOVAS.map(a => ({ chave: a.chave, nome: a.nome, href: a.href, rota: a.rota, grupo: a.grupo as string }))
+
 /** Ícone do módulo pelo nome do grupo do menu ("Sistema" = engrenagem). */
-export const moduloDoGrupo = (grupo: string | null | undefined) => MODULOS.find(m => m.grupo === grupo)?.chave ?? (grupo === 'Sistema' ? 'engrenagem' : 'brilho')
+export const moduloDoGrupo = (grupo: string | null | undefined, novas = false) =>
+  (novas ? MODULOS_NOVOS : MODULOS).find(m => m.grupo === grupo)?.chave ?? (grupo === 'Sistema' ? 'engrenagem' : 'brilho')
 
 /** Os módulos que a pessoa vê, já com o endereço da primeira aba liberada (o menu e a tela inicial usam o mesmo). */
 /** As abas que a pessoa vê, por grupo do menu (a visão geral do Pergunte usa como ramificações). */
 export const NavAbasContext = createContext<Array<{ grupo: string; itens: Array<{ href: string; nome: string; icone: string; pendentes: number; subs?: Array<{ href: string; nome: string; pendentes: number }> }> }> | null>(null)
+
+/** Novas abas ligadas para esta pessoa (chave do servidor; padrão desligada). */
+export const NovasAbasContext = createContext(false)
 
 export const NavModulosContext = createContext<Array<{ chave: string; nome: string; href: string; rota: string }> | null>(null)
 

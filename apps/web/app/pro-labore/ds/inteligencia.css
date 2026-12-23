@@ -323,3 +323,43 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-busca-lista small { font-size: 12px; color: #f5b942; opacity: .85; }
 .ar-ck-busca-vazio { margin: 0; font-size: 13px; opacity: .8; text-align: center; position: absolute; top: calc(100% + 6px); left: 0; right: 0; }
 .ar-ck-busca-vazio a { color: #ff9a4d; }
+
+/* Novas abas (23/12): 7 nós em órbita + Cérebro no centro. Só espaçamento:
+   paleta, esfera, partículas (branco ida/dourado volta, sem setas) e layout
+   do sistema ficam como aprovados. Mobile mantém o círculo inteiro. */
+.ar-cockpit[data-novas-abas="ligadas"] .ar-ck-orbita:not(.ar-ck-ramos) { width: min(100%, 880px); }
+@media (max-width: 760px) {
+  .ar-cockpit[data-novas-abas="ligadas"] .ar-ck-orbita:not(.ar-ck-ramos) { height: 430px; }
+  .ar-cockpit[data-novas-abas="ligadas"] .ar-ck-nome { letter-spacing: .1em; }
+}
+
+/* Novas abas · revisão (23/12): ramificações no menu/faixa e mobile sem estouro.
+   Pills quebram linha em vez de nowrap; grade de ramificações usa minmax(0,1fr);
+   topo aceita wrap para o botão Novas abas e o erro não empurrarem a tela. */
+.pl-sublink-bloco { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pl-sublink-ramo { margin-left: 14px; font-size: 12px; opacity: .92; }
+.pl-sublink-ramo span:first-child { white-space: normal; overflow-wrap: anywhere; }
+.pl-abas-grupo { flex-wrap: wrap; max-width: 100%; box-sizing: border-box; }
+.pl-abas-grupo a { white-space: normal; overflow-wrap: anywhere; min-width: 0; text-align: center; }
+.pl-abas-grupo a.pl-abas-sub { font-size: 12.5px; border: 1px dashed var(--pl-border-strong, var(--pl-border)); }
+.pl-novas-abas-btn { padding: 4px 10px; font-size: .78rem; white-space: normal; max-width: 100%; }
+.pl-novas-abas-btn:disabled { opacity: .65; cursor: progress; }
+.pl-novas-abas-erro { font-size: .78rem; color: var(--pl-critical, #d33); max-width: 260px; overflow-wrap: anywhere; }
+.ar-ck-sub-ramo { white-space: normal; overflow-wrap: anywhere; text-align: center; max-width: 100%; box-sizing: border-box; line-height: 1.25; }
+.ar-ck-galho, .ar-ck-galho-alvo, .ar-ck-subs { min-width: 0; max-width: 100%; }
+.ar-ck-galho b { overflow-wrap: anywhere; }
+@media (max-width: 980px) {
+  .pl-topbar-v2 { height: auto; min-height: 52px; flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; }
+  .pl-topbar-acoes { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+  .pl-novas-abas-erro { flex-basis: 100%; max-width: none; text-align: right; }
+  .pl-topo-titulo { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  .ar-ck-galhos { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 6px; }
+  .ar-ck-sub-ramo { font-size: 11px; padding: 5px 7px; }
+  .pl-abas-grupo a { flex: 1 1 30%; justify-content: center; padding: 7px 8px; }
+}
+@media (max-width: 420px) {
+  .ar-ck-galhos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-abas-grupo a { flex-basis: 44%; }
+}

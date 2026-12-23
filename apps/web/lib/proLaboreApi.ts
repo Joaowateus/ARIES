@@ -3902,7 +3902,7 @@ export interface RespostaAries {
   semIa?: string | null
 }
 export interface OrigemResposta { fonte: string; nome: string; tipo: string; atualizadoEm: string | null; atrasada: boolean; tela: string | null }
-export interface VersaoTelas { versao: 'NOVA' | 'ATUAL'; piloto: boolean; podeAlternar: boolean; liberadaEm: string | null; papel: PapelHoje; nomePapel: string }
+export interface VersaoTelas { versao: 'NOVA' | 'ATUAL'; piloto: boolean; podeAlternar: boolean; liberadaEm: string | null; papel: PapelHoje; nomePapel: string; novasAbas?: { ativa: boolean; podeAlternar: boolean } }
 export interface PilotoPessoa { id: string; nome: string; papel: string; noPiloto: boolean; inicio: string | null; fim: string | null; versao: string | null }
 
 export const telasApi = {
@@ -3920,6 +3920,8 @@ export const telasApi = {
   registroIa: () => request<{ total: number; envios: Array<{ id: string; conversaId: string | null; finalidade: string; conteudo: string; criadoEm: string; seguro: boolean }> }>('/pro-labore/pergunte/registro-ia'),
   versao: () => request<VersaoTelas>('/pro-labore/telas/versao'),
   alternarVersao: (versao: 'NOVA' | 'ATUAL') => request<VersaoTelas>('/pro-labore/telas/versao', { method: 'POST', body: JSON.stringify({ versao }) }),
+  // Novas abas (23/12): chave por usuário no servidor, padrão desligada.
+  alternarNovasAbas: (ativa: boolean) => request<{ novasAbas: { ativa: boolean; podeAlternar: boolean } }>('/pro-labore/telas/novas-abas', { method: 'POST', body: JSON.stringify({ ativa }) }),
   piloto: () => request<{ liberadaEm: string | null; pessoas: PilotoPessoa[] }>('/pro-labore/piloto'),
   definirPiloto: (pessoaId: string, participa: boolean) => request<{ liberadaEm: string | null; pessoas: PilotoPessoa[] }>('/pro-labore/piloto', { method: 'PUT', body: JSON.stringify({ pessoaId, participa }) }),
   liberarParaTodos: (justificativa: string) => request<{ liberadaEm: string }>('/pro-labore/piloto/liberar', { method: 'POST', body: JSON.stringify({ justificativa }) }),

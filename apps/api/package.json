@@ -27,7 +27,8 @@
     "test:venda-cliente": "node --require ts-node/register --test tests/vendaCliente.test.ts",
     "test:modelo": "node --require ts-node/register --test tests/modeloNormalizacao.test.ts",
     "test:muse-pessoal": "node --require ts-node/register --test tests/musePessoal.test.ts",
-    "test:central-ultron": "node --require ts-node/register --test tests/centralUltron.test.ts tests/ponteEventos.test.ts tests/transcricaoWorker.test.ts tests/ligacaoSinal.test.ts tests/identidadeEnvio.test.ts tests/respostaAutomatica.test.ts tests/respostaRapida.test.ts tests/estoqueFoto.test.ts tests/residuosOperacao.test.ts"
+    "test:central-ultron": "node --require ts-node/register --test tests/centralUltron.test.ts tests/ponteEventos.test.ts tests/transcricaoWorker.test.ts tests/ligacaoSinal.test.ts tests/identidadeEnvio.test.ts tests/respostaAutomatica.test.ts tests/respostaRapida.test.ts tests/estoqueFoto.test.ts tests/residuosOperacao.test.ts",
+    "test:novas-abas": "node --require ts-node/register --test tests/novasAbas.test.ts"
   },
   "prisma": {
     "seed": "ts-node --project tsconfig.seed.json prisma/seed.ts"
