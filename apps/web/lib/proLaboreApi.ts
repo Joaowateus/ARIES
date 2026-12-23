@@ -4511,7 +4511,14 @@ export interface NucleoCerebro {
   experimentos: Array<{ id: string; pacoteId: string; hipotese: string; grupo: string[]; grupoNomes: string[]; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: ResultadoExperimento | null }>
   vendedores: Array<{ id: string; nome: string }>
 }
+export interface PesquisaCerebro {
+  agente: { ligado: boolean; motivo: string | null; semana: number; limiteSemana: number }
+  meses: Array<{ mes: string; perguntas: number; naoSei: number; taxaNaoSei: number | null; erradas: number; buscas: number; buscasVazias: number }>
+  pauta: Array<{ termo: string; chave: string; peso: number; vezes: number; origens: string[]; tipo: 'PESQUISA_EXTERNA' | 'DADO_INTERNO'; pesquisadaEm: string | null; afirmacaoId: string | null }>
+}
 export const cerebroApi = {
+  pesquisa: () => request<PesquisaCerebro>('/pro-labore/cerebro/pesquisa'),
+  pesquisar: (chave: string) => request<AfirmacaoCerebro>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
   gerarPacote: () => request<{ id: string }>('/pro-labore/cerebro/nucleo/pacotes', { method: 'POST', body: JSON.stringify({ criterio: 'SEM_BAIXO_DESEMPENHO' }) }),
   iniciarExperimento: (dados: { pacoteId: string; grupo: string[]; dias: number }) => request<{ id: string }>('/pro-labore/cerebro/nucleo/experimentos', { method: 'POST', body: JSON.stringify(dados) }),

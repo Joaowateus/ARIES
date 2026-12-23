@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -322,6 +322,57 @@ function NucleoPiloto() {
   )
 }
 
+/**
+ * Pesquisa permanente (Fase 6): a pauta sai das lacunas medidas; o agente pesquisa só o que é conceito ou
+ * método (dado interno a web não resolve); o resultado entra "Investigado" na fila de aprovação do João.
+ */
+function PesquisaPermanente({ aoPesquisar }: { aoPesquisar: () => void }) {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [d, setD] = useState<PesquisaCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.pesquisa().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  async function pesquisar(chave: string) {
+    setOcupado(chave); setErro(null)
+    try { await cerebroApi.pesquisar(chave); setVersao(v => v + 1); aoPesquisar() } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível pesquisar agora') } finally { setOcupado(null) }
+  }
+  return (
+    <section aria-label="Pesquisa permanente" data-pesquisa>
+      <h3>Pesquisa permanente <small>a pauta sai do que o ARIES não soube responder · o resultado sempre espera a sua aprovação</small></h3>
+      {d === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler a pesquisa agora.' : 'Lendo…'}</p> : (
+        <>
+          <ul className="ar-ck-estados" aria-label="Evolução mês a mês">
+            {d.meses.map(m => <li key={m.mes}><b>{m.taxaNaoSei === null ? '—' : `${m.taxaNaoSei}%`}</b><span>“não sei” em {m.mes.split('-').reverse().join('/')} · {m.erradas} errada(s) · {m.buscasVazias}/{m.buscas} buscas vazias</span></li>)}
+          </ul>
+          <p className="ar-ck-vazio">Agente pesquisador: {d.agente.ligado ? `ligado · ${d.agente.semana} de ${d.agente.limiteSemana} pesquisas nesta semana` : d.agente.motivo}</p>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          {d.pauta.length === 0 ? <p className="ar-ck-vazio">Nenhuma lacuna medida nos últimos 30 dias.</p> : (
+            <ul className="ar-ck-memoria" aria-label="Pauta de lacunas">
+              {d.pauta.map(l => (
+                <li key={l.chave} data-lacuna={l.tipo} data-dourado={!!l.afirmacaoId || undefined}>
+                  <i aria-hidden />
+                  <span><b>{l.termo}</b><small>{l.tipo === 'PESQUISA_EXTERNA' ? 'Pesquisa externa' : 'Dado interno (falta a fonte no sistema)'} · peso {l.peso} · {l.origens.join(', ')}{l.pesquisadaEm ? ' · já pesquisada' : ''}</small></span>
+                  {papel === 'DONO' && l.tipo === 'PESQUISA_EXTERNA' && !l.afirmacaoId && d.agente.ligado && (
+                    <span className="ar-ck-ficha-acoes"><button type="button" disabled={ocupado !== null} onClick={() => pesquisar(l.chave)} data-pesquisar>{ocupado === l.chave ? 'Pesquisando…' : 'Pesquisar agora'}</button></span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
@@ -334,7 +385,9 @@ function MemoriaUnica() {
     let vivo = true
     cerebroApi.memoria({ limite: 6 }).then(r => { if (vivo) setM(r) }).catch(() => { if (vivo) setFalhou(true) })
     // Fila de aprovação (Fase 2): fichas de conhecimento externo aguardando o João. Para outros papéis vem sem podeAprovar.
-    cerebroApi.memoria({ tipo: 'EXTERNO', estado: 'RECEBIDA', limite: 30 }).then(r => { if (vivo) setFila(r.itens.filter(a => a.podeAprovar)) }).catch(() => undefined)
+    // Fase 6: as pesquisas do agente ("Investigada") entram na mesma fila.
+    Promise.all([cerebroApi.memoria({ tipo: 'EXTERNO', estado: 'INVESTIGADA', limite: 30 }), cerebroApi.memoria({ tipo: 'EXTERNO', estado: 'RECEBIDA', limite: 30 })])
+      .then(([inv, rec]) => { if (vivo) setFila([...inv.itens, ...rec.itens].filter(a => a.podeAprovar)) }).catch(() => undefined)
     return () => { vivo = false }
   }, [versao])
   async function decidir(a: AfirmacaoCerebro, decisao: 'APROVAR' | 'REJEITAR') {
@@ -370,7 +423,7 @@ function MemoriaUnica() {
           )}
       {fila.length > 0 && (
         <div className="ar-ck-fila-aprovacao" data-fila-aprovacao>
-          <h4>Aguardando sua aprovação · {fila.length} {fila.length === 1 ? 'ficha' : 'fichas'} de conhecimento externo</h4>
+          <h4>Aguardando sua aprovação · {fila.length} {fila.length === 1 ? 'ficha' : 'fichas'} de conhecimento externo e pesquisa</h4>
           <p className="ar-ck-vazio">Redigidas pelo Claude a partir do conhecimento geral sobre cada obra, sem conferência página a página. Aprovar torna a ficha dourada (verdade aprovada, ainda sem teste na loja); rejeitar arquiva com histórico.</p>
           {erroDecisao && <p className="ar-ck-vazio" role="status">{erroDecisao}</p>}
           <ul>
@@ -596,6 +649,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />
 
       <MemoriaUnica key={versaoMemoria} />
+
+      <PesquisaPermanente aoPesquisar={() => setVersaoMemoria(v => v + 1)} />
 
       <Experiencias />
 

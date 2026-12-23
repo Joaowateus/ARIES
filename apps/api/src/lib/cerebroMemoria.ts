@@ -314,15 +314,18 @@ const SELECT_LEITURA = {
 const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as string, f.nome as string]))
 // Fase 3: ensinamentos do João (origem no próprio Cérebro, fora da sincronia).
 NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
+// Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
+NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
+const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa']
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a
-  const externa = a.origemTabela === FONTES.EXTERNO.tabela
+  const externa = APROVAVEIS_NO_CEREBRO.includes(a.origemTabela)
   return {
     ...resto, explicacao: a.explicacao ? corta(a.explicacao, 1200) : null,
     fonteNome: externa && a.autor ? a.autor : NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
     // Aprovar/rejeitar aqui só o que o próprio Cérebro origina (fichas externas); o resto se aprova na origem.
-    podeAprovar: papel === 'DONO' && externa && a.estado === 'RECEBIDA',
+    podeAprovar: papel === 'DONO' && externa && (a.estado === 'RECEBIDA' || a.estado === 'INVESTIGADA'),
     tipoNome: NOME_TIPO[a.tipo as TipoAfirmacao] ?? a.tipo, estadoNome: NOME_ESTADO[a.estado as EstadoAfirmacao] ?? a.estado,
   }
 }
@@ -373,8 +376,8 @@ export async function decidirAfirmacao(usuarioId: string, papel: string, pessoa:
   if (papel !== 'DONO') throw new ErroCerebro(403, 'Só o dono aprova conhecimento no Cérebro.')
   const a = await prisma.cerebroAfirmacao.findFirst({ where: { id, usuarioId }, select: { id: true, origemTabela: true, estado: true, versao: true, enunciado: true, explicacao: true, tipo: true } })
   if (!a) throw new ErroCerebro(404, 'Não encontrada')
-  if (a.origemTabela !== FONTES.EXTERNO.tabela) throw new ErroCerebro(409, 'Este conhecimento se aprova na origem (base do Assistente ou Central Ultron).')
-  if (a.estado !== 'RECEBIDA') throw new ErroCerebro(409, 'Só o que está aguardando aprovação pode ser decidido.')
+  if (!APROVAVEIS_NO_CEREBRO.includes(a.origemTabela)) throw new ErroCerebro(409, 'Este conhecimento se aprova na origem (base do Assistente ou Central Ultron).')
+  if (a.estado !== 'RECEBIDA' && a.estado !== 'INVESTIGADA') throw new ErroCerebro(409, 'Só o que está aguardando aprovação pode ser decidido.')
   const agora = new Date(), versao = a.versao + 1
   const data = decisao === 'APROVAR'
     ? { estado: 'APROVADA', confianca: 0.6, confiancaMotivo: `Aprovada pelo João em ${agora.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}; ainda sem teste no contexto da loja.`, aprovadoPor: pessoa, aprovadoEm: agora }

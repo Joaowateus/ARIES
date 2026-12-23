@@ -203,3 +203,32 @@ test('fichas: três agentes do núcleo 03; nível 3 só com nota de autorizaçã
   assert.equal(FICHAS_AGENTES.length, 3)
   for (const f of FICHAS_AGENTES) { assert.equal(f.nucleo, '03'); if (f.autonomia === 3) assert.ok(f.ficha.notaAutonomia) }
 })
+
+// ---------- Fase 6: pesquisa permanente ----------
+import { filtrarFontes, montarPauta, tipoDaLacuna } from '../src/lib/cerebroPesquisa'
+
+test('lacuna: conceito ou método é pesquisa externa; número da loja é dado interno', () => {
+  assert.equal(tipoDaLacuna('Como contornar a objeção de preço alto?'), 'PESQUISA_EXTERNA')
+  assert.equal(tipoDaLacuna('O que é SPIN selling?'), 'PESQUISA_EXTERNA')
+  assert.equal(tipoDaLacuna('Quantas vendas a Paula fez este mês?'), 'DADO_INTERNO')
+  assert.equal(tipoDaLacuna('Meta de faturamento'), 'DADO_INTERNO')
+})
+test('pauta: agrupa pelo assunto, pesa errada 3, não sei 2, busca vazia 1, e mascara R$ e CPF', () => {
+  const p = montarPauta({
+    naoSei: ['Como contornar a objeção de preço alto?', 'como contornar a objeção de preço alto'],
+    erradas: ['Qual a melhor forma de fazer follow-up?'],
+    buscasVazias: [{ termo: 'consórcio de moto como funciona', vezes: 4 }, { termo: 'cliente com CPF 123.456.789-00 quer R$ 500 de entrada', vezes: 1 }],
+  })
+  // Empate de peso: desempata pelo número de vezes (a busca vazia repetida 4 vezes vem antes).
+  assert.equal(p[0].termo.includes('consórcio'), true)
+  const obj = p.find(x => x.termo.toLowerCase().includes('objeção'))!
+  assert.equal(obj.peso, 4); assert.equal(obj.vezes, 2)
+  assert.equal(p.find(x => x.termo.includes('consórcio'))!.peso, 4)
+  assert.equal(p.find(x => x.termo.includes('follow'))!.peso, 3)
+  const sensivel = p.find(x => x.termo.startsWith('cliente'))!
+  assert.ok(!/123\.456|500/.test(sensivel.termo), sensivel.termo)
+})
+test('fontes: só endereços devolvidos pela busca, https, sem repetir, no máximo 4', () => {
+  const vistos = new Map([['https://exemplo.org/a', 'https://exemplo.org/a/'], ['http://inseguro.org/b', 'http://inseguro.org/b']])
+  assert.deepEqual(filtrarFontes(['https://exemplo.org/a', 'https://EXEMPLO.org/a/', 'https://inventado.org/x', 'http://inseguro.org/b'], vistos), ['https://exemplo.org/a/'])
+})
