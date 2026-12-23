@@ -363,3 +363,49 @@ a.ar-ck-item { text-decoration: none; }
   .ar-ck-galhos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-abas-grupo a { flex-basis: 44%; }
 }
+
+/* Centro do Segundo Cérebro (23/12): painel do clique na esfera — checagem
+   um a um, memória branco/dourado, captura e estatísticas. Preto/prata,
+   dourado do conhecimento melhorado e vermelho só sutil da marca. */
+.ar-ck-painel-centro { grid-column: 1 / -1; width: min(880px, 100%); justify-self: center; display: grid; gap: 18px; padding: 18px; border-radius: 16px; border: 1px solid rgba(255,255,255,.1); background: rgba(10,10,12,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(245,185,66,.25); animation: ar-ck-aparece .35s ease both; text-align: left; }
+.ar-ck-painel-centro header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ar-ck-painel-centro header b { font-family: var(--font-geist-mono, ui-monospace, monospace); letter-spacing: .22em; text-transform: uppercase; font-size: 13px; }
+.ar-ck-painel-centro header span { font-size: 12.5px; opacity: .65; margin-right: auto; }
+.ar-ck-painel-centro header button, .ar-ck-memoria button { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.ar-ck-painel-centro header button:hover, .ar-ck-memoria button:hover { border-color: rgba(245,185,66,.55); }
+.ar-ck-painel-centro h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.ar-ck-painel-centro h3 small { font-weight: 400; opacity: .6; font-size: 12px; margin-left: 6px; }
+.ar-ck-checagem, .ar-ck-memoria, .ar-ck-stats { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ar-ck-checagem li, .ar-ck-memoria li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.035); font-size: 13.5px; animation: ar-ck-aparece .3s ease both; }
+.ar-ck-checagem li i, .ar-ck-memoria li i, .ar-ck-capturada i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #f4f1ea; box-shadow: 0 0 8px rgba(244,241,234,.7); display: inline-block; }
+.ar-ck-checagem li[data-estado="em-dia"] i { background: #3ecf8e; box-shadow: 0 0 8px rgba(62,207,142,.7); }
+.ar-ck-checagem li[data-estado="atencao"] i { background: #f5b942; box-shadow: 0 0 8px rgba(245,185,66,.7); }
+.ar-ck-checagem li[data-estado="falha"] i { background: #ff5a5a; box-shadow: 0 0 8px rgba(255,90,90,.7); }
+.ar-ck-checagem li span { opacity: .7; font-size: 12.5px; flex: 1; min-width: 0; }
+.ar-ck-checagem li em { font-style: normal; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ar-ck-checagem-final { margin: 10px 2px 0; font-size: 14px; font-weight: 600; }
+.ar-ck-memoria li[data-dourado] i { background: #f5b942; box-shadow: 0 0 10px rgba(245,185,66,.85); }
+.ar-ck-memoria li span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ar-ck-memoria li small { opacity: .65; font-size: 12px; }
+.ar-ck-captura { display: flex; gap: 8px; }
+.ar-ck-captura input { flex: 1; min-width: 0; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(10,10,12,.7); color: inherit; font: inherit; font-size: 14px; }
+.ar-ck-captura input:focus-visible { outline: 2px solid #f5b942; outline-offset: 1px; }
+.ar-ck-captura button { height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(245,185,66,.45); background: rgba(245,185,66,.12); color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.ar-ck-captura button:disabled { opacity: .5; cursor: default; }
+.ar-ck-capturada { margin-top: 10px; font-size: 13.5px; }
+.ar-ck-capturada small { opacity: .65; }
+.ar-ck-capturada ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.ar-ck-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ar-ck-stats li { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); }
+.ar-ck-stats b { font-size: 22px; letter-spacing: -.01em; }
+.ar-ck-stats span { font-size: 13px; font-weight: 600; }
+.ar-ck-stats small { font-size: 11.5px; opacity: .6; }
+.ar-ck-painel-centro footer { font-size: 12.5px; opacity: .65; border-top: 1px solid rgba(255,255,255,.08); padding-top: 12px; }
+@media (max-width: 760px) {
+  .ar-ck-painel-centro { padding: 14px; }
+  .ar-ck-checagem li { flex-wrap: wrap; }
+  .ar-ck-checagem li span { flex-basis: 100%; padding-left: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ar-ck-painel-centro, .ar-ck-checagem li, .ar-ck-memoria li { animation: none !important; }
+}

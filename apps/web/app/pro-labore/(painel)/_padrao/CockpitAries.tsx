@@ -8,14 +8,14 @@
 // (pedido do João, 18/12). Para perguntar: o botão "Perguntar ao ARIES" no alto ou o ✦ flutuante (Ctrl+J).
 // Quando a conversa começa, o PergunteChat volta ao layout de chat.
 import Link from 'next/link'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ABAS } from '@/lib/abasAries'
 import { AREAS_NOVAS, areaCompativel, somaPendentes } from '@/lib/novasAbas'
 import { NavIcon, type NavIconName } from '../../icons'
 import { EsferaAries } from './EsferaAries'
-import { Ico, MODULOS, NavAbasContext, NavModulosContext, NovasAbasContext, RepaginadaContext } from './Navegacao'
-import { BuscaCerebro, CamadaCerebro, useSegundoCerebro } from './SegundoCerebro'
+import { Ico, MODULOS, NavAbasContext, NavModulosContext, NovasAbasContext } from './Navegacao'
+import { BuscaCerebro, CamadaCerebro, PainelCentro, useSegundoCerebro } from './SegundoCerebro'
 
 // Cor e pergunta de cada área (a cor só marca o ícone; o texto fica na cor do texto).
 const AREAS: Record<string, { cor: string; pergunta: string }> = {
@@ -46,7 +46,6 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   carregando: boolean
 }) {
   const novas = useContext(NovasAbasContext)
-  const repaginada = useContext(RepaginadaContext)
   const centro = novas ? 'cerebro' : 'inteligencia'
   const visiveis = useContext(NavModulosContext) ?? MODULOS
   const abasCtx = useContext(NavAbasContext)
@@ -96,65 +95,18 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   const telasFoco = ramos.reduce((t, r) => t + 1 + (r.subs?.length ?? 0), 0)
   const corFoco = foco ? areaInfo(foco, novas).cor : ''
 
-  // Repaginada visual (23/12/2026): Visão Geral de comando, não órbita.
-  // Uma ação principal (a tela com mais pendências reais, mesma fonte dos
-  // selos — sem somar selos, que contaria o mesmo lead duas vezes), grade de
-  // áreas em cards grandes e a esfera como entrada rotulada do Cérebro.
-  // Desligada, a órbita atual renderiza idêntica; troca exclusiva, nunca as duas.
-  if (repaginada && !foco) {
-    const cartoes = areas.map(m => {
-      const ab = abasDe(m.chave)
-      return { m, cor: areaInfo(m.chave, novas).cor, telas: ab.reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0), pend: somaPendentes(ab, novas) }
-    })
-    const quente = cartoes.flatMap(c => abasDe(c.m.chave).map(a => ({ area: c.m.nome, nome: a.nome, href: a.href, pend: a.pendentes }))).sort((a, b) => b.pend - a.pend)[0]
-    const quenteOk = quente && quente.pend > 0 ? quente : null
-    return (
-      <section data-cockpit data-repaginada="visual" aria-label="Visão geral do ARIES" style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: '8px 2px 24px' }}>
-        <header style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <p style={{ margin: 0, fontSize: 13, opacity: .65 }}>{saudacao} · {navegaveis.length} áreas · {totalTelas} telas</p>
-          <h2 style={{ margin: 0, fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 850, letterSpacing: '-.02em', lineHeight: 1.1 }}>Por onde começar?</h2>
-          {quenteOk ? (
-            <p style={{ margin: 0, fontSize: 16, opacity: .85 }}>
-              <b style={{ color: '#ff8589' }}>{quenteOk.pend} {quenteOk.pend === 1 ? 'pendência' : 'pendências'}</b> em {quenteOk.nome} ({quenteOk.area}) — é a tela mais quente agora.
-            </p>
-          ) : <p style={{ margin: 0, fontSize: 16, opacity: .85 }}>Nenhuma pendência nas áreas. Dia limpo para atacar a fila.</p>}
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
-            {quenteOk
-              ? <Link href={quenteOk.href} data-acao-principal style={{ background: '#ececef', color: '#0a0b0e', fontWeight: 800, fontSize: 15, padding: '13px 20px', borderRadius: 10, textDecoration: 'none', minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>Abrir {quenteOk.nome} →</Link>
-              : <Link href="/pro-labore/hoje" data-acao-principal style={{ background: '#ececef', color: '#0a0b0e', fontWeight: 800, fontSize: 15, padding: '13px 20px', borderRadius: 10, textDecoration: 'none', minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>Abrir o Hoje →</Link>}
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat style={{ background: 'transparent', color: 'inherit', border: '1px solid rgba(255,255,255,.25)', fontWeight: 700, fontSize: 14, padding: '12px 16px', borderRadius: 10, cursor: 'pointer', minHeight: 44 }}>
-              Perguntar ao ARIES
-            </button>
-            {cerebro && <BuscaCerebro />}
-          </div>
-        </header>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-          {cartoes.map(c => (
-            <button key={c.m.chave} type="button" onClick={() => setFoco(c.m.chave)} data-area={c.m.chave} aria-label={`Abrir ${c.m.nome}: ${c.telas} ${c.telas === 1 ? 'tela' : 'telas'}${c.pend ? `, ${c.pend} pendências` : ', em dia'}`}
-              style={{ textAlign: 'left', background: 'rgba(255,255,255,.038)', border: '1px solid rgba(255,255,255,.09)', borderRadius: 14, padding: 18, cursor: 'pointer', color: 'inherit', font: 'inherit', display: 'flex', flexDirection: 'column', gap: 8, minHeight: 118 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ color: c.cor, display: 'inline-flex' }}><Ico n={icoDe(c.m.chave)} className="ar-ck-svg" /></span>
-                <b style={{ fontSize: 19, letterSpacing: '-.01em' }}>{c.m.nome}</b>
-              </span>
-              <span style={{ fontSize: 13, opacity: .65 }}>{c.telas} {c.telas === 1 ? 'tela' : 'telas'}</span>
-              {c.pend > 0
-                ? <span style={{ fontSize: 15, fontWeight: 800, color: '#ff8589' }}>{c.pend} {c.pend === 1 ? 'pendência' : 'pendências'}</span>
-                : <span style={{ fontSize: 13, opacity: .5 }}>em dia</span>}
-            </button>
-          ))}
-          {temCentro && (
-            <button type="button" onClick={() => setFoco(centro)} data-centro={centro} aria-label={novas ? 'Abrir o Cérebro' : 'Abrir a Inteligência'}
-              style={{ textAlign: 'left', background: 'rgba(255,255,255,.038)', border: '1px solid rgba(255,255,255,.09)', borderRadius: 14, padding: 18, cursor: 'pointer', color: 'inherit', font: 'inherit', display: 'flex', alignItems: 'center', gap: 14, minHeight: 118 }}>
-              <EsferaAries tamanho={64} />
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <b style={{ fontSize: 19, letterSpacing: '-.01em' }}>{novas ? 'Cérebro' : 'Inteligência'}</b>
-                <span style={{ fontSize: 13, opacity: .65 }}>conhecimento e recomendações</span>
-              </span>
-            </button>
-          )}
-        </div>
-      </section>
-    )
+  // REGRA INTOCÁVEL (João, 23/12/2026): a esfera/Segundo Cérebro no centro,
+  // com ramificações ao redor, é o centro do sistema. Repaginada visual vale
+  // para as outras telas; na Visão Geral nunca vira grade/cards nem ícone,
+  // nem atrás de chave (ERR-2026-12-23-007). Clique no centro abre o painel
+  // do Segundo Cérebro (checagem/memória/captura); arrastar explora a esfera
+  // sem abrir. Sem a chave das funções, o clique abre as ramificações.
+  const [painelCentro, setPainelCentro] = useState(false)
+  const arrastouRef = useRef(false)
+  const clicarCentro = () => {
+    if (arrastouRef.current) { arrastouRef.current = false; return }
+    if (cerebro) setPainelCentro(v => !v)
+    else if (temCentro) setFoco(centro)
   }
 
   return (
@@ -225,8 +177,8 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
           {cerebro && <CamadaCerebro pontos={pos.map(p => ({ x: p.x, y: p.y, cor: areaInfo(p.m.chave, novas).cor }))} />}
           <div className="ar-ck-centro">
             <AneisHud />
-            <button type="button" className="ar-ck-esfera" onClick={() => temCentro && setFoco(centro)} aria-label={novas ? 'Abrir o Cérebro' : 'Abrir a Inteligência'} title={novas ? 'Cérebro' : 'Inteligência'} data-centro={centro}>
-              <EsferaAries tamanho={210} />
+            <button type="button" className="ar-ck-esfera" onClick={clicarCentro} aria-label={cerebro ? 'Segundo Cérebro: abrir checagem, memória e captura' : novas ? 'Abrir o Cérebro' : 'Abrir a Inteligência'} aria-expanded={cerebro ? painelCentro : undefined} title={novas ? 'Cérebro' : 'Inteligência'} data-centro={centro}>
+              <EsferaAries tamanho={210} centro={cerebro} pensando={painelCentro} aoArrastar={() => { arrastouRef.current = true }} />
             </button>
             <span className="ar-ck-rotulo">{novas ? 'CÉREBRO' : 'ARIES'}</span>
           </div>
@@ -254,6 +206,13 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
         </div>
       )}
 
+      {cerebro && painelCentro && !foco && (
+        <PainelCentro
+          areas={pos.map(p => ({ chave: p.m.chave, nome: p.m.nome, cor: areaInfo(p.m.chave, novas).cor, telas: abasDe(p.m.chave).reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0), pendentes: somaPendentes(abasDe(p.m.chave), novas) }))}
+          aoAbrirRamos={() => { setPainelCentro(false); if (temCentro) setFoco(centro) }}
+          aoFechar={() => setPainelCentro(false)}
+        />
+      )}
     </section>
   )
 }
