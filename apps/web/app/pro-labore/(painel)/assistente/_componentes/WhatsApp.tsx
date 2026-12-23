@@ -2,7 +2,7 @@
 
 // O assistente do WhatsApp de cada vendedor (pré-atendimento, conversas e
 // roteiro). Vendedores veem só esta parte; a gestão vê como uma aba da Central.
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { proLaboreApi, type ConfigAssistenteResposta, type ResumoAssistente, type Vendedor } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { PageHeader } from '../../../PageHeader'
@@ -19,6 +19,7 @@ import { Processo } from './Processo'
 import { FluxosPadrao } from './FluxosPadrao'
 import { nomeProprio } from './util'
 import { Segmentado } from '../../_ui/ui'
+import { RepaginadaContext } from '../../_padrao/Navegacao'
 
 type Aba = 'visao' | 'conversas' | 'processo' | 'fluxos' | 'conhecimento' | 'estoque' | 'simulacao' | 'follow' | 'roteiro'
 const ABAS: Array<{ valor: Aba; rotulo: string }> = [
@@ -44,6 +45,7 @@ const COMO_FUNCIONA = [
 ]
 
 export function WhatsApp({ cabecalho = true }: { cabecalho?: boolean }) {
+  const repaginada = useContext(RepaginadaContext)
   const { usuario } = useProLaboreAuth()
   const isDono = usuario?.papel === 'DONO'
 
@@ -163,7 +165,10 @@ export function WhatsApp({ cabecalho = true }: { cabecalho?: boolean }) {
 
           <div className="pl-as-abas">
             <div className="pl-sv-tabs" role="tablist" aria-label="Seções do assistente">
-              {ABAS.map(a => (
+              {/* Repaginada onda 2: Estoque aqui é a Vitrine repetida (mesmo componente);
+                  a aba sai da faixa e a Vitrine segue no menu Oferta. ?aba=estoque
+                  continua abrindo direto, sem perder o link profundo. */}
+              {ABAS.filter(a => !repaginada || a.valor !== 'estoque').map(a => (
                 <button key={a.valor} type="button" role="tab" aria-selected={aba === a.valor} className={aba === a.valor ? 'ativo' : ''} onClick={() => setAba(a.valor)}>
                   {a.rotulo}
                   {a.valor === 'conversas' && (resumoAtual?.totais.aguardandoAgora ?? 0) > 0 && <span className="pl-as-badge">{resumoAtual!.totais.aguardandoAgora}</span>}

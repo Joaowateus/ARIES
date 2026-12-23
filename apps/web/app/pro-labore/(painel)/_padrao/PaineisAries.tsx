@@ -10,7 +10,8 @@ import { useContext, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { proLaboreApi, type CpAnotacaoPergunte } from '@/lib/proLaboreApi'
 import { ABAS } from '@/lib/abasAries'
-import { Ico, NavAbasContext } from './Navegacao'
+import { Ico, NavAbasContext, RepaginadaContext } from './Navegacao'
+import { ESCONDIDAS_REPAGINADA } from '@/lib/novasAbas'
 
 const RAPIDAS: Array<{ grupo: string; itens: string[] }> = [
   { grupo: 'Sobre a operação', itens: ['Por onde eu começo hoje?', 'Quanto falta para eu bater a meta?', 'Onde eu estou travando?', 'Como está a previsão de fechamento do mês?'] },
@@ -70,8 +71,21 @@ export function AnotacoesPainel() {
 
 export function AtalhosInteligencia() {
   const abasCtx = useContext(NavAbasContext)
-  const permitidas = abasCtx?.find(g => g.grupo === 'Inteligência')?.itens.map(i => i.href)
-  const itens = ATALHOS.flatMap(a => { const aba = ABAS.find(x => x.chave === a.chave); return aba && (!permitidas || permitidas.includes(aba.href)) ? [{ ...a, aba }] : [] })
+  const repaginada = useContext(RepaginadaContext)
+  // Onda 2: o grupo virou Cérebro nas novas abas (Inteligência no menu antigo);
+  // itens + ramificações dizem o que a pessoa pode abrir. Com a repaginada
+  // ligada, atalho de tela escondida sai daqui — exceção única: Central
+  // Ultron, cujo bastidor aprovado é justamente este painel + busca Ctrl+K.
+  const permitidas = abasCtx
+    ?.filter(g => g.grupo === 'Cérebro' || g.grupo === 'Inteligência')
+    .flatMap(g => g.itens.flatMap(i => [i.href, ...(i.subs ?? []).map(sp => sp.href)]))
+  const itens = ATALHOS.flatMap(a => {
+    const aba = ABAS.find(x => x.chave === a.chave)
+    if (!aba) return []
+    if (repaginada && ESCONDIDAS_REPAGINADA.has(a.chave) && a.chave !== 'central-ultron') return []
+    const bastidorCentral = repaginada && a.chave === 'central-ultron'
+    return (!permitidas?.length || permitidas.includes(aba.href) || bastidorCentral) ? [{ ...a, aba }] : []
+  })
   if (!itens.length) return null
   return (
     <section className="ar-ck-painel ar-ma-painel" aria-label="Atalhos da Inteligência">
