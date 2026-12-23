@@ -10,7 +10,8 @@ import { proLaboreApi, telasApi, type AtividadeLista } from '@/lib/proLaboreApi'
 import { abaPorChave } from '@/lib/abasAries'
 import { Agora, Cabecalho, Detalhes, Lente, TelaVazia, useTelas } from '../_padrao/Padrao'
 
-type Lista = { atrasadas: AtividadeLista[]; hoje: AtividadeLista[]; proximas: AtividadeLista[] }
+type Totais = { atrasadas: number; hoje: number; proximas: number; total: number; mostrando: number }
+type Lista = { atrasadas: AtividadeLista[]; hoje: AtividadeLista[]; proximas: AtividadeLista[]; totais?: Totais }
 
 export default function AtividadesPage() {
   const { usuario } = useProLaboreAuth()
@@ -22,7 +23,8 @@ export default function AtividadesPage() {
   useEffect(() => { carregar() }, [carregar])
   useEffect(() => { if (gestao) proLaboreApi.vendedores.listar().then(v => setEquipe(v.filter(x => x.ativo).map(x => ({ id: x.id, nome: x.nome })))).catch(() => setEquipe([])) }, [gestao])
   const aba = abaPorChave('atividades')!
-  const total = d ? d.atrasadas.length + d.hoje.length + d.proximas.length : 0
+  // Números oficiais · item 1: o total vem da contagem do servidor, não do tamanho da lista (que para em 400).
+  const total = d ? d.totais?.total ?? d.atrasadas.length + d.hoje.length + d.proximas.length : 0
   return (
     <div>
       <Cabecalho aba={aba} />
@@ -39,9 +41,10 @@ export default function AtividadesPage() {
           )}
           {!d && <p className="pl-hint">Carregando…</p>}
           {d && total === 0 && <TelaVazia titulo="Nenhuma atividade pendente">As atividades vêm das oportunidades (follows, ligações, visitas), das Recomendações aceitas e dos planos de ação. Quando houver, as atrasadas aparecem primeiro.</TelaVazia>}
-          {d && <Bloco titulo="Atrasadas" itens={d.atrasadas} aoMudar={carregar} chave="atrasadas" />}
-          {d && <Bloco titulo="De hoje" itens={d.hoje} aoMudar={carregar} chave="hoje" />}
-          {d && d.proximas.length > 0 && <Detalhes titulo={`Próximas (${d.proximas.length}, até 7 dias)`}><Bloco titulo="" itens={d.proximas} aoMudar={carregar} chave="proximas" /></Detalhes>}
+          {d?.totais && d.totais.mostrando < d.totais.total && <p className="pl-hint" data-atividades-parcial>Mostrando as {d.totais.mostrando} mais urgentes de {d.totais.total} pendentes (até 7 dias). Os totais abaixo contam todas.</p>}
+          {d && <Bloco titulo="Atrasadas" itens={d.atrasadas} total={d.totais?.atrasadas} aoMudar={carregar} chave="atrasadas" />}
+          {d && <Bloco titulo="De hoje" itens={d.hoje} total={d.totais?.hoje} aoMudar={carregar} chave="hoje" />}
+          {d && (d.totais?.proximas ?? d.proximas.length) > 0 && <Detalhes titulo={`Próximas (${d.totais?.proximas ?? d.proximas.length}, até 7 dias)`}><Bloco titulo="" itens={d.proximas} aoMudar={carregar} chave="proximas" /></Detalhes>}
           <p className="pl-hint" style={{ marginTop: 12 }}>Ligações do dia: <Link href="/pro-labore/ligacoes">abrir a lista de ligações</Link> · Agenda da equipe: <Link href="/pro-labore/agenda">abrir a agenda</Link></p>
         </div>
       </div>
@@ -49,11 +52,12 @@ export default function AtividadesPage() {
   )
 }
 
-function Bloco({ titulo, itens, aoMudar, chave }: { titulo: string; itens: AtividadeLista[]; aoMudar: () => void; chave: string }) {
+function Bloco({ titulo, itens, total, aoMudar, chave }: { titulo: string; itens: AtividadeLista[]; total?: number; aoMudar: () => void; chave: string }) {
   if (!itens.length) return null
+  const n = total ?? itens.length
   return (
     <section data-bloco-atividades={chave}>
-      {titulo && <div className="ar-fila-grupo">{titulo} · {itens.length}</div>}
+      {titulo && <div className="ar-fila-grupo">{titulo} · {n}{n > itens.length ? ` (mostrando ${itens.length})` : ''}</div>}
       <ul className="ar-fila">{itens.map(a => <Item key={a.id} a={a} aoMudar={aoMudar} />)}</ul>
     </section>
   )

@@ -89,7 +89,7 @@ export function VisaoGeral({ d, mes, irPara }: { d: IntelCentral; mes: string; i
             nota={<>de {brl(r.investimento.orcamento)} · proporcional ao dia: {brl(r.investimento.proporcional)} · {r.investimento.fonte ?? 'sem fonte'}</>} />
         )}
         {d.acesso.verInvestimento && (
-          <Kpi rotulo="CPL do mês (CRM)" valor={brl(r.cplMes)}
+          <Kpi rotulo="Custo por lead de tráfego (mês)" valor={brl(r.cplMes)}
             nota={<>máximo para a meta: {brl(m.cplMaximo?.comConversaoAtual ?? m.cplMaximo?.comMetas)}{m.cplMaximo?.comConversaoAtual == null ? ' (nas metas)' : ' (conversão atual)'}</>} />
         )}
         {d.acesso.verInvestimento && (
