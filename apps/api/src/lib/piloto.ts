@@ -5,7 +5,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import type { PapelHoje } from './papelHoje'
-import { ErroNovasAbas, chavePreferencia, comNovasAbas, estadoNovasAbas, type EstadoNovasAbas } from './novasAbasRegras'
+import { ErroNovasAbas, chavePreferencia, comNovasAbas, comRepaginada, estadoNovasAbas, estadoRepaginada, type EstadoNovasAbas, type EstadoRepaginada } from './novasAbasRegras'
 
 export type Versao = 'NOVA' | 'ATUAL'
 
@@ -105,4 +105,26 @@ export async function alternarNovasAbas(usuarioId: string, pessoaId: string, pap
     update: { dados: dados as Prisma.InputJsonValue },
   })
   return novasAbasDaPessoa(usuarioId, pessoaId, papel, vendedorId)
+}
+
+/** Repaginada (23/12): estado da chave desta pessoa (padrão desligada, onda 1 só dono). */
+export async function repaginadaDaPessoa(usuarioId: string, papel: PapelHoje, vendedorId: string | null): Promise<EstadoRepaginada> {
+  const pref = await prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chavePreferencia(usuarioId, papel, vendedorId) }, select: { dados: true } }).catch(() => null)
+  const dados = (pref?.dados ?? {}) as Record<string, unknown>
+  return estadoRepaginada(papel, dados.repaginada)
+}
+
+/** Liga/desliga a repaginada só para a própria pessoa; vale na mesma sessão. */
+export async function alternarRepaginada(usuarioId: string, papel: PapelHoje, vendedorId: string | null, ativa: boolean): Promise<EstadoRepaginada> {
+  const atual = await repaginadaDaPessoa(usuarioId, papel, vendedorId)
+  if (!atual.podeAlternar) throw new ErroNovasAbas('A repaginada, nesta onda, só pode ser ligada pelo dono', 403)
+  const chave = chavePreferencia(usuarioId, papel, vendedorId)
+  const pref = await prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chave }, select: { dados: true } })
+  const dados = comRepaginada((pref?.dados ?? {}) as Record<string, unknown>, ativa)
+  await prisma.preferenciaProLabore.upsert({
+    where: { usuarioId_pessoa: chave },
+    create: { ...chave, dados: dados as Prisma.InputJsonValue },
+    update: { dados: dados as Prisma.InputJsonValue },
+  })
+  return repaginadaDaPessoa(usuarioId, papel, vendedorId)
 }

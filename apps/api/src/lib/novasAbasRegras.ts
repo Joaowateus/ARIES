@@ -38,6 +38,18 @@ export function comNovasAbas(dados: Record<string, unknown> | null | undefined, 
   return { ...(dados ?? {}), novasAbas: ativa }
 }
 
+// Repaginada (23/12/2026, aprovada pelo João): chave por usuário, padrão
+// desligada, onda 1 só para o dono. Esconde itens do menu e blocos vazios do
+// Hoje; não apaga rota, não mexe em cálculo. Rollback = desligar a chave.
+export interface EstadoRepaginada { ativa: boolean; podeAlternar: boolean }
+export function estadoRepaginada(papel: PapelHoje, preferencia: unknown): EstadoRepaginada {
+  const podeAlternar = papel === 'DONO'
+  return { ativa: podeAlternar && preferencia === true, podeAlternar }
+}
+export function comRepaginada(dados: Record<string, unknown> | null | undefined, ativa: boolean): Record<string, unknown> {
+  return { ...(dados ?? {}), repaginada: ativa }
+}
+
 /** Corpo do POST: ativa precisa ser boolean — qualquer outra coisa é 400, nunca "desliga". */
 export function validarAlternancia(corpo: unknown): boolean {
   const ativa = (corpo as { ativa?: unknown } | null | undefined)?.ativa

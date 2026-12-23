@@ -291,14 +291,29 @@ export interface GrupoMenuNovo { grupo: GrupoNovo; itens: ItemMenuNovo[] }
  * Conversas). Menu lateral/gaveta, faixa de irmãs, visão geral e busca leem
  * daqui: o mesmo mapa em todo lugar.
  */
-export function menuNovoVisivel(papel: PapelHoje | null, acessos: Record<string, string> | null, isDono: boolean): GrupoMenuNovo[] {
+/**
+ * Repaginada onda 1 (23/12/2026, aprovada pelo João; crítico automático com
+ * ajustes): chaves que somem do menu/ramificações com a chave da pessoa
+ * ligada — rota, busca e permissão intactos, nada apagado. Fora da lista de
+ * propósito (operação, ajuste do crítico): Central Ultron, Meu ARIES, Metas e
+ * Premissas e Reuniões continuam no menu até terem bastidor provado.
+ */
+export const ESCONDIDAS_REPAGINADA = new Set([
+  'estoque-demanda', 'origem-vendas', 'indicadores', 'credito', 'pos-venda',
+  'fluxos-padrao', 'ligacoes', 'desenvolvimento', 'playbook', 'anotacoes',
+  'base-conhecimento',
+])
+
+export function menuNovoVisivel(papel: PapelHoje | null, acessos: Record<string, string> | null, isDono: boolean, repaginada = false): GrupoMenuNovo[] {
+  const escondida = (chave: string) => repaginada && ESCONDIDAS_REPAGINADA.has(chave)
   return GRUPOS_NOVOS.map(grupo => {
     const itens: ItemMenuNovo[] = ORDEM[grupo]
       .map(chave => abaPorChave(chave))
-      .filter((a): a is AbaAries => !!a && visivelPara(a, papel, acessos, isDono))
+      .filter((a): a is AbaAries => !!a && !escondida(a.chave) && visivelPara(a, papel, acessos, isDono))
       .map(a => ({ chave: a.chave, nome: a.nome, href: a.href, icone: ICONE_ABA[a.chave] ?? 'home', modulo: a.modulo, promovido: false, subs: [] }))
     for (const d of DESTINO) {
       if (d.grupo !== grupo || !d.subDe || d.estado === 'fora-do-menu') continue
+      if (escondida(d.chave)) continue // repaginada: nem ramificação, nem promoção ressuscita
       if (!visivelDestino(d, papel, acessos, isDono)) continue
       const sub: SubMenuNovo = { chave: d.chave, nome: d.nome, href: d.href, icone: ICONE_ABA[d.chave] ?? 'file' }
       const pai = itens.find(i => i.href === d.subDe)

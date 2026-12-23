@@ -9,10 +9,10 @@ import { ABAS, GRUPOS } from '../../web/lib/abasAries'
 import {
   AREAS_NOVAS, DESTINO, GRUPOS_NOVOS, ICONE_ABA, abaDaRotaComQuery, abasDoMenuNovo,
   alcanceAntigo, alcanceNovo, areaCompativel, contagemTelas, foraDoMenuNovo, grupoDaAba,
-  menuNovoVisivel, rotuloBreadcrumb, somaPendentes, subsDoMenuNovo, telasAlcancaveis, visivelPara,
+  ESCONDIDAS_REPAGINADA, menuNovoVisivel, rotuloBreadcrumb, somaPendentes, subsDoMenuNovo, telasAlcancaveis, visivelPara,
 } from '../../web/lib/novasAbas'
 import {
-  ErroNovasAbas, chavePreferencia, comNovasAbas, estadoNovasAbas, ouDesligada,
+  ErroNovasAbas, chavePreferencia, comNovasAbas, comRepaginada, estadoNovasAbas, estadoRepaginada, ouDesligada,
   podeAlternarNovasAbas, statusDoErroNovasAbas, validarAlternancia,
 } from '../src/lib/novasAbasRegras'
 
@@ -252,4 +252,21 @@ test('sem NEXT_PUBLIC_NOVAS_ABAS, sem ?abas= como liberação, sem redirect novo
     assert.ok(!/searchParams\.get\('abas'\)/.test(s), f)
     assert.ok(!/permanent:\s*true|308/.test(s), f)
   }
+})
+
+test('repaginada onda 1: esconde do menu sem apagar, operacional fica, desligada não muda nada', () => {
+  const chaves = (repaginada: boolean) => menuNovoVisivel(null, null, true, repaginada)
+    .flatMap(g => g.itens.flatMap(i => [i.chave, ...i.subs.map(s => s.chave)]))
+  const sem = chaves(false)
+  const com = chaves(true)
+  // Desligada = menu de hoje; ligada remove exatamente as escondidas que estavam visíveis.
+  for (const c of ESCONDIDAS_REPAGINADA) assert.ok(!com.includes(c), `escondida vazou: ${c}`)
+  assert.deepEqual(com, sem.filter(c => !ESCONDIDAS_REPAGINADA.has(c)))
+  // Operação do dia a dia fica (ajuste do crítico automático).
+  for (const c of ['central-ultron', 'meu-aries', 'metas-premissas', 'reunioes', 'crm', 'conversas', 'vendas-pagamentos'])
+    assert.ok(com.includes(c), `operacional sumiu: ${c}`)
+  // Chave: só dono alterna na onda 1; preferência de outro papel não liga.
+  assert.deepEqual(estadoRepaginada('DONO', true), { ativa: true, podeAlternar: true })
+  assert.deepEqual(estadoRepaginada('VENDEDOR', true), { ativa: false, podeAlternar: false })
+  assert.deepEqual(comRepaginada({ novasAbas: true }, true), { novasAbas: true, repaginada: true })
 })
