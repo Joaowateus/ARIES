@@ -5,7 +5,7 @@
 // fixo ao lado. Os mesmos campos e chamadas de antes. Salvar em qualquer passo guarda o rascunho;
 // "Preparar" manda o servidor montar o público (snapshot) e, se for o caso, pedir aprovação.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { disparoApi, type CanalDisparo, type CampanhaDisparo, type CampanhaDisparoEntrada, type ConfigEnvioDisparo, type FinalidadeDisparo, type MidiaDisparo, type ModeloDisparo, type PreviaPublicoDisparo, type PublicoSalvoDisparo } from '@/lib/proLaboreApi'
+import { disparoApi, type CanalDisparo, type CampanhaDisparo, type CampanhaDisparoEntrada, type ConfigEnvioDisparo, type DefinicaoPublicoDisparo, type FinalidadeDisparo, type MidiaDisparo, type ModeloDisparo, type PreviaPublicoDisparo, type PublicoSalvoDisparo } from '@/lib/proLaboreApi'
 import { PublicoEditor } from './PublicoEditor'
 import { PassosEditor } from './PassosEditor'
 import { AvisoAutorizacao, DIAS, SeloStatus, avisoJanela, dataHora, erroDe, n, useMeta } from './util'
@@ -38,6 +38,18 @@ function inicial(c: CampanhaDisparo | null, padrao: ConfigEnvioDisparo, remetent
   return { nome: '', descricao: '', objetivo: '', finalidade: 'MARKETING', canal: 'WHATSAPP', assistenteId: remetente, publicoId: null, publico: { base: 'LEADS' }, conteudo: { passos: [{ tipo: 'TEXTO', texto: 'Oi, {{primeiro_nome}}! ' }], fallbacks: {}, rodapeSair: true }, config: { ...padrao }, agendadaPara: null, recorrencia: null }
 }
 
+// Escolha real registrada na definição: público salvo, pronto, filtro, manual ou base
+// diferente do padrão. Base pura padrão ({ base: 'LEADS' } / IG_DM) NÃO prova escolha:
+// é o estado em que a campanha nova nasce e o rascunho salvo sem escolher reabre.
+function escolhaRegistrada(d: DefinicaoPublicoDisparo | null | undefined, publicoId?: string | null): boolean {
+  if (publicoId) return true
+  if (!d) return false
+  if (d.predefinido || d.campanha) return true
+  if ((d.filtros?.itens?.length ?? 0) > 0) return true
+  if ((d.manual?.incluir?.length ?? 0) > 0 || (d.manual?.numeros?.length ?? 0) > 0) return true
+  return d.base !== 'LEADS' && d.base !== 'INSTAGRAM_DM'
+}
+
 export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanha: CampanhaDisparo | null; fechar: () => void; abrirMonitor: (id: string) => void; preset?: Partial<CampanhaDisparoEntrada> | null }) {
   const meta = useMeta()
   const [passo, setPasso] = useState(0)
@@ -61,7 +73,7 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
   const assinatura = useMemo(() => JSON.stringify(f), [f])
   // Trava de segurança (23/12/2026): campanha nova nasce sem público escolhido.
   // O padrão { base: 'LEADS' } contava a base inteira (2.510) sem ninguém escolher.
-  const [publicoEscolhido, setPublicoEscolhido] = useState<boolean>(!!campanha || !!preset?.publico)
+  const [publicoEscolhido, setPublicoEscolhido] = useState<boolean>(campanha ? campanha.status !== 'DRAFT' || escolhaRegistrada(campanha.publico, campanha.publicoId) : escolhaRegistrada(preset?.publico, preset?.publicoId))
   const [preparadaCom, setPreparadaCom] = useState<string | null>(() => (campanha && JA_PREPARADA.includes(campanha.status) ? JSON.stringify(f) : null))
   const confirmando = passo === REVISAO && !!salva && preparadaCom === assinatura
   useEffect(() => { void Promise.all([disparoApi.midias.listar(), disparoApi.modelos.listar(), disparoApi.publicos.listar()]).then(([m, mo, p]) => { setMidias(m); setModelos(mo); setPublicos(p) }).catch(() => undefined) }, [])
@@ -80,10 +92,13 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
 
   // Prévia com o conteúdo (contagem e exemplo real com as variáveis trocadas) para o resumo ao lado.
   const verPrevia = useCallback(() => {
+    // Sem escolha explícita não há prévia: contar a base padrão fazia a Revisão
+    // exibir a base inteira como se estivesse selecionada.
+    if (!publicoEscolhido) { setExemplo(null); setContando(false); return }
     setContando(true)
     disparoApi.publicos.previa({ definicao: f.publico, finalidade: f.finalidade, conteudo: f.conteudo, assistenteId: f.assistenteId })
       .then(r => { setExemplo(r); setErroPrevia(null) }).catch(e => setErroPrevia(erroDe(e))).finally(() => setContando(false))
-  }, [f.publico, f.finalidade, f.conteudo, f.assistenteId])
+  }, [f.publico, f.finalidade, f.conteudo, f.assistenteId, publicoEscolhido])
   useEffect(() => { const t = setTimeout(verPrevia, 900); return () => clearTimeout(t) }, [verPrevia])
 
   // Confirmação: acompanha a preparação até ficar pronta (ou ir para aprovação).
@@ -179,6 +194,12 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
 
           {passo === 1 && (
             <>
+              {!publicoEscolhido && (
+                <div className="pl-alert" role="status" data-publico-nao-escolhido>
+                  Nenhum público escolhido ainda. Escolha um público pronto, monte filtros, escolha pessoas, cole uma lista ou use um público salvo. Se for para a base inteira mesmo, confirme explicitamente:
+                  {' '}<button type="button" className="pl-btn" onClick={() => setPublicoEscolhido(true)}>{ig ? 'Usar quem falou com a conta' : 'Usar todos os leads'}</button>
+                </div>
+              )}
               {publicos.length > 0 && !ig && (
                 <div className="pl-field" style={{ marginBottom: 10 }}><label htmlFor="dp-pub">Usar um público salvo</label>
                   <select id="dp-pub" className="pl-select" value={f.publicoId ?? ''} onChange={e => { const p = publicos.find(x => x.id === e.target.value); if (p) setPublicoEscolhido(true); setF({ ...f, publicoId: p?.id ?? null, publico: p ? p.definicao : f.publico }) }}>
@@ -275,13 +296,14 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
               <dl className="dp-resumo">
                 <dt>Campanha</dt><dd>{f.nome || '—'} · {meta.finalidades[f.finalidade]}{f.objetivo ? ` · ${f.objetivo}` : ''}</dd>
                 <dt>{ig ? 'Envia por' : 'Número que envia'}</dt><dd>{ig ? `Instagram${meta.instagram?.usuario ? ` @${meta.instagram.usuario}` : ''} (direct, dentro da janela da Meta)` : remetente ? `${remetente.vendedor} ${remetente.numero ?? ''}${remetente.conectado ? '' : ' (desconectado)'}` : <b style={{ color: 'var(--ar-estado-critico)' }}>escolha no passo 1</b>}</dd>
-                <dt>Público</dt><dd>{exemplo ? <>{n(exemplo.elegiveis)} vão receber · {n(exemplo.excluidos)} excluídos de {n(exemplo.selecionados)}</> : 'contando…'}</dd>
+                <dt>Público</dt><dd>{!publicoEscolhido ? <b style={{ color: 'var(--ar-estado-critico)' }}>nenhum público escolhido ainda — escolha no passo 2</b> : exemplo ? <>{n(exemplo.elegiveis)} vão receber · {n(exemplo.excluidos)} excluídos de {n(exemplo.selecionados)}</> : 'contando…'}</dd>
                 <dt>Mensagens</dt><dd>{f.conteudo.passos.length} na sequência</dd>
                 <dt>Quando</dt><dd>{f.agendadaPara ? dataHora(new Date(f.agendadaPara).toISOString()) : 'ao confirmar'} · das {cfg.janela.inicio} às {cfg.janela.fim} ({cfg.janela.dias.map(d => DIAS[d]).join(', ')}){f.recorrencia ? ` · repete ${f.recorrencia.tipo.toLowerCase()}${f.recorrencia.ate ? ` até ${f.recorrencia.ate}` : ''}` : ''}</dd>
                 <dt>Ritmo</dt><dd>1 a cada {cfg.intervaloSeg} s · até {cfg.maxPorHora}/h e {cfg.maxPorDia}/dia</dd>
                 <dt>Tipo</dt><dd>{cfg.continua ? 'Estratégia contínua — novos contatos do público entram sozinhos' : 'Envio único para a lista de agora'}{cfg.pararAoSairDoPublico ? ' · para quando o contato sai do público' : ''}{cfg.remetentePorVendedor ? ' · pelo WhatsApp do vendedor de cada contato' : ''}</dd>
               </dl>
               {preparadaCom && preparadaCom !== assinatura && <div className="pl-alert" role="status">Você mudou a campanha depois de preparar. Prepare de novo para conferir a lista final.</div>}
+              {!publicoEscolhido && <p className="pl-hint">“Preparar o público” fica desabilitado até você escolher o público explicitamente no passo 2 (editor ou público salvo). <button type="button" className="pl-btn" onClick={() => setPasso(1)}>Escolher público</button></p>}
               <p className="pl-hint">Ao preparar, o servidor monta a lista final (um snapshot do público agora){meta.config.exigirAprovacao && !meta.gestao ? ' e manda para aprovação do dono ou do supervisor' : ''}. Nada é enviado antes da sua confirmação.</p>
             </div>
           )}
@@ -335,8 +357,8 @@ export function Assistente({ campanha, fechar, abrirMonitor, preset }: { campanh
         <aside className="dp-assist-resumo" aria-label="Resumo da campanha" data-resumo-fixo>
           <div className="dp-assist-resumo-num" aria-live="polite">
             <span>Vão receber</span>
-            <b data-resumo-elegiveis>{exemplo ? n(exemplo.elegiveis) : '—'}</b>
-            <small>{contando && !exemplo ? 'contando…' : exemplo ? `${n(exemplo.excluidos)} de fora de ${n(exemplo.selecionados)} selecionados` : erroPrevia ?? ''}</small>
+            <b data-resumo-elegiveis>{publicoEscolhido && exemplo ? n(exemplo.elegiveis) : '—'}</b>
+            <small>{!publicoEscolhido ? 'escolha o público no passo 2' : contando && !exemplo ? 'contando…' : exemplo ? `${n(exemplo.excluidos)} de fora de ${n(exemplo.selecionados)} selecionados` : erroPrevia ?? ''}</small>
           </div>
           <div className="dp-assist-resumo-linha chave"><span>Envia por</span><b>{envioPor ?? <em>escolha no passo 1</em>}</b>{remetente && !ig && !remetente.conectado && <small className="dp-txt-warn">desconectado</small>}</div>
           <div className="dp-assist-resumo-linha"><span>Finalidade</span><b>{meta.finalidades[f.finalidade]}</b></div>
