@@ -103,6 +103,7 @@ export function HomeProducao({ visaoInicial = 'eu', focoFila = false }: { visaoI
   const irPara = (eixo: EixoHome) => document.getElementById(`hp-eixo-${eixo}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   const filtrar = (f: FiltroFila) => { setFiltro(f); irParaFila() }
 
+  const repaginada = useContext(RepaginadaContext)
   const glowAtivo: Glow = glow ?? d?.parametros?.glow_padrao ?? 'prata'
   const glowAttr = glowAtivo === 'prata' ? undefined : glowAtivo
 
@@ -121,7 +122,7 @@ export function HomeProducao({ visaoInicial = 'eu', focoFila = false }: { visaoI
 
   const vendoOutro = !!pessoaId && !!d.pessoa
   return (
-    <div className="hp" data-glow={glowAttr} data-home-producao data-visao={d.visao}>
+    <div className="hp" data-glow={glowAttr} data-home-producao data-visao={d.visao} data-repaginada={repaginada ? 'visual' : undefined}>
       <Barra d={d} visao={visao} vendoOutro={vendoOutro} onVisao={v => { setVisao(v); setPessoaId(null); setFiltro('todos') }} onVoltar={() => setPessoaId(null)} />
       {aviso && <div className={`hp-aviso${aviso.erro ? ' erro' : ''}`} role="status" aria-live="polite">{aviso.texto}<button type="button" className="hp-acao-link" onClick={() => setAviso(null)} aria-label="Fechar o aviso">✕</button></div>}
       {erro && <div className="hp-aviso erro" role="alert">Não deu para atualizar: {erro} <button type="button" className="hp-acao-link" onClick={carregar}>Tentar de novo</button></div>}
@@ -131,7 +132,12 @@ export function HomeProducao({ visaoInicial = 'eu', focoFila = false }: { visaoI
             <VisaoEu d={d} ehEquipe filtro={filtro} filtrar={filtrar} setFiltro={setFiltro} irPara={irPara} somenteLeitura onPessoa={abrirPessoa}
               scoreVisivel abrirScore={() => setScoreAberto(true)} aoConcluir={(home, delta) => { setD(home); mostrarAviso(textoDelta(delta)) }} aoAgir={(texto) => { carregar(); mostrarAviso(texto) }} />
           )}
-          <VisaoEquipe d={d} onPessoa={abrirPessoa} filtrar={filtrar} />
+          {repaginada ? (
+            <details className="hp-detalhe" data-detalhe-equipe>
+              <summary>Detalhe da equipe<span>gráficos e eixos por pessoa</span></summary>
+              <VisaoEquipe d={d} onPessoa={abrirPessoa} filtrar={filtrar} />
+            </details>
+          ) : <VisaoEquipe d={d} onPessoa={abrirPessoa} filtrar={filtrar} />}
         </>
       )
         : d.sem_producao_propria ? (
@@ -276,13 +282,49 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
   const perguntaPadrao = `Como subo o meu score de produção? Hoje está em ${c.score ?? 'sem dados'}${pior ? `, e o eixo mais fraco é ${G.NOME_EIXO[pior]} (${eixos[pior]})` : ''}.`
   const perguntar = () => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte', { detail: { pergunta: pergunta.trim() || perguntaPadrao } }))
   const piorQueda = mud.sem_historico ? null : G.ORDEM_RADAR.filter(e => (mud[e] ?? 0) < 0).sort((a, b) => (mud[a] ?? 0) - (mud[b] ?? 0))[0] ?? null
-  const atacarPior = () => (pior ? irPara(pior) : filtrar('todos'))
+  const [detalheAberto, setDetalheAberto] = useState(() => { try { return localStorage.getItem('hp_repaginada_detalhe') === 'aberto' } catch { return false } })
+  const alternarDetalhe = (aberto: boolean) => { setDetalheAberto(aberto); try { localStorage.setItem('hp_repaginada_detalhe', aberto ? 'aberto' : 'fechado') } catch { /* sem armazenamento */ } }
+  const atacarPior = () => {
+    if (!pior) { filtrar('todos'); return }
+    if (repaginada && !detalheAberto) { alternarDetalhe(true); requestAnimationFrame(() => requestAnimationFrame(() => irPara(pior))); return }
+    irPara(pior)
+  }
   const rotuloAtacarPior = pior ? `Atacar ${G.NOME_EIXO[pior]}` : 'Abrir a fila de hoje'
   const corScore = c.score == null ? 'var(--texto-3)' : c.score >= 85 ? 'var(--glow)' : c.score >= 70 ? 'var(--ok)' : c.score >= 50 ? 'var(--atencao)' : 'var(--critico)'
 
+  const filaHoje = d.fila_hoje ?? []
+  const atrasadosHoje = filaHoje.filter(i => ehAtrasado(i, agora)).length
+  const heroRepaginada = repaginada && (
+    <section className="hp-hero" data-card="hero" aria-label={ehEquipe ? 'Resumo da equipe hoje' : 'Resumo de hoje'}>
+      <div className="hp-hero-numero">
+        <span>Score{ehEquipe ? ' da equipe' : ''}</span>
+        <button type="button" onClick={atacarPior} aria-label={`Score ${c.score ?? 'sem dados'}, esperado ${c.esperado}. ${rotuloAtacarPior}`}>
+          <b style={{ color: corScore }}>{scoreVisivel ? (c.score ?? '—') : '••'}</b><small>esperado {c.esperado}{c.faixa ? ` · ${G.NOME_FAIXA[c.faixa]}` : ''}</small>
+        </button>
+      </div>
+      <div className="hp-hero-numero">
+        <span>Fila de hoje</span>
+        <button type="button" onClick={() => filtrar(atrasadosHoje > 0 ? 'atrasados' : 'todos')} aria-label={`Fila de hoje: ${filaHoje.length} itens, ${atrasadosHoje} atrasados`}>
+          <b>{filaHoje.length}</b><small>{atrasadosHoje > 0 ? <span className="hp-cr">{atrasadosHoje} atrasados</span> : 'nada atrasado'}</small>
+        </button>
+      </div>
+      <div className="hp-hero-numero">
+        <span>Organização</span>
+        <a href="/pro-labore/leads" aria-label={`Organização do CRM: ${og.nota ?? 'sem dados'}, meta 95`}>
+          <b style={{ color: og.nota == null ? undefined : og.nota >= 95 ? 'var(--ok)' : og.nota >= 80 ? 'var(--atencao)' : 'var(--critico)' }}>{og.nota ?? '—'}</b><small>meta 95{(og.semProximaAcao ?? 0) > 0 ? ` · ${og.semProximaAcao} sem próxima ação` : ''}</small>
+        </a>
+      </div>
+      <div className="hp-hero-acao">
+        <p>{pior ? <>Mais fraco: <b className="hp-cr">{G.NOME_EIXO[pior]} {eixos[pior]}</b></> : 'Sem eixo medido ainda.'}</p>
+        <button type="button" className="hp-btn cheio hp-hero-btn" onClick={scoreVisivel ? atacarPior : abrirScore}>{scoreVisivel ? rotuloAtacarPior : 'Mostrar meu score'}</button>
+      </div>
+    </section>
+  )
   return (
     <>
-      {/* ---------- Faixa fina de score ---------- */}
+      {heroRepaginada}
+      {/* ---------- Faixa fina de score (sem repaginada) ---------- */}
+      {!repaginada && (<>
       <section className="hp-card hp-faixa-score" data-card="score" data-comparativo aria-label={ehEquipe ? 'Score da equipe' : 'Score de produção'}>
         <Titulo
           texto={ehEquipe ? 'Score da equipe' : 'Score de produção'}
@@ -318,12 +360,13 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </div>
         </div>
       </section>
+      </>)}
 
       {/* ---------- Primeira tela: fila dominante + lateral estreita ---------- */}
       <div className="hp-primeira">
         <FilaDeHoje agora={agora} d={d} ehEquipe={ehEquipe} filtro={filtro} setFiltro={setFiltro} somenteLeitura={somenteLeitura} onPessoa={onPessoa} aoConcluir={aoConcluir} aoAgir={aoAgir} />
         <div className="hp-lateral">
-          <section className="hp-card" data-card="radar" aria-label="Equilíbrio dos eixos">
+          {!repaginada && <section className="hp-card" data-card="radar" aria-label="Equilíbrio dos eixos">
             <Titulo
               texto="Equilíbrio"
               ajuda="Mostra os 6 eixos de 0 a 100 contra a linha tracejada da meta 75; o ponto vermelho é o eixo mais fraco. Leia o formato: ponta para dentro é gargalo, e é ele que puxa o score para baixo. Serve para escolher onde atacar primeiro. Clicar num eixo (ou Enter nele) abre o detalhe; o botão do rodapé vai direto ao eixo mais fraco."
@@ -331,7 +374,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
             />
             <G.Radar eixos={eixos} onEixo={irPara} />
             <RodapeAcao nota="Sistema inteiro antes de converter: o eixo fraco manda." onClick={atacarPior}>{rotuloAtacarPior}</RodapeAcao>
-          </section>
+          </section>}
 
           <section className="hp-card" data-card="insights" aria-label="Insights do ARIES">
             <Titulo
@@ -355,6 +398,16 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
         </div>
       </div>
 
+      {repaginada && (
+        <details className="hp-detalhe" data-detalhe-producao open={detalheAberto} onToggle={e => alternarDetalhe((e.target as HTMLDetailsElement).open)}>
+          <summary>Detalhe da produção<span>equilíbrio, produção e diagnóstico</span></summary>
+          <section className="hp-card" data-card="radar" aria-label="Equilíbrio dos eixos" style={{ marginTop: 12 }}>
+            <Titulo texto="Equilíbrio" ajuda="Os 6 eixos de 0 a 100 contra a meta 75; o ponto vermelho é o mais fraco. Clicar num eixo abre o detalhe dele." extra={pior ? <b className="hp-cr">mais fraco: {G.NOME_EIXO[pior]}</b> : undefined} />
+            <G.Radar eixos={eixos} onEixo={irPara} />
+          </section>
+        </details>
+      )}
+      {(!repaginada || detalheAberto) && (<>
       {/* ---------- Produção ---------- */}
       <Secao titulo="Produção">
         <section className="hp-card c4" id="hp-eixo-atividade" data-card="atividade">
@@ -584,6 +637,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </section>
         )}
       </Secao>
+      </>)}
     </>
   )
 }
