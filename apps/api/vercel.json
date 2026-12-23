@@ -32,6 +32,10 @@
       "schedule": "0 12 * * 6"
     },
     {
+      "path": "/pro-labore/sm/cron/cerebro-pesquisa",
+      "schedule": "7 13 * * 1"
+    },
+    {
       "path": "/pro-labore/sm/cron/residuos",
       "schedule": "17 * * * *"
     }

@@ -13,6 +13,7 @@ export const ROTINAS_DA_VERCEL = new Set([
   '/pro-labore/sm/cron/dia',
   '/pro-labore/sm/cron/semana',
   '/pro-labore/sm/cron/residuos',
+  '/pro-labore/sm/cron/cerebro-pesquisa',
 ])
 
 function igual(a: string, b: string): boolean {

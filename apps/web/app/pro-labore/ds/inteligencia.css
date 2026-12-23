@@ -480,3 +480,4 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-historico ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
 .ar-ck-historico li { display: grid; gap: 2px; }
 .ar-ck-historico small { opacity: .7; }
+.ar-ck-memoria li > .ar-ck-ficha-acoes { flex: 0 0 auto; margin-left: auto; }

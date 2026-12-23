@@ -4,6 +4,7 @@
 import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
+import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
 import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
@@ -86,6 +87,16 @@ router.post('/cerebro/nucleo/experimentos/:id/concluir', ...baseSessao, async (r
 router.post('/cerebro/nucleo/pacotes/reverter', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await reverterPacoteAtivo(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+
+// Fase 6: pesquisa permanente (pauta de lacunas medidas, agente pesquisador, evolução mês a mês).
+router.get('/cerebro/pesquisa', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerPesquisa(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/pesquisa/:chave/pesquisar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await pesquisarAgora(c.usuarioId, c.papel, c.pessoa, String(req.params.chave))) } catch (e) { falha(res, e) }
 })
 
 // Fase 4: episódios (atuações com resultado medido) e a cobertura; vendedor vê só as próprias conversas.
