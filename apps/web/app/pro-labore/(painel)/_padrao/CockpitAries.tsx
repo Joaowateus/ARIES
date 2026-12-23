@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useContext, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ABAS } from '@/lib/abasAries'
-import { AREAS_NOVAS, areaCompativel } from '@/lib/novasAbas'
+import { AREAS_NOVAS, areaCompativel, somaPendentes } from '@/lib/novasAbas'
 import { NavIcon, type NavIconName } from '../../icons'
 import { EsferaAries } from './EsferaAries'
 import { Ico, MODULOS, NavAbasContext, NavModulosContext, NovasAbasContext } from './Navegacao'
@@ -91,7 +91,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
 
   const cerebro = useSegundoCerebro()
   const ramos = foco ? abasDe(foco) : []
-  const pendentesFoco = ramos.reduce((t, r) => t + r.pendentes + (r.subs ?? []).reduce((x, sp) => x + sp.pendentes, 0), 0)
+  const pendentesFoco = somaPendentes(ramos, novas)
   const telasFoco = ramos.reduce((t, r) => t + 1 + (r.subs?.length ?? 0), 0)
   const corFoco = foco ? areaInfo(foco, novas).cor : ''
 
@@ -112,7 +112,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
         ) : (
           <>
             <h2>Visão geral</h2>
-            <p>{saudacao} · {navegaveis.length} áreas e {totalTelas} telas conectadas ao ARIES</p>
+            <p>{saudacao} · {navegaveis.length} áreas e {totalTelas} {novas ? 'telas nas áreas (Financeiro fora do menu novo, só pela busca)' : 'telas conectadas ao ARIES'}</p>
             <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
               <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
             </button>
@@ -171,8 +171,10 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
           {pos.map(p => {
             const a = areaInfo(p.m.chave, novas)
             const ab = abasDe(p.m.chave)
-            // Selo só de fonte única real (barraLateral via menu): número exato, sem 99+.
-            const pend = ab.reduce((t, r) => t + r.pendentes + (r.subs ?? []).reduce((x, sp) => x + sp.pendentes, 0), 0)
+            // Selo só de fonte única real (barraLateral via menu): número exato, sem
+            // 99+. Ramificações só somam com as novas abas ligadas — desligada, a
+            // órbita soma o mesmo que o cabeçalho do menu (sem divergência).
+            const pend = somaPendentes(ab, novas)
             const pontos = Math.min(Math.max(ab.length, 2), 8)
             return (
               <div key={p.m.chave} className="ar-ck-no" style={{ left: `${p.x}%`, top: `${p.y}%`, ['--cor' as string]: a.cor }}>

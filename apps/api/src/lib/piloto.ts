@@ -5,7 +5,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import type { PapelHoje } from './papelHoje'
-import { chavePreferencia, comNovasAbas, estadoNovasAbas, type EstadoNovasAbas } from './novasAbasRegras'
+import { ErroNovasAbas, chavePreferencia, comNovasAbas, estadoNovasAbas, type EstadoNovasAbas } from './novasAbasRegras'
 
 export type Versao = 'NOVA' | 'ATUAL'
 
@@ -75,20 +75,27 @@ export async function liberarParaTodos(usuarioId: string, justificativa: string,
   return agora
 }
 
-/** Novas abas (23/12): estado da chave desta pessoa (padrão desligada). */
+/**
+ * Novas abas (23/12): estado da chave desta pessoa (padrão desligada).
+ * Falha ao ler a preferência degrada para desligada sem derrubar quem chama;
+ * depois da liberação das telas para todos, o botão existe para todos
+ * (desligado até a pessoa ligar) — o fim do piloto não é beco.
+ */
 export async function novasAbasDaPessoa(usuarioId: string, pessoaId: string, papel: PapelHoje, vendedorId: string | null): Promise<EstadoNovasAbas> {
-  const [linha, pref] = await Promise.all([
+  const [linha, parametro, pref] = await Promise.all([
     prisma.pilotoParticipante.findUnique({ where: { usuarioId_pessoaId: { usuarioId, pessoaId } }, select: { fim: true } }),
-    prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chavePreferencia(usuarioId, papel, vendedorId) }, select: { dados: true } }),
+    prisma.parametroLiquidez.findUnique({ where: { usuarioId }, select: { telasNovasParaTodosEm: true } }),
+    prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chavePreferencia(usuarioId, papel, vendedorId) }, select: { dados: true } })
+      .catch(() => null),
   ])
   const dados = (pref?.dados ?? {}) as Record<string, unknown>
-  return estadoNovasAbas(papel, !!linha && !linha.fim, dados.novasAbas)
+  return estadoNovasAbas(papel, !!linha && !linha.fim, dados.novasAbas, !!parametro?.telasNovasParaTodosEm)
 }
 
 /** Liga/desliga as novas abas só para a própria pessoa; vale na mesma sessão. */
 export async function alternarNovasAbas(usuarioId: string, pessoaId: string, papel: PapelHoje, vendedorId: string | null, ativa: boolean): Promise<EstadoNovasAbas> {
   const atual = await novasAbasDaPessoa(usuarioId, pessoaId, papel, vendedorId)
-  if (!atual.podeAlternar) throw new Error('As novas abas só podem ser ligadas pelo dono ou por quem está no piloto')
+  if (!atual.podeAlternar) throw new ErroNovasAbas('As novas abas só podem ser ligadas pelo dono, por quem está no piloto ou depois da liberação das telas para todos', 403)
   const chave = chavePreferencia(usuarioId, papel, vendedorId)
   const pref = await prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chave }, select: { dados: true } })
   const dados = comNovasAbas((pref?.dados ?? {}) as Record<string, unknown>, ativa)

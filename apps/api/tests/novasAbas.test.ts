@@ -8,9 +8,13 @@ import { join } from 'node:path'
 import { ABAS, GRUPOS } from '../../web/lib/abasAries'
 import {
   AREAS_NOVAS, DESTINO, GRUPOS_NOVOS, ICONE_ABA, abaDaRotaComQuery, abasDoMenuNovo,
-  areaCompativel, foraDoMenuNovo, grupoDaAba, subsDoMenuNovo, telasAlcancaveis, visivelPara,
+  alcanceAntigo, alcanceNovo, areaCompativel, contagemTelas, foraDoMenuNovo, grupoDaAba,
+  menuNovoVisivel, rotuloBreadcrumb, somaPendentes, subsDoMenuNovo, telasAlcancaveis, visivelPara,
 } from '../../web/lib/novasAbas'
-import { chavePreferencia, comNovasAbas, estadoNovasAbas, podeAlternarNovasAbas } from '../src/lib/novasAbasRegras'
+import {
+  ErroNovasAbas, chavePreferencia, comNovasAbas, estadoNovasAbas, ouDesligada,
+  podeAlternarNovasAbas, statusDoErroNovasAbas, validarAlternancia,
+} from '../src/lib/novasAbasRegras'
 
 const raiz = join(__dirname, '..', '..', '..')
 const ler = (p: string) => readFileSync(join(raiz, p), 'utf8')
@@ -103,6 +107,8 @@ test('matriz papel × chave: primeiro item visível de cada grupo declarado', ()
   assert.deepEqual(primeiro('VENDEDOR'), { Hoje: 'hoje', Oferta: 'vitrine', Demanda: 'disparo', CRM: 'crm', Comercial: 'conversas', Cérebro: 'pergunte', Equipe: 'ocorrencias', Operação: 'meu-aries' })
   assert.deepEqual(primeiro('TRAFEGO'), { Hoje: 'hoje', Oferta: null, Demanda: 'trafego', CRM: null, Comercial: null, Cérebro: 'pergunte', Equipe: 'ocorrencias', Operação: 'meu-aries' })
   assert.deepEqual(primeiro('FINANCEIRO'), { Hoje: 'hoje', Oferta: null, Demanda: 'disparo', CRM: null, Comercial: 'vendas-pagamentos', Cérebro: 'pergunte', Equipe: 'ocorrencias', Operação: 'meu-aries' })
+  assert.deepEqual(primeiro('SUPERVISOR'), { Hoje: 'hoje', Oferta: 'vitrine', Demanda: 'disparo', CRM: 'crm', Comercial: 'conversas', Cérebro: 'pergunte', Equipe: 'equipe', Operação: 'meu-aries' })
+  assert.deepEqual(primeiro('SDR'), { Hoje: 'hoje', Oferta: 'vitrine', Demanda: 'disparo', CRM: 'crm', Comercial: 'conversas', Cérebro: 'pergunte', Equipe: 'ocorrencias', Operação: 'meu-aries' })
   // Sem módulo liberado, item com modulo some; papeis continuam mandando.
   const semModulo = primeiro('VENDEDOR', false, {})
   assert.equal(semModulo.CRM, 'pos-venda') // sem modulo em ABAS: papeis mandam, como hoje
@@ -117,7 +123,7 @@ test('matriz papel × chave: primeiro item visível de cada grupo declarado', ()
 test('links profundos e ?area= antigo continuam caindo no lugar certo', () => {
   assert.equal(abaDaRotaComQuery('/pro-labore/hoje', 'painel', null)?.chave, 'painel')
   assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, 'estoque')?.chave, 'vitrine')
-  assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, 'fluxos')?.chave, 'fluxos-padrao')
+  assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, 'fluxos', true)?.chave, 'fluxos-padrao')
   assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, null)?.chave, 'conversas')
   for (const a of ABAS) for (const t of a.tambem ?? []) assert.ok(abaDaRotaComQuery(t, null, null), `tambem sem aba: ${t}`)
   assert.equal(areaCompativel('inteligencia', true), 'cerebro')
@@ -141,7 +147,97 @@ test('chave por usuário: padrão desligada, gate dono/piloto, SM fora', () => {
   assert.deepEqual(comNovasAbas({ modoGuiado: true }, true), { modoGuiado: true, novasAbas: true })
 })
 
-test('sem NEXT_PUBLIC_NOVAS_ABAS, sem ?abas=, sem redirect novo', () => {
+test('alcance antigo × novo: papel × módulo, nenhuma tela some', () => {
+  // Matriz completa: 6 papéis (SM fora, espaço próprio) × acessos nulo/vazio/
+  // tudo liberado/cada módulo desligado/cada módulo sozinho liberado.
+  const modulos = [...new Set([...ABAS.map(a => a.modulo).filter(Boolean) as string[], 'agenda', 'indicadores'])]
+  const cenarios: Array<Record<string, string> | null> = [null, {}, Object.fromEntries(modulos.map(m => [m, 'EDITAR']))]
+  for (const m of modulos) {
+    cenarios.push(Object.fromEntries(modulos.map(x => [x, x === m ? 'NENHUM' : 'EDITAR'])))
+    cenarios.push({ [m]: 'VER' })
+  }
+  const ganhos = new Set<string>()
+  for (const papel of ['DONO', 'SUPERVISOR', 'SDR', 'VENDEDOR', 'TRAFEGO', 'FINANCEIRO'] as const) {
+    for (const acessos of cenarios) {
+      const antigo = alcanceAntigo(papel, acessos, papel === 'DONO')
+      const novo = alcanceNovo(papel, acessos, papel === 'DONO')
+      for (const chave of antigo) assert.ok(novo.has(chave), `${papel} perdeu ${chave} com acessos ${JSON.stringify(acessos)}`)
+      for (const chave of novo) if (!antigo.has(chave)) ganhos.add(chave)
+      // Sem duplicar: item e ramificação/promovido aparecem uma vez só.
+      const vistos = menuNovoVisivel(papel, acessos, papel === 'DONO')
+        .flatMap(g => g.itens.flatMap(i => [i.chave, ...i.subs.map(sp => sp.chave)]))
+      assert.equal(new Set(vistos).size, vistos.length, `${papel} duplicou com ${JSON.stringify(acessos)}`)
+    }
+  }
+  // Único ganho de alcance, declarado: Indicadores com o módulo liberado para
+  // quem não vê a Origem (antes a ramificação ficava presa ao pai DONO/TRAFEGO).
+  assert.deepEqual([...ganhos], ['indicadores'])
+})
+
+test('sub com pai invisível é promovido ao grupo dono (Estoque e demanda, Ligações)', () => {
+  const grupo = (papel: never, acessos: Record<string, string> | null, nome: string) =>
+    menuNovoVisivel(papel, acessos, papel === 'DONO').find(g => g.grupo === nome)
+  // Vendedor/SDR/supervisor sem módulo assistente: Vitrine some, Estoque fica.
+  for (const papel of ['VENDEDOR', 'SDR', 'SUPERVISOR'] as const) {
+    const oferta = grupo(papel as never, { crm: 'EDITAR' }, 'Oferta')!
+    assert.deepEqual(oferta.itens.map(i => [i.chave, i.promovido]), [['estoque-demanda', true]], papel)
+  }
+  // Tráfego/financeiro com módulo crm: Conversas não é deles, Ligações fica.
+  for (const papel of ['TRAFEGO', 'FINANCEIRO'] as const) {
+    const comercial = grupo(papel as never, { crm: 'EDITAR' }, 'Comercial')!
+    assert.ok(comercial.itens.some(i => i.chave === 'ligacoes' && i.promovido), papel)
+  }
+  // Dono: Oferta é grupo único com ramificação (cabeçalho não esconde a sub).
+  const ofertaDono = grupo('DONO' as never, null, 'Oferta')!
+  assert.equal(ofertaDono.itens.length, 1)
+  assert.deepEqual(ofertaDono.itens[0].subs.map(sp => sp.chave), ['estoque-demanda'])
+  // Mesmo mapa para menu/faixa/órbita/busca: grupos do menu = 8 áreas, na ordem.
+  assert.deepEqual(menuNovoVisivel('DONO', null, true).map(g => g.grupo), [...GRUPOS_NOVOS])
+  assert.deepEqual(AREAS_NOVAS.map(a => a.grupo), [...GRUPOS_NOVOS])
+})
+
+test('desligada neutra: ?aba=fluxos, selo sem ramificação, breadcrumb de hoje', () => {
+  assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, 'fluxos', false)?.chave, 'conversas')
+  assert.equal(abaDaRotaComQuery('/pro-labore/whatsapp', null, 'fluxos', true)?.chave, 'fluxos-padrao')
+  const itens = [{ pendentes: 3, subs: [{ pendentes: 260 }] }, { pendentes: 0, subs: [{ pendentes: 5 }] }]
+  assert.equal(somaPendentes(itens, false), 3) // igual ao cabeçalho do menu desligado
+  assert.equal(somaPendentes(itens, true), 268) // exato, sem 99+
+  assert.equal(rotuloBreadcrumb('/pro-labore/ligacoes', ABAS.find(a => a.chave === 'atividades')!, false), 'CRM')
+  assert.equal(rotuloBreadcrumb('/pro-labore/ligacoes', ABAS.find(a => a.chave === 'atividades')!, true), 'Comercial')
+  assert.equal(rotuloBreadcrumb('/pro-labore/financeiro', ABAS.find(a => a.chave === 'financeiro')!, true), 'Financeiro (fora do menu novo)')
+  assert.deepEqual(contagemTelas(), { destinoTotal: 40, mapeadas: 38, nasAreas: 37, foraDoMenu: 1 })
+})
+
+test('chave: liberação geral não é beco nem liga ninguém; SM sempre fora', () => {
+  // Depois de liberarParaTodos o piloto acaba, mas o botão existe (desligado).
+  assert.deepEqual(estadoNovasAbas('VENDEDOR', false, undefined, true), { ativa: false, podeAlternar: true })
+  assert.deepEqual(estadoNovasAbas('VENDEDOR', false, true, true), { ativa: true, podeAlternar: true })
+  assert.deepEqual(estadoNovasAbas('SOCIAL_MEDIA', false, true, true), { ativa: false, podeAlternar: false })
+  assert.equal(podeAlternarNovasAbas('SUPERVISOR', false, true), true)
+  assert.equal(podeAlternarNovasAbas('SDR', false, false), false)
+})
+
+test('rota da chave: validação, status sem máscara e degradação do GET', async () => {
+  assert.equal(validarAlternancia({ ativa: true }), true)
+  assert.equal(validarAlternancia({ ativa: false }), false)
+  for (const corpo of [{}, { ativa: 'sim' }, null, undefined]) {
+    assert.throws(() => validarAlternancia(corpo), (e: unknown) => e instanceof ErroNovasAbas && e.status === 400)
+  }
+  assert.equal(statusDoErroNovasAbas(new ErroNovasAbas('sem permissão', 403)), 403)
+  assert.equal(statusDoErroNovasAbas(new Error('banco caiu')), 500) // nunca 403 disfarçado
+  assert.deepEqual(await ouDesligada(Promise.reject(new Error('preferência caiu'))), { ativa: false, podeAlternar: false })
+  assert.deepEqual(await ouDesligada(Promise.resolve({ ativa: true, podeAlternar: true })), { ativa: true, podeAlternar: true })
+  // Persistência (mescla na preferência): ligar/desligar não apaga outras chaves
+  // e o estado relido da preferência guardada bate com o que foi salvo.
+  let dados: Record<string, unknown> = { modoGuiado: true }
+  dados = comNovasAbas(dados, true)
+  assert.deepEqual(dados, { modoGuiado: true, novasAbas: true })
+  assert.equal(estadoNovasAbas('DONO', false, dados.novasAbas).ativa, true)
+  dados = comNovasAbas(dados, false)
+  assert.deepEqual(dados, { modoGuiado: true, novasAbas: false })
+})
+
+test('sem NEXT_PUBLIC_NOVAS_ABAS, sem ?abas= como liberação, sem redirect novo', () => {
   const arquivos = [
     'apps/web/lib/novasAbas.ts',
     'apps/web/app/pro-labore/(painel)/layout.tsx',
@@ -156,9 +252,4 @@ test('sem NEXT_PUBLIC_NOVAS_ABAS, sem ?abas=, sem redirect novo', () => {
     assert.ok(!/searchParams\.get\('abas'\)/.test(s), f)
     assert.ok(!/permanent:\s*true|308/.test(s), f)
   }
-  // As 5 fontes de navegação leem da mesma lista/mapa.
-  assert.match(ler('apps/web/app/pro-labore/(painel)/layout.tsx'), /abasDoMenuNovo/)
-  assert.match(ler('apps/web/app/pro-labore/(painel)/layout.tsx'), /foraDoMenuNovo/)
-  assert.match(ler('apps/web/app/pro-labore/(painel)/_padrao/Navegacao.tsx'), /MODULOS_NOVOS = AREAS_NOVAS/)
-  assert.match(ler('apps/web/app/pro-labore/(painel)/_padrao/CockpitAries.tsx'), /data-centro/)
 })
