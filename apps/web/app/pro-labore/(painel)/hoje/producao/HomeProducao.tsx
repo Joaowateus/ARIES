@@ -8,7 +8,8 @@
 // Configurações (link discreto no rodapé). Sem dado = "sem dados" e vira tarefa, nunca zero.
 // Regras do servidor: vendedor só recebe a própria produção; o bloco de equipe nem vem na resposta.
 import './producao.css'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { RepaginadaContext } from '../../_padrao/Navegacao'
 import { getUsuario, homeProducaoApi, proLaboreApi, temAcesso, type DeltaHome, type EixoHome, type HomeProducao as Dados, type ItemFilaProducao, type ResultadoLigacao } from '@/lib/proLaboreApi'
 import { linkTel } from '../../_ligacoes/Ligacoes'
 import * as G from './graficos'
@@ -260,6 +261,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
   d: Dados; ehEquipe?: boolean; filtro: FiltroFila; filtrar: (f: FiltroFila) => void; setFiltro: (f: FiltroFila) => void; irPara: (e: EixoHome) => void; somenteLeitura: boolean; onPessoa: (id: string) => void
   scoreVisivel: boolean; abrirScore: () => void; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void
 }) {
+  const repaginada = useContext(RepaginadaContext)
   const c = d.comparativo!, eixos = d.eixos!, ind = d.indicadores!, carga = d.carga!
   const semAmostra = new Set(d.eixos_sem_amostra ?? [])
   const nomePrimeiro = ehEquipe ? 'Equipe' : (d.pessoa?.nome ?? d.usuario.nome).split(' ')[0]
@@ -447,7 +449,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c4" data-card="mudanca">
+        {(!repaginada || !mud.sem_historico) && <section className="hp-card c4" data-card="mudanca">
           <Titulo
             texto="Mudança na semana"
             ajuda="Mostra cada eixo hoje contra o mesmo dia útil da semana passada (score gravado no fim do dia), em barras para a direita (subiu) e para a esquerda (caiu). Leia a maior queda primeiro: é onde a semana vazou. Serve para corrigir a tendência, não o sintoma. Clicar numa linha abre o detalhe do eixo; o botão do rodapé vai à maior queda. Sem semana anterior gravada, mostra o requisito em vez de número inventado."
@@ -459,7 +461,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           <RodapeAcao nota="Retroalimentação semanal: corrigir a maior queda primeiro." onClick={() => (piorQueda ? irPara(piorQueda) : atacarPior())}>
             {piorQueda ? `${G.NOME_EIXO[piorQueda]} caiu ${Math.abs(mud[piorQueda] ?? 0)}: ver o detalhe` : rotuloAtacarPior}
           </RodapeAcao>
-        </section>
+        </section>}
       </Secao>
 
       {/* ---------- Diagnóstico ---------- */}
@@ -513,7 +515,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
           </RodapeAcao>
         </section>
 
-        <section className="hp-card c4" data-card="tendencia">
+        {(!repaginada || !(tend.sem_historico || !tend.serie_30d || tend.serie_30d.length < 2)) && <section className="hp-card c4" data-card="tendencia">
           <Titulo
             texto="Tendência e projeção"
             ajuda="Mostra o score dos últimos 30 dias (área) e duas projeções a +30 dias: no ritmo atual e corrigindo o pior eixo, contra a linha do esperado. Leia a distância entre as duas linhas: é o que a correção compra. Serve para decidir hoje pelo que acontece em 30 dias. Clicar na curva ou no botão abre o eixo a corrigir. Sem histórico, mostra o requisito em vez de curva inventada."
@@ -529,9 +531,9 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
               ? `Sem correção, fica em ${tend.projecao_ritmo}. Corrigir ${G.NOME_EIXO[tend.eixo_corrigido]}`
               : rotuloAtacarPior}
           </RodapeAcao>
-        </section>
+        </section>}
 
-        <section className="hp-card c4" data-card="correlacao">
+        {(!repaginada || !(cor.sem_padrao || !cor.conversao_por_faixa_atraso)) && <section className="hp-card c4" data-card="correlacao">
           <Titulo
             texto="Atraso × conversão"
             ajuda="Mostra, por faixa do maior atraso, o % de leads das últimas 12 semanas que chegou à negociação. Só aparece com 8 semanas ou 30 leads e correlação |r| ≥ 0,3 (Spearman lead a lead); abaixo disso, mostra o critério em vez de conclusão fraca. Serve para decidir por dado quanto o atraso custa. Clicar numa coluna ou no botão filtra os atrasados na fila."
@@ -548,7 +550,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
               })()}Base: {cor.amostra_leads} leads em {cor.amostra_semanas} semanas.</p>
             </>}
           <RodapeAcao nota="Atraso cobra na conversão: reduzir a fila atrasada." onClick={() => filtrar('atrasados')}>Ver os atrasados na fila</RodapeAcao>
-        </section>
+        </section>}
 
         <section className="hp-card c4" data-card="risco">
           <Titulo

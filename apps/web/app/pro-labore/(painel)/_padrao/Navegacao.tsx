@@ -72,6 +72,8 @@ export const NavAbasContext = createContext<Array<{ grupo: string; itens: Array<
 
 /** Novas abas ligadas para esta pessoa (chave do servidor; padrão desligada). */
 export const NovasAbasContext = createContext(false)
+/** Repaginada onda 1: chave por usuário (só dono), padrão desligada. */
+export const RepaginadaContext = createContext(false)
 
 export const NavModulosContext = createContext<Array<{ chave: string; nome: string; href: string; rota: string }> | null>(null)
 

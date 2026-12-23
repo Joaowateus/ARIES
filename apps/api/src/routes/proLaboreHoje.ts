@@ -8,7 +8,7 @@ import { prisma } from '../lib/prisma'
 import { requireProLaboreAuth, requireDono, requireDonoOuSupervisor } from '../middleware/authProLabore'
 import { papelDoUsuario, NOME_PAPEL } from '../lib/papelHoje'
 import { CONFIG_PADRAO, ErroHoje, acaoDoSupervisor, configDoPapel, filaDoHoje, lenteDaAba, nomeDoGrupo, numerosDoHoje, painelDoDono, quadroDaEquipe, type Pessoa } from '../lib/hoje'
-import { alternarNovasAbas, alternarVersao, definirParticipante, liberarParaTodos, novasAbasDaPessoa, participantes, versaoDasTelas } from '../lib/piloto'
+import { alternarNovasAbas, alternarRepaginada, alternarVersao, definirParticipante, liberarParaTodos, novasAbasDaPessoa, participantes, repaginadaDaPessoa, versaoDasTelas } from '../lib/piloto'
 import { ouDesligada, statusDoErroNovasAbas, validarAlternancia } from '../lib/novasAbasRegras'
 import { ErroRec, aceitar, concluirAtividade, descartar } from '../lib/recomendacoes'
 import { hojeBrt } from '../lib/metricas'
@@ -231,12 +231,16 @@ router.get('/uso/resumo', requireProLaboreAuth, requireDono, async (req: Request
 router.get('/telas/versao', requireProLaboreAuth, async (req: Request, res: Response) => {
   const pessoa = pessoaDe(req)
   // A chave degrada desligada se a leitura falhar: nunca derruba a versão.
-  const [versao, novasAbas] = await Promise.all([
+  const [versao, novasAbas, repaginada] = await Promise.all([
     versaoDasTelas(pessoa.usuarioId, pessoa.id, pessoa.papel),
     ouDesligada(novasAbasDaPessoa(pessoa.usuarioId, pessoa.id, pessoa.papel, pessoa.vendedorId),
       e => logger.warn({ err: e }, 'telas/versao: chave das novas abas indisponível, respondendo desligada')),
+    repaginadaDaPessoa(pessoa.usuarioId, pessoa.papel, pessoa.vendedorId).catch(e => {
+      logger.warn({ err: e }, 'telas/versao: chave da repaginada indisponível, respondendo desligada')
+      return { ativa: false, podeAlternar: false }
+    }),
   ])
-  res.json({ ...versao, novasAbas, papel: pessoa.papel, nomePapel: NOME_PAPEL[pessoa.papel] })
+  res.json({ ...versao, novasAbas, repaginada, papel: pessoa.papel, nomePapel: NOME_PAPEL[pessoa.papel] })
 })
 // Novas abas (23/12): chave por usuário, padrão desligada; desligar vale na
 // mesma sessão (rollback sem redeploy). Só dono/piloto liga, e só para si.
@@ -249,6 +253,19 @@ router.post('/telas/novas-abas', requireProLaboreAuth, async (req: Request, res:
     const status = statusDoErroNovasAbas(e)
     if (status === 500) logger.error({ err: e }, 'telas/novas-abas: falha ao alternar a chave')
     res.status(status).json({ error: status === 500 ? 'Não foi possível alternar as novas abas agora. Tente de novo.' : (e as Error).message })
+  }
+})
+// Repaginada (23/12): chave por usuário, padrão desligada, onda 1 só dono;
+// desligar vale na mesma sessão (rollback sem redeploy).
+router.post('/telas/repaginada', requireProLaboreAuth, async (req: Request, res: Response) => {
+  const pessoa = pessoaDe(req)
+  try {
+    const ativa = validarAlternancia(req.body)
+    res.json({ repaginada: await alternarRepaginada(pessoa.usuarioId, pessoa.papel, pessoa.vendedorId, ativa) })
+  } catch (e) {
+    const status = statusDoErroNovasAbas(e)
+    if (status === 500) logger.error({ err: e }, 'telas/repaginada: falha ao alternar a chave')
+    res.status(status).json({ error: status === 500 ? 'Não foi possível alternar a repaginada agora. Tente de novo.' : (e as Error).message })
   }
 })
 router.post('/telas/versao', requireProLaboreAuth, async (req: Request, res: Response) => {

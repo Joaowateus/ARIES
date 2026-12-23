@@ -8,7 +8,7 @@ import { disparoApi, proLaboreApi } from '@/lib/proLaboreApi'
 import { PLThemeToggle } from '@/lib/proLaboreTheme'
 import { AriesBrandMark } from '../AriesBrandMark'
 import { NavIcon, NavIconName } from '../icons'
-import { Ico, MODULOS, MODULOS_NOVOS, NavAbasContext, NavModulosContext, NovasAbasContext, ParaHojeContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
+import { Ico, MODULOS, MODULOS_NOVOS, NavAbasContext, NavModulosContext, NovasAbasContext, ParaHojeContext, RepaginadaContext, SinalAbrindo, moduloDoGrupo } from './_padrao/Navegacao'
 import { PaisagemNoite } from './hoje/PaisagemNoite'
 import { AvisoBanco } from './_banco/AvisoBanco'
 import { PaletaComandos } from './_comando/PaletaComandos'
@@ -16,7 +16,7 @@ import { AvisoLigacao } from './_ligacoes/AvisoLigacao'
 import type { LigacaoAgora } from '@/lib/proLaboreApi'
 import { telasApi, type PapelHoje, type VersaoTelas } from '@/lib/proLaboreApi'
 import { ABAS, GRUPOS, abaDaRota, type AbaAries } from '@/lib/abasAries'
-import { AREAS_NOVAS, ICONE_ABA, abaDaRotaComQuery, destinoDaRotaExtra, foraDoMenuNovo, grupoDaAba, menuNovoVisivel, rotuloBreadcrumb, somaPendentes, visivelDestino, visivelPara } from '@/lib/novasAbas'
+import { AREAS_NOVAS, DESTINO, ESCONDIDAS_REPAGINADA, ICONE_ABA, abaDaRotaComQuery, destinoDaRotaExtra, foraDoMenuNovo, grupoDaAba, menuNovoVisivel, rotuloBreadcrumb, somaPendentes, visivelDestino, visivelPara } from '@/lib/novasAbas'
 import { TelaPadrao, TelasContext } from './_padrao/Padrao'
 import { AtalhoAries } from './_padrao/PergunteChat'
 import { AriesUi } from './_ui/ui'
@@ -247,6 +247,8 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   // Novas abas (23/12): chave por usuário no servidor, padrão desligada. Só vale
   // na versão nova das telas e nunca para o SOCIAL_MEDIA (espaço próprio).
   const novasAbasAtiva = nova && !ehSM && telas?.novasAbas?.ativa === true
+  // Repaginada onda 1: só com as novas abas ligadas e só para quem a chave libera (dono).
+  const repaginadaAtiva = novasAbasAtiva && telas?.repaginada?.ativa === true
   const versaoTelas = telas?.versao
   useEffect(() => {
     if (!usuario || usuario.papel === 'SOCIAL_MEDIA' || !versaoTelas) return
@@ -367,7 +369,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   // Mesmo mapa resolvido por pessoa (lib/novasAbas): ramificação com pai
   // invisível é promovida a item do grupo — menu, faixa, órbita e busca iguais.
   const gruposNovos = novasAbasAtiva
-    ? menuNovoVisivel(papelHoje, acessos, isDono).map(g => ({
+    ? menuNovoVisivel(papelHoje, acessos, isDono, repaginadaAtiva).map(g => ({
         label: g.grupo as string | null,
         items: g.itens.map(i => ({ href: i.href, label: i.nome, icon: i.icone as NavIconName, modulo: i.modulo, chave: i.chave, subsNav: i.subs.map(sp => ({ href: sp.href, label: sp.nome, chave: sp.chave })) } as NavItem)),
       }))
@@ -626,6 +628,8 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
         // Novas abas: ramificação e tela fora do menu continuam acháveis na busca.
         ...(novasAbasAtiva ? itensVisiveis.flatMap(i => subpaginasDe(i.href).map(sp => ({ href: sp.href, label: sp.nome }))) : []),
         ...(novasAbasAtiva ? foraDoMenuNovo().filter(d => visivelDestino(d, papelHoje, acessos, isDono)).map(d => ({ href: d.href, label: d.nome })) : []),
+        // Repaginada: tela escondida do menu continua achável na busca (quem já tem acesso).
+        ...(repaginadaAtiva ? DESTINO.filter(d => ESCONDIDAS_REPAGINADA.has(d.chave) && visivelDestino(d, papelHoje, acessos, isDono)).map(d => ({ href: d.href, label: d.nome })) : []),
         ...paginasVisiveis.flatMap(p => (APELIDOS[p.href] ?? []).map(label => ({ href: p.href, label }))),
       ]} podeCrm={podeCrm} />
       <AvisoLigacao itens={ligacoesAgora} onMudou={() => setVersaoBarra(v => v + 1)} />
@@ -682,6 +686,14 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                 {erroNovasAbas && <span className="pl-novas-abas-erro" role="alert">{erroNovasAbas}</span>}
               </>
             )}
+            {novasAbasAtiva && telas?.repaginada?.podeAlternar && (
+              <button type="button" className="pl-btn pl-novas-abas-btn" data-repaginada={repaginadaAtiva ? 'ligada' : 'desligada'}
+                aria-pressed={repaginadaAtiva}
+                onClick={() => { void telasApi.alternarRepaginada(!repaginadaAtiva).then(v => setTelas(t => (t ? { ...t, repaginada: v.repaginada } : t))).catch(() => undefined) }}
+                title="Repaginada: menu enxuto e Hoje sem bloco vazio, só para você; desligar volta na hora">
+                {repaginadaAtiva ? 'Repaginada: ligada' : 'Repaginada: desligada'}
+              </button>
+            )}
             {paginasVisiveis.some(p => p.href === '/pro-labore/pergunte') && !pathname.startsWith('/pro-labore/pergunte') && (
               <Link href="/pro-labore/pergunte" className="pl-topo-agente" data-topo-pergunte>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg>
@@ -728,6 +740,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
                   ))}
                 </nav>
               )}
+              <RepaginadaContext.Provider value={repaginadaAtiva}>
               <NovasAbasContext.Provider value={novasAbasAtiva}>
               <NavModulosContext.Provider value={modulosVisiveis}>
               <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i), subs: subpaginasDe(i.href) })) }))}>
@@ -740,6 +753,7 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
               </NavAbasContext.Provider>
               </NavModulosContext.Provider>
               </NovasAbasContext.Provider>
+              </RepaginadaContext.Provider>
             </>
           )}
 
