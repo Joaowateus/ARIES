@@ -2,6 +2,7 @@
 // IA). O vendedor recebe só o que é dele; o dono recebe a loja inteira
 // (vendas, equipe, tráfego e financeiro), como já vê no painel.
 import { prisma } from './prisma'
+import { metaDoMes } from './metricas'
 import { type Intencao, saudacaoDoHorario, textoAjuda, variar } from './agenteConversa'
 import { responderPergunta, type AssistentePessoal } from './assistentePessoalDados'
 import { filaDoCopiloto } from './copilotoFila'
@@ -96,7 +97,7 @@ async function textoVendas(c: ContextoAgente, agora: Date): Promise<string> {
     prisma.parametroLiquidez.findUnique({ where: { usuarioId: c.usuarioId }, select: { metaFaturamentoAnual: true } }),
   ])
   const total = mes._sum.valorVenda ?? 0, antes = ant._sum.valorVenda ?? 0
-  const meta = param?.metaFaturamentoAnual ? param.metaFaturamentoAnual / 12 : 0
+  const meta = (await metaDoMes({ usuarioId: c.usuarioId })) ?? 0
   const diasNoMes = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, 0)).getUTCDate()
   const linhas = [
     `💰 *Vendas do mês* (até ${hoje.getUTCDate()}/${String(hoje.getUTCMonth() + 1).padStart(2, '0')})`,

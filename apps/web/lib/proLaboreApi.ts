@@ -3911,7 +3911,7 @@ export const telasApi = {
   equipeAtividades: (vendedorId: string) => request<Array<{ id: string; codigo: string | null; tipo: string; prazo: string; oQueFazer: string | null; leadId: string | null }>>(`/pro-labore/hoje/equipe/${vendedorId}/atividades`),
   acaoSupervisor: (corpo: { acao: 'REDISTRIBUIR' | 'REPRIORIZAR' | 'INTERVIR' | 'PLANO'; de?: string; para?: string; atividadeId?: string; prazo?: string; vendedorId?: string; texto?: string }) =>
     request<{ redistribuidas?: number; repriorizadas?: number; atividade?: { id: string; codigo: string | null } }>('/pro-labore/hoje/equipe/acao', { method: 'POST', body: JSON.stringify(corpo) }),
-  atividades: (pessoa?: string) => request<{ atrasadas: AtividadeLista[]; hoje: AtividadeLista[]; proximas: AtividadeLista[] }>(`/pro-labore/atividades/minhas${pessoa ? `?pessoa=${encodeURIComponent(pessoa)}` : ''}`),
+  atividades: (pessoa?: string) => request<{ atrasadas: AtividadeLista[]; hoje: AtividadeLista[]; proximas: AtividadeLista[]; totais?: { atrasadas: number; hoje: number; proximas: number; total: number; mostrando: number } }>(`/pro-labore/atividades/minhas${pessoa ? `?pessoa=${encodeURIComponent(pessoa)}` : ''}`),
   concluirAtividade: (id: string, resultado: string) => request<unknown>(`/pro-labore/atividades/${id}/concluir`, { method: 'POST', body: JSON.stringify({ resultado }) }),
   perguntar: (pergunta: string, anteriores: Array<{ pergunta: string; resposta: string }> = []) => request<RespostaAries>('/pro-labore/pergunte', { method: 'POST', body: JSON.stringify({ pergunta, anteriores }) }),
   historicoPerguntas: () => request<Array<{ id: string; pergunta: string; resposta: string; naoSabe: boolean; valores: NumeroResposta[]; criadoEm: string }>>('/pro-labore/pergunte/historico'),

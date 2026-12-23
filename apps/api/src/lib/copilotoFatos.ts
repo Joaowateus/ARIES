@@ -7,6 +7,7 @@
 // Dinheiro nunca sai daqui como valor: vendas vão em quantidade e a meta em
 // percentual atingido.
 import { prisma } from './prisma'
+import { metaDoMes } from './metricas'
 import { diaBrasilia, inicioDoDiaBrasilia } from './socialMediaSync'
 import { COMPETENCIAS, type Competencia } from './copilotoCompetencias'
 
@@ -187,7 +188,7 @@ export async function coletarFatos(usuarioId: string, pessoa: string, agora = ne
     prisma.parametroLiquidez.findUnique({ where: { usuarioId }, select: { metaMensalPadrao: true, metaFaturamentoAnual: true } }),
     esc.vendedorIds ? prisma.vendedor.findUnique({ where: { id: esc.vendedorIds[0] }, select: { metaMensal: true } }) : null,
   ])
-  const meta = esc.vendedorIds ? (vendInfo?.metaMensal ?? param?.metaMensalPadrao ?? 0) : (param ? param.metaFaturamentoAnual / 12 : 0)
+  const meta = esc.vendedorIds ? (vendInfo?.metaMensal ?? param?.metaMensalPadrao ?? 0) : ((await metaDoMes({ usuarioId })) ?? 0)
   const somaMes = vendasMes.reduce((s, v) => s + v.valorVenda, 0)
 
   // Agenda: previstas x concluídas nos últimos 7 dias, e as de hoje em aberto.

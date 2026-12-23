@@ -138,7 +138,7 @@ export function gerarDiagnosticos(d: DadosCentral, extras: { acoesAtrasadas: num
         hipoteses: ['Criativo ou público com desempenho em queda.', 'Leads da plataforma que não chegam ao CRM.', 'Concorrência maior no leilão.'],
         confianca: d.resumo.leadsMes >= c.amostraMinima ? 'MEDIA' : 'BAIXA', impacto: { vendas: null, faturamento: null, texto: 'Com o mesmo orçamento, entram menos leads do que a meta pede.' },
         acao: 'Comparar o CPL por campanha e criativo antes de mexer em orçamento; só realocar com amostra suficiente.',
-        indicador: { chave: 'cpl_mes', nome: 'CPL do mês (CRM)', atual: arred(d.resumo.cplMes), meta: arred(max), melhorQuando: 'MENOR', unidade: 'BRL' }, peso: d.resumo.cplMes - max,
+        indicador: { chave: 'cpl_mes', nome: 'Custo por lead de tráfego (mês)', atual: arred(d.resumo.cplMes), meta: arred(max), melhorQuando: 'MENOR', unidade: 'BRL' }, peso: d.resumo.cplMes - max,
       })
     }
   }
@@ -294,7 +294,7 @@ export const INDICADORES_ACAO: Array<{ chave: string; nome: string; melhorQuando
   { chave: 'faturamento_mes', nome: 'Faturamento do mês', melhorQuando: 'MAIOR', unidade: 'BRL' },
   ...PASSAGENS.map(([de, para], i) => ({ chave: `conv:${i}`, nome: `Conversão ${NOME_ETAPA[de]} → ${NOME_ETAPA[para]}`, melhorQuando: 'MAIOR' as const, unidade: 'PCT' as const })),
   { chave: 'leads_mes', nome: 'Leads no mês', melhorQuando: 'MAIOR', unidade: 'NUM' },
-  { chave: 'cpl_mes', nome: 'CPL do mês (CRM)', melhorQuando: 'MENOR', unidade: 'BRL' },
+  { chave: 'cpl_mes', nome: 'Custo por lead de tráfego (mês)', melhorQuando: 'MENOR', unidade: 'BRL' },
   { chave: 'custo_venda', nome: 'Custo de marketing por venda', melhorQuando: 'MENOR', unidade: 'BRL' },
   { chave: 'qualidade_trafego', nome: 'Leads de tráfego que chegam à negociação', melhorQuando: 'MAIOR', unidade: 'PCT' },
   { chave: 'sem_abordar', nome: 'Leads novos sem abordagem', melhorQuando: 'MENOR', unidade: 'NUM' },
@@ -330,7 +330,7 @@ export function scorecards(d: DadosCentral, diags: Diagnostico[], acoes: { abert
       departamento: 'TRAFEGO', nome: 'Tráfego', controla: 'Orçamento, eficiência de mídia, volume e qualidade dos leads de anúncio.', diagnosticos: conta('TRAFEGO'),
       linhas: [
         { nome: 'Investimento no mês', valor: brl(t.ritmo.gastoMes), meta: `${brl(t.ritmo.orcamentoProporcional)} proporcionais`, status: st(t.ritmo.pct == null ? null : t.ritmo.pct * 100 <= d.premissas.criterios.ritmoInvestimentoAltoPct) },
-        { nome: 'CPL do mês (CRM)', valor: brl(d.resumo.cplMes), meta: d.metas.cplMaximo?.comConversaoAtual != null ? `até ${brl(d.metas.cplMaximo.comConversaoAtual)}` : null, status: st(d.resumo.cplMes == null || d.metas.cplMaximo?.comConversaoAtual == null ? null : d.resumo.cplMes <= d.metas.cplMaximo.comConversaoAtual) },
+        { nome: 'Custo por lead de tráfego (mês)', valor: brl(d.resumo.cplMes), meta: d.metas.cplMaximo?.comConversaoAtual != null ? `até ${brl(d.metas.cplMaximo.comConversaoAtual)}` : null, status: st(d.resumo.cplMes == null || d.metas.cplMaximo?.comConversaoAtual == null ? null : d.resumo.cplMes <= d.metas.cplMaximo.comConversaoAtual) },
         { nome: 'Leads de tráfego no período (CRM)', valor: String(t.crm.leadsTrafego), meta: null, status: 'INFO' },
         { nome: 'Leads de tráfego que chegam à negociação', valor: p1(t.qualidade.trafego.taxaNegociacao), meta: t.qualidade.outros.taxaNegociacao != null ? `${p1(t.qualidade.outros.taxaNegociacao)} nos demais` : null, status: st(t.qualidade.trafego.taxaNegociacao == null || t.qualidade.outros.taxaNegociacao == null ? null : t.qualidade.trafego.taxaNegociacao >= t.qualidade.outros.taxaNegociacao - 0.05) },
         { nome: 'Custo por venda atribuída ao tráfego', valor: brl(t.atribuicao.custoPorVenda), meta: d.premissas.tetoCustoMarketingVenda != null ? `até ${brl(d.premissas.tetoCustoMarketingVenda)}` : null, status: st(t.atribuicao.custoPorVenda == null || d.premissas.tetoCustoMarketingVenda == null ? null : t.atribuicao.custoPorVenda <= d.premissas.tetoCustoMarketingVenda), nota: 'Atribuição pelo canal do lead no CRM.' },

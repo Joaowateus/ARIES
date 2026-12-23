@@ -22,7 +22,8 @@ export function fmtValor(v: number | null | undefined, unidade: string): string 
   const n = (x: number, c = 1) => x.toLocaleString('pt-BR', { maximumFractionDigits: c })
   if (unidade === 'BRL') return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
   if (unidade === 'PCT') return `${n(v, Math.abs(v) < 10 ? 2 : 1)}%`
-  if (unidade === 'MIN') return v < 60 ? `${n(v, 0)} min` : `${n(v / 60)} h`
+  // Números oficiais · item 1: espera longa em dias (antes saía "18.849 min" ou "314 h").
+  if (unidade === 'MIN') return v < 60 ? `${n(v, 0)} min` : v < 1440 ? `${n(v / 60)} h` : `${n(v / 1440)} dias`
   if (unidade === 'DIAS') return `${n(v)} d`
   if (unidade === 'X') return `${n(v, 2)}x`
   return n(v)
@@ -87,7 +88,7 @@ export function subDoNumero(n: NumeroHoje): string {
   const d = n.detalhe as { maiorEsperaMin?: number; alemDoNormal?: number; motivo?: string; texto?: string } | null
   // PDF 06 · correção 10: o número diz o que conta, na mesma unidade da fila ("9 vendas aguardando pagamento").
   if (d?.texto) partes.push(d.texto)
-  if (d?.maiorEsperaMin) partes.push(`maior espera ${fmtValor(d.maiorEsperaMin, 'MIN')}`)
+  if (d?.maiorEsperaMin) partes.push(`a mais antiga esperando há ${fmtValor(d.maiorEsperaMin, 'MIN')}`)
   if (d?.alemDoNormal) partes.push(`${d.alemDoNormal} além do normal`)
   if (d?.motivo && n.valor == null) partes.push(d.motivo)
   // PDF 06 · correção 11: a comparação por extenso.

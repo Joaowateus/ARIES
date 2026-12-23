@@ -974,7 +974,11 @@ export async function insightsPorAnuncio(usuarioId: string, p: Periodo) {
   return rs.map(r => ({ adId: r.adId, adNome: r.adNome, campanha: r.campanha, impressoes: num(r.impressoes), alcance: num(r.alcance), cliques: num(r.cliques) }))
 }
 
-/** Meta de faturamento do mês: a do vendedor (ou o padrão da conta) no escopo pessoal; a da operação (anual ÷ 12) no da loja. */
+/**
+ * Meta OFICIAL de faturamento do mês (números oficiais · item 1). Uma fonte só para todas as telas:
+ * - pessoa: a meta do vendedor (ou o padrão da conta);
+ * - loja: a meta mensal de Metas e premissas (Inteligência, com auditoria). Sem planejamento salvo, a anual ÷ 12.
+ */
 export async function metaDoMes(e: Pick<Escopo, 'usuarioId' | 'vendedorId'>): Promise<number | null> {
   const p = await prisma.parametroLiquidez.findUnique({ where: { usuarioId: e.usuarioId }, select: { metaFaturamentoAnual: true, metaMensalPadrao: true } })
   if (e.vendedorId) {
@@ -982,6 +986,8 @@ export async function metaDoMes(e: Pick<Escopo, 'usuarioId' | 'vendedorId'>): Pr
     const m = v?.metaMensal ?? p?.metaMensalPadrao ?? null
     return m && m > 0 ? m : null
   }
+  const plan = await prisma.intelPlanejamento.findUnique({ where: { usuarioId: e.usuarioId }, select: { metaFaturamentoMensal: true } })
+  if (plan?.metaFaturamentoMensal && plan.metaFaturamentoMensal > 0) return r2(plan.metaFaturamentoMensal)
   const m = (p?.metaFaturamentoAnual ?? 0) / 12
   return m > 0 ? r2(m) : null
 }

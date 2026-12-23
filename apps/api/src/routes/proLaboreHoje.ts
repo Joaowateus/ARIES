@@ -158,8 +158,15 @@ router.get('/atividades/minhas', requireProLaboreAuth, async (req: Request, res:
   const filtro = typeof req.query.pessoa === 'string' && req.query.pessoa ? req.query.pessoa : null
   const responsavel = gestao ? (filtro && filtro !== 'TODOS' ? filtro : filtro === 'TODOS' ? undefined : pessoa.vendedorId ?? undefined) : pessoa.vendedorId ?? '__nenhum__'
   const agora = new Date(), inicioHoje = new Date(`${hojeBrt(agora)}T03:00:00.000Z`), fimHoje = new Date(inicioHoje.getTime() + 86_400_000)
+  const base = { usuarioId: pessoa.usuarioId, status: 'PENDENTE' as const, ...(responsavel !== undefined ? { responsavelId: responsavel } : {}) }
+  // Números oficiais · item 1: a lista mostra até 400, mas os totais contam tudo (antes a tela dizia 400 quando eram 527).
+  const [totAtrasadas, totHoje, totProximas] = await Promise.all([
+    prisma.atividade.count({ where: { ...base, prazo: { lt: agora } } }),
+    prisma.atividade.count({ where: { ...base, prazo: { gte: agora, lt: fimHoje } } }),
+    prisma.atividade.count({ where: { ...base, prazo: { gte: fimHoje, lt: new Date(agora.getTime() + 7 * 86_400_000) } } }),
+  ])
   const lista = await prisma.atividade.findMany({
-    where: { usuarioId: pessoa.usuarioId, status: 'PENDENTE', ...(responsavel !== undefined ? { responsavelId: responsavel } : {}), prazo: { lt: new Date(agora.getTime() + 7 * 86_400_000) } },
+    where: { ...base, prazo: { lt: new Date(agora.getTime() + 7 * 86_400_000) } },
     orderBy: { prazo: 'asc' }, take: 400,
     select: { id: true, codigo: true, tipo: true, origemTipo: true, origemId: true, prazo: true, canal: true, oQueFazer: true, leadId: true, responsavelId: true, registroTabela: true },
   })
@@ -175,6 +182,7 @@ router.get('/atividades/minhas', requireProLaboreAuth, async (req: Request, res:
     atrasadas: lista.filter(a => a.prazo < agora).map(item),
     hoje: lista.filter(a => a.prazo >= agora && a.prazo < fimHoje).map(item),
     proximas: lista.filter(a => a.prazo >= fimHoje).map(item),
+    totais: { atrasadas: totAtrasadas, hoje: totHoje, proximas: totProximas, total: totAtrasadas + totHoje + totProximas, mostrando: lista.length },
   })
 })
 router.post('/atividades/:id/concluir', requireProLaboreAuth, async (req: Request, res: Response) => {

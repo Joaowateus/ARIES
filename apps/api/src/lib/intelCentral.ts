@@ -10,6 +10,7 @@
 // - Social Media: analisarContaSocialMedia (a mesma análise da aba) e as pautas.
 // - Vendas, Financeiro (lançamentos), Equipe (Copiloto), Estoque (Social Media).
 import { prisma } from './prisma'
+import { calcular } from './metricas'
 import { diaBrasilia } from './socialMediaSync'
 import { somar, derivadas } from './trafegoAnalytics'
 import { gastoPorDia } from './gastoAnuncios'
@@ -168,6 +169,7 @@ export async function montarCentral(usuarioId: string, periodo: { inicio: string
   const projecao = projetarMes(vendasN, cal, { vendas: vendas14, diasUteis: recenteUteis })
   const faturamentoMesAnt = vendasMesAnt.reduce((s, v) => s + v.valorVenda, 0)
   const leadsMesBR = leads.filter(l => l.criadoEm >= inicioMesBR && l.criadoEm < pFim).length
+  const cplOficialMes = (await calcular('custo_por_lead', { usuarioId, papel: 'DONO' }, { inicio: `${mes}-01`, fim })).valor ?? null
   const ctRef = conversaoTotal(convRef)
   const ctMetas = conversaoTotal(metasConv)
   const leadsNecRef = leadsNecessarios(metaVendasN, ctRef)
@@ -317,7 +319,8 @@ export async function montarCentral(usuarioId: string, periodo: { inicio: string
       vendas: { meta: metaVendasN, realizado: vendasN, previstasBase: projecao.base, falta: vendasFaltam, ticketReal },
       investimento: acesso.verInvestimento ? { orcamento: plan.orcamentoMarketing, realizado: investimentoMes, disponivel: orcDisponivel, proporcional: arred(orcProporcional), fonte: fonteInvestimento } : null,
       leadsMes: leadsMesBR,
-      cplMes: acesso.verInvestimento ? cpl(investimentoMes, leadsMesBR) : null,
+      // Números oficiais · item 1: o mesmo custo por lead do Painel e do Tráfego (gasto ÷ leads de tráfego do mês).
+      cplMes: acesso.verInvestimento ? cplOficialMes : null,
       custoMarketingPorVenda: acesso.verInvestimento ? custoVendaMes : null,
       conversaoTotalRef: ctRef,
       atingimentoPrevisto: atingimento(projecao.base, metaVendasN),

@@ -171,7 +171,8 @@ export function formatar(v: number | null, unidade: string): string {
   const n = (x: number, c = 1) => x.toLocaleString('pt-BR', { maximumFractionDigits: c })
   if (unidade === 'BRL') return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
   if (unidade === 'PCT') return `${n(v)}%`
-  if (unidade === 'MIN') return v < 60 ? `${n(v, 0)} min` : `${n(v / 60)} h`
+  // Números oficiais · item 1: espera longa em dias (antes saía "18.849 min" ou "314 h").
+  if (unidade === 'MIN') return v < 60 ? `${n(v, 0)} min` : v < 1440 ? `${n(v / 60)} h` : `${n(v / 1440)} dias`
   if (unidade === 'DIAS') return `${n(v)} dias`
   if (unidade === 'X') return `${n(v, 2)}x`
   return n(v)
