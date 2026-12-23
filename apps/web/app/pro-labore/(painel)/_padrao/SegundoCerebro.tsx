@@ -4,23 +4,24 @@
 // da órbita, sem mudar layout, paleta nem navegação. Partículas brancas (conhecimento bruto) saem de cada área
 // para a esfera e as douradas (conhecimento melhorado) voltam, sem setas. A busca é a da Central de Conhecimento,
 // já filtrada pelo papel no servidor e com R$, CPF e nascimento mascarados; sem resultado, diz que não sabe.
-// Chave liga/desliga: NEXT_PUBLIC_SEGUNDO_CEREBRO=1 liga para todos; ?cerebro=1 ou ?cerebro=0 vale só neste
-// navegador (para revisar sem ligar em produção). Desligar = voltar à visão geral de antes, sem deploy de código.
+// Chave liga/desliga das FUNÇÕES do centro (pulsos, busca, painel): padrão ligado
+// desde 23/12/2026 por ordem do João. Rollback sem deploy de código:
+// NEXT_PUBLIC_SEGUNDO_CEREBRO=0 no ambiente ou ?cerebro=0 nesta URL. A esfera e
+// a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, type ResultadoCentral } from '@/lib/proLaboreApi'
+import { centralApi, proLaboreApi, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
   // A variável do ambiente manda (rollback de verdade): ?cerebro=1/0 vale só
   // nesta URL, sem salvar preferência no navegador que sobreviva ao desligar.
-  const ambiente = process.env.NEXT_PUBLIC_SEGUNDO_CEREBRO === '1'
+  let q: string | null = null
   try {
     localStorage.removeItem('pl_segundo_cerebro')
-    const q = new URLSearchParams(window.location.search).get('cerebro')
-    if (q === '1') return true
-    if (q === '0') return false
+    q = new URLSearchParams(window.location.search).get('cerebro')
   } catch { /* sem acesso à URL: vale a chave do ambiente */ }
-  return ambiente
+  return chaveCerebro(process.env.NEXT_PUBLIC_SEGUNDO_CEREBRO, q)
 }
 const semAssinatura = () => () => undefined
 
@@ -137,6 +138,196 @@ export function BuscaCerebro() {
             ))}
           </ul>
         ))}
+    </div>
+  )
+}
+
+export interface AreaChecagem { chave: string; nome: string; cor: string; telas: number; pendentes: number }
+
+interface ItemChecagem { chave: string; nome: string; detalhe: string; estado: EstadoChecagem; cor?: string }
+
+/**
+ * Painel do centro (clique na esfera, 23/12 — funções dos 3 reels reunidas):
+ * 1. Checagem viva um a um: áreas em órbita pelo selo de fonte única e fontes
+ *    da Central de Conhecimento pela saúde real (centralApi.saude), com
+ *    estado final honesto. Sem dado = "não conferido", nunca verde falso.
+ * 2. Memória compartilhada: aprendizados da Central Ultron com fonte, papel
+ *    e aprovação — branco aguardando, dourado só aprovado (aprovar aqui
+ *    quando a pessoa pode). Certo/errado: respostas erradas e perguntas sem
+ *    resposta da saúde da Central, declaradas.
+ * 3. Captura rápida: vira nota branca com fonte/data e relações candidatas
+ *    da busca citada; relação/melhoria dourada só com prova/aprovação.
+ * 4. Estatísticas de fonte única: números do topo da Central, com detalhe;
+ *    divergência aparece marcada, nunca somada por cima.
+ * Departamentos/agentes novos NÃO nascem aqui: entram um a um depois, por
+ * ordem do João — o painel só mostra o que já existe.
+ */
+export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
+  areas: AreaChecagem[]
+  aoAbrirRamos: () => void
+  aoFechar: () => void
+}) {
+  const [saude, setSaude] = useState<SaudeCentral | null>(null)
+  const [topo, setTopo] = useState<TopoCentral | null>(null)
+  const [aprendizados, setAprendizados] = useState<CentralUltronAprendizado[] | null>(null)
+  const [erros, setErros] = useState<string[]>([])
+  const [revelados, setRevelados] = useState(0)
+  const [captura, setCaptura] = useState('')
+  const [capturada, setCapturada] = useState<{ texto: string; em: string; relacoes: ResultadoCentral[] } | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [erroCaptura, setErroCaptura] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    const falhas: string[] = []
+    Promise.allSettled([centralApi.saude(), centralApi.topo(), proLaboreApi.centralUltron.painel()]).then(([a, b, c]) => {
+      if (!vivo) return
+      if (a.status === 'fulfilled') setSaude(a.value); else falhas.push('saúde das fontes')
+      if (b.status === 'fulfilled') setTopo(b.value); else falhas.push('estatísticas da Central')
+      if (c.status === 'fulfilled') setAprendizados(c.value.aprendizados); else falhas.push('memória compartilhada')
+      setErros(falhas)
+    })
+    return () => { vivo = false }
+  }, [])
+
+  const itens: ItemChecagem[] = [
+    ...areas.map((a): ItemChecagem => ({
+      chave: `area-${a.chave}`, nome: a.nome, cor: a.cor, estado: estadoDaArea(a.pendentes),
+      detalhe: `${a.telas} ${a.telas === 1 ? 'tela' : 'telas'} · ${a.pendentes > 0 ? `${a.pendentes} ${a.pendentes === 1 ? 'pendência' : 'pendências'} (selo do menu)` : 'sem pendência no selo do menu'}`,
+    })),
+    ...(saude ? saude.fontes.map((f): ItemChecagem => ({
+      chave: `fonte-${f.chave}`, nome: f.nome, estado: estadoDaFonte(f.situacao),
+      detalhe: `fonte da Central${f.ultimaAtualizacaoEm ? ` · atualizada ${new Date(f.ultimaAtualizacaoEm).toLocaleString('pt-BR')}` : ' · sem atualização registrada'}${f.pendentes > 0 ? ` · ${f.pendentes} pendentes` : ''}`,
+    })) : erros.includes('saúde das fontes')
+      ? [{ chave: 'fontes-erro', nome: 'Fontes da Central', estado: 'nao-conferido' as EstadoChecagem, detalhe: 'não foi possível conferir agora' }]
+      : [{ chave: 'fontes-carregando', nome: 'Fontes da Central', estado: 'nao-conferido' as EstadoChecagem, detalhe: 'conferindo…' }]),
+  ]
+  const resumo = resumirChecagem(itens.map(i => i.estado))
+  const checagemPronta = revelados >= itens.length && (saude !== null || erros.includes('saúde das fontes'))
+
+  // Checagem um a um (reel 1): revela em sequência; reduzir movimento = direto.
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setRevelados(itens.length); return }
+    setRevelados(0)
+    const t = setInterval(() => setRevelados(r => {
+      if (r >= itens.length) { clearInterval(t); return r }
+      return r + 1
+    }), 170)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itens.length, saude !== null])
+
+  async function capturar(e: React.FormEvent) {
+    e.preventDefault()
+    const texto = captura.trim()
+    if (texto.length < 3 || salvando) return
+    setSalvando(true); setErroCaptura(null)
+    try {
+      const nota = await proLaboreApi.notas.criar({ titulo: texto.slice(0, 80), conteudo: texto, categoria: 'IDEIA' })
+      let relacoes: ResultadoCentral[] = []
+      try {
+        const busca = await centralApi.buscar(texto.split(/\s+/).slice(0, 6).join(' '), { mascarar: true })
+        relacoes = busca.grupos.flatMap(g => g.itens).filter(i => !i.link.includes(nota.id)).slice(0, 4)
+      } catch { /* relação candidata é apoio; a captura já está salva */ }
+      setCapturada({ texto, em: nota.criadoEm, relacoes })
+      setCaptura('')
+    } catch (x) {
+      setErroCaptura(x instanceof Error ? x.message : 'Não foi possível guardar agora')
+    } finally { setSalvando(false) }
+  }
+
+  async function aprovar(id: string) {
+    try {
+      const atualizado = await proLaboreApi.centralUltron.aprovarAprendizado(id)
+      setAprendizados(lista => lista?.map(a => a.id === id ? atualizado : a) ?? lista)
+    } catch { /* sem aprovação silenciosa: o item continua branco */ }
+  }
+
+  const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
+  return (
+    <div className="ar-ck-painel-centro" data-painel-centro role="region" aria-label="Segundo Cérebro: checagem, memória e captura">
+      <header>
+        <b>Segundo Cérebro</b>
+        <span>checagem viva · memória compartilhada · captura</span>
+        <button type="button" onClick={aoAbrirRamos}>Ramificações do Cérebro</button>
+        <button type="button" onClick={aoFechar} aria-label="Fechar painel do centro">Fechar</button>
+      </header>
+
+      <section aria-label="Checagem do sistema">
+        <h3>Checagem do sistema <small>áreas pelo selo do menu · fontes pela saúde da Central</small></h3>
+        <ul className="ar-ck-checagem">
+          {itens.slice(0, revelados).map(i => (
+            <li key={i.chave} data-estado={i.estado}>
+              <i aria-hidden style={i.cor ? { background: i.cor } : undefined} />
+              <b>{i.nome}</b><span>{i.detalhe}</span>
+              <em>{ROTULO_ESTADO[i.estado]}</em>
+            </li>
+          ))}
+        </ul>
+        <p className="ar-ck-checagem-final" role="status">
+          {checagemPronta ? resumo.frase : `Conferindo um a um… ${Math.min(revelados, itens.length)} de ${itens.length}`}
+          {saude && saude.divergencias.length > 0 && <> · <b>{saude.divergencias.length} divergência(s) marcada(s) na Central</b></>}
+        </p>
+      </section>
+
+      <section aria-label="Memória compartilhada">
+        <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>
+        {aprendizados === null
+          ? <p className="ar-ck-vazio">{erros.includes('memória compartilhada') ? 'Não foi possível ler a memória agora.' : 'Lendo a memória…'}</p>
+          : aprendizados.length === 0
+            ? <p className="ar-ck-vazio">Nenhum aprendizado registrado ainda.</p>
+            : (
+              <ul className="ar-ck-memoria">
+                {aprendizados.slice(0, 6).map(a => (
+                  <li key={a.id} data-dourado={aprendizadoDourado(a.status) || undefined}>
+                    <i aria-hidden />
+                    <span><b>{a.titulo}</b><small>{rotuloAprendizado(a.status)} · {a.autorNome} ({a.autorPapel}) · {a.categoria} · {dataCurta(a.criadoEm)}</small></span>
+                    {a.podeAprovar && !aprendizadoDourado(a.status) && <button type="button" onClick={() => aprovar(a.id)}>Aprovar</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+        {saude && (
+          <p className="ar-ck-vazio">
+            Aprender com o erro: {saude.respostasErradas.length} resposta(s) marcada(s) errada(s) e {saude.perguntasSemResposta.length} pergunta(s) sem resposta na Central — é daí que o centro aprende o que não repetir.
+          </p>
+        )}
+      </section>
+
+      <section aria-label="Captura rápida">
+        <h3>Captura rápida <small>vira partícula branca com fonte e data</small></h3>
+        <form className="ar-ck-captura" onSubmit={capturar}>
+          <input value={captura} onChange={e => setCaptura(e.target.value)} placeholder="Guardar ideia, projeto ou aprendizado…" aria-label="Captura rápida para o Segundo Cérebro" maxLength={500} />
+          <button type="submit" disabled={salvando || captura.trim().length < 3}>{salvando ? 'Guardando…' : 'Guardar'}</button>
+        </form>
+        {erroCaptura && <p className="ar-ck-vazio" role="status">{erroCaptura}</p>}
+        {capturada && (
+          <div className="ar-ck-capturada" role="status">
+            <p><i aria-hidden /> <b>Branco guardado:</b> “{capturada.texto}” <small>fonte: captura rápida · {new Date(capturada.em).toLocaleString('pt-BR')} · aguarda consolidação/aprovação para virar dourado</small></p>
+            {capturada.relacoes.length > 0
+              ? <ul>{capturada.relacoes.map(r => <li key={r.id}>relação candidata: <Link href={r.link}>{r.titulo}</Link> <small>({r.fonteNome})</small></li>)}</ul>
+              : <p className="ar-ck-vazio">Nenhuma relação candidata encontrada no que você pode ver.</p>}
+          </div>
+        )}
+      </section>
+
+      <section aria-label="Estatísticas">
+        <h3>Estatísticas <small>fonte única: topo da Central de Conhecimento</small></h3>
+        {topo === null
+          ? <p className="ar-ck-vazio">{erros.includes('estatísticas da Central') ? 'Não foi possível ler as estatísticas agora.' : 'Lendo…'}</p>
+          : topo.numeros.length === 0
+            ? <p className="ar-ck-vazio">Sem números publicados para o seu papel.</p>
+            : (
+              <ul className="ar-ck-stats">
+                {topo.numeros.map(n => (
+                  <li key={n.chave}><b>{n.unidade === 'PCT' ? `${n.valor}%` : n.valor}</b><span>{n.nome}</span><small>{n.detalhe}</small></li>
+                ))}
+              </ul>
+            )}
+        {saude && <p className="ar-ck-vazio">Cobertura do índice da Central: {saude.cobertura}%{saude.pendentes > 0 ? ` · ${saude.pendentes} pendentes de indexação` : ''}.</p>}
+      </section>
+
+      <footer>Próximo passo, um a um: departamentos, ramificações e agentes ao redor do centro — só o que já existe aparece aqui; nada novo é fingido.</footer>
     </div>
   )
 }
