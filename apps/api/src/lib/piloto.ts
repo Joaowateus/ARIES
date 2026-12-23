@@ -2,8 +2,10 @@
 // supervisor, um SDR e um vendedor (escolhidos pelo dono). Quem não está no
 // piloto continua nas telas atuais. Depois da liberação do dono, registrada,
 // vale para todos e as telas antigas são desligadas.
+import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import type { PapelHoje } from './papelHoje'
+import { chavePreferencia, comNovasAbas, estadoNovasAbas, type EstadoNovasAbas } from './novasAbasRegras'
 
 export type Versao = 'NOVA' | 'ATUAL'
 
@@ -71,4 +73,29 @@ export async function liberarParaTodos(usuarioId: string, justificativa: string,
   await prisma.parametroHistorico.create({ data: { usuarioId, nome: 'telasNovasParaTodos', valorAnterior: antes?.telasNovasParaTodosEm ? 1 : 0, valorNovo: 1, origem: 'MANUAL', justificativa, autorId } })
   await prisma.pilotoParticipante.updateMany({ where: { usuarioId, fim: null }, data: { fim: agora, auditoriaAutor: `USUARIO|${autorId}|DONO|piloto-liberado` } })
   return agora
+}
+
+/** Novas abas (23/12): estado da chave desta pessoa (padrão desligada). */
+export async function novasAbasDaPessoa(usuarioId: string, pessoaId: string, papel: PapelHoje, vendedorId: string | null): Promise<EstadoNovasAbas> {
+  const [linha, pref] = await Promise.all([
+    prisma.pilotoParticipante.findUnique({ where: { usuarioId_pessoaId: { usuarioId, pessoaId } }, select: { fim: true } }),
+    prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chavePreferencia(usuarioId, papel, vendedorId) }, select: { dados: true } }),
+  ])
+  const dados = (pref?.dados ?? {}) as Record<string, unknown>
+  return estadoNovasAbas(papel, !!linha && !linha.fim, dados.novasAbas)
+}
+
+/** Liga/desliga as novas abas só para a própria pessoa; vale na mesma sessão. */
+export async function alternarNovasAbas(usuarioId: string, pessoaId: string, papel: PapelHoje, vendedorId: string | null, ativa: boolean): Promise<EstadoNovasAbas> {
+  const atual = await novasAbasDaPessoa(usuarioId, pessoaId, papel, vendedorId)
+  if (!atual.podeAlternar) throw new Error('As novas abas só podem ser ligadas pelo dono ou por quem está no piloto')
+  const chave = chavePreferencia(usuarioId, papel, vendedorId)
+  const pref = await prisma.preferenciaProLabore.findUnique({ where: { usuarioId_pessoa: chave }, select: { dados: true } })
+  const dados = comNovasAbas((pref?.dados ?? {}) as Record<string, unknown>, ativa)
+  await prisma.preferenciaProLabore.upsert({
+    where: { usuarioId_pessoa: chave },
+    create: { ...chave, dados: dados as Prisma.InputJsonValue },
+    update: { dados: dados as Prisma.InputJsonValue },
+  })
+  return novasAbasDaPessoa(usuarioId, pessoaId, papel, vendedorId)
 }

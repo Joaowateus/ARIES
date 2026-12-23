@@ -8,7 +8,7 @@ import { prisma } from '../lib/prisma'
 import { requireProLaboreAuth, requireDono, requireDonoOuSupervisor } from '../middleware/authProLabore'
 import { papelDoUsuario, NOME_PAPEL } from '../lib/papelHoje'
 import { CONFIG_PADRAO, ErroHoje, acaoDoSupervisor, configDoPapel, filaDoHoje, lenteDaAba, nomeDoGrupo, numerosDoHoje, painelDoDono, quadroDaEquipe, type Pessoa } from '../lib/hoje'
-import { alternarVersao, definirParticipante, liberarParaTodos, participantes, versaoDasTelas } from '../lib/piloto'
+import { alternarNovasAbas, alternarVersao, definirParticipante, liberarParaTodos, novasAbasDaPessoa, participantes, versaoDasTelas } from '../lib/piloto'
 import { ErroRec, aceitar, concluirAtividade, descartar } from '../lib/recomendacoes'
 import { hojeBrt } from '../lib/metricas'
 import { criarAcao, envioSeguro } from '../lib/pergunte'
@@ -229,7 +229,19 @@ router.get('/uso/resumo', requireProLaboreAuth, requireDono, async (req: Request
 // --- Piloto ---
 router.get('/telas/versao', requireProLaboreAuth, async (req: Request, res: Response) => {
   const pessoa = pessoaDe(req)
-  res.json({ ...(await versaoDasTelas(pessoa.usuarioId, pessoa.id, pessoa.papel)), papel: pessoa.papel, nomePapel: NOME_PAPEL[pessoa.papel] })
+  const [versao, novasAbas] = await Promise.all([
+    versaoDasTelas(pessoa.usuarioId, pessoa.id, pessoa.papel),
+    novasAbasDaPessoa(pessoa.usuarioId, pessoa.id, pessoa.papel, pessoa.vendedorId),
+  ])
+  res.json({ ...versao, novasAbas, papel: pessoa.papel, nomePapel: NOME_PAPEL[pessoa.papel] })
+})
+// Novas abas (23/12): chave por usuário, padrão desligada; desligar vale na
+// mesma sessão (rollback sem redeploy). Só dono/piloto liga, e só para si.
+router.post('/telas/novas-abas', requireProLaboreAuth, async (req: Request, res: Response) => {
+  const pessoa = pessoaDe(req)
+  const ativa = req.body?.ativa === true
+  try { res.json({ novasAbas: await alternarNovasAbas(pessoa.usuarioId, pessoa.id, pessoa.papel, pessoa.vendedorId, ativa) }) }
+  catch (e) { res.status(403).json({ error: e instanceof Error ? e.message : 'Sem permissão' }) }
 })
 router.post('/telas/versao', requireProLaboreAuth, async (req: Request, res: Response) => {
   const pessoa = pessoaDe(req)
