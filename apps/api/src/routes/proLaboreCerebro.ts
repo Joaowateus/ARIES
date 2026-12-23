@@ -3,7 +3,7 @@
 // o servidor filtra; a tela nunca recebe o que a pessoa não pode ver.
 import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
-import { ESTADOS, TIPOS, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
+import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -22,6 +22,15 @@ router.get('/cerebro/memoria/:id', ...baseSessao, async (req: Request, res: Resp
   const a = await lerAfirmacao(c.usuarioId, c.papel, c.pessoa, String(req.params.id))
   if (!a) { res.status(404).json({ error: 'Não encontrada' }); return }
   res.json(a)
+})
+
+// Fase 2: o dono aprova ou rejeita uma ficha de conhecimento externo (nada é apagado; tudo vira versão).
+router.post('/cerebro/memoria/:id/decidir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const decisao = req.body?.decisao
+  if (decisao !== 'APROVAR' && decisao !== 'REJEITAR') { res.status(400).json({ error: 'Decisão deve ser APROVAR ou REJEITAR' }); return }
+  try { res.json(await decidirAfirmacao(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao, texto(req.body?.motivo, 300))) }
+  catch (e) { if (e instanceof ErroCerebro) { res.status(e.status).json({ error: e.message }); return } throw e }
 })
 
 // Só o dono pede a sincronização na hora (a rotina da hora já faz sozinha).

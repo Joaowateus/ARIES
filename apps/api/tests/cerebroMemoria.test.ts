@@ -65,3 +65,32 @@ test('permissão: mesma regra dos aprendizados da Central Ultron', () => {
   assert.equal(podeVerAfirmacao('DONO', 'EQUIPE', privadaDoDono), true)
   assert.equal(podeVerAfirmacao('VENDEDOR', 'v1', { ...pendente, pessoaAutor: 'v1' }), true) // o autor vê o próprio
 })
+
+// ---------- Fase 2: conhecimento externo ----------
+import { deExterna, palavrasDaBusca, referenciaDe } from '../src/lib/cerebroMemoria'
+import { FICHAS_EXTERNAS, RELACOES_EXTERNAS } from '../src/lib/cerebroExterno'
+
+test('catálogo: chaves únicas e relações apontando para fichas que existem', () => {
+  const chaves = FICHAS_EXTERNAS.map(f => f.chave)
+  assert.equal(new Set(chaves).size, chaves.length)
+  for (const r of RELACOES_EXTERNAS) { assert.ok(chaves.includes(r.de), r.de); assert.ok(chaves.includes(r.para), r.para) }
+})
+test('catálogo: cobre os 15 autores e os 12 métodos da arquitetura', () => {
+  const texto = FICHAS_EXTERNAS.map(f => `${f.autor} ${f.metodos.join(' ')} ${f.obra}`).join(' | ').toLowerCase()
+  for (const a of ['kotler', 'dunford', 'christensen', 'hormozi', 'schwartz', 'ogilvy', 'brunson', 'ross', 'rackham', 'holmes', 'roberge', 'blount', 'abraham', 'reichheld', 'moore']) assert.ok(texto.includes(a), a)
+  for (const m of ['jobs to be done', 'spin', 'predictable revenue', 'meddpicc', 'revops', 'inbound', 'outbound', 'customer success', 'engenharia de ofertas', 'unit economics', 'bpm', 'lean', 'six sigma', 'bi e analytics']) assert.ok(texto.includes(m), m)
+})
+test('ficha externa: nasce recebida, universal, com hipótese e proveniência honesta', () => {
+  const f = FICHAS_EXTERNAS.find(x => x.chave === 'rackham-spin-selling')!
+  const d = deExterna(f)
+  assert.equal(d.tipo, 'EXTERNO'); assert.equal(d.escopo, 'UNIVERSAL'); assert.equal(d.estado, 'RECEBIDA'); assert.equal(d.confianca, 0.3)
+  assert.equal(d.autor, referenciaDe(f)); assert.match(d.autor ?? '', /Rackham.*1988/)
+  assert.match(d.explicacao ?? '', /Hipótese:/); assert.match(d.explicacao ?? '', /sem conferência/)
+  for (const x of FICHAS_EXTERNAS) assert.ok(x.hipoteseMM.startsWith('Hipótese:'), x.chave)
+  const revops = deExterna(FICHAS_EXTERNAS.find(x => x.chave === 'revops')!)
+  assert.equal(revops.confianca, 0.2) // conceito de mercado sem obra única
+})
+test('busca: tira palavras vazias e aceita várias palavras', () => {
+  assert.deepEqual(palavrasDaBusca('o que o SPIN diz sobre implicação'), ['spin', 'implicação'])
+  assert.deepEqual(palavrasDaBusca('de'), ['de'])
+})

@@ -104,12 +104,24 @@ const DOURADOS = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
+  const [fila, setFila] = useState<AfirmacaoCerebro[]>([])
   const [falhou, setFalhou] = useState(false)
+  const [decidindo, setDecidindo] = useState<string | null>(null)
+  const [erroDecisao, setErroDecisao] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
   useEffect(() => {
     let vivo = true
     cerebroApi.memoria({ limite: 6 }).then(r => { if (vivo) setM(r) }).catch(() => { if (vivo) setFalhou(true) })
+    // Fila de aprovação (Fase 2): fichas de conhecimento externo aguardando o João. Para outros papéis vem sem podeAprovar.
+    cerebroApi.memoria({ tipo: 'EXTERNO', estado: 'RECEBIDA', limite: 30 }).then(r => { if (vivo) setFila(r.itens.filter(a => a.podeAprovar)) }).catch(() => undefined)
     return () => { vivo = false }
-  }, [])
+  }, [versao])
+  async function decidir(a: AfirmacaoCerebro, decisao: 'APROVAR' | 'REJEITAR') {
+    setDecidindo(a.id); setErroDecisao(null)
+    try { await cerebroApi.decidir(a.id, decisao); setVersao(v => v + 1) }
+    catch (x) { setErroDecisao(x instanceof Error ? x.message : 'Não foi possível registrar a decisão') }
+    finally { setDecidindo(null) }
+  }
   return (
     <section aria-label="Memória única" data-memoria-unica>
       <h3>Memória única <small>tudo o que o Cérebro sabe, com tipo, estado e confiança · branco aguarda aprovação, dourado é aprovado</small></h3>
@@ -135,6 +147,27 @@ function MemoriaUnica() {
               </ul>
             </>
           )}
+      {fila.length > 0 && (
+        <div className="ar-ck-fila-aprovacao" data-fila-aprovacao>
+          <h4>Aguardando sua aprovação · {fila.length} {fila.length === 1 ? 'ficha' : 'fichas'} de conhecimento externo</h4>
+          <p className="ar-ck-vazio">Redigidas pelo Claude a partir do conhecimento geral sobre cada obra, sem conferência página a página. Aprovar torna a ficha dourada (verdade aprovada, ainda sem teste na loja); rejeitar arquiva com histórico.</p>
+          {erroDecisao && <p className="ar-ck-vazio" role="status">{erroDecisao}</p>}
+          <ul>
+            {fila.map(a => (
+              <li key={a.id} data-ficha={a.origemId}>
+                <details>
+                  <summary><b>{a.enunciado}</b><small>{a.fonteNome} · {rotuloConfianca(a.confianca)}</small></summary>
+                  {a.explicacao && <p className="ar-ck-ficha-texto">{a.explicacao}</p>}
+                </details>
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" onClick={() => decidir(a, 'APROVAR')} disabled={decidindo !== null} data-aprovar>Aprovar</button>
+                  <button type="button" onClick={() => decidir(a, 'REJEITAR')} disabled={decidindo !== null} data-rejeitar>Rejeitar</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
 }

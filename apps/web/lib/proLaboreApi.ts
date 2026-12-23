@@ -4484,6 +4484,7 @@ export interface AfirmacaoCerebro {
   id: string; enunciado: string; explicacao: string | null; tipo: string; tipoNome: string; escopo: string; nucleo: string | null
   estado: string; estadoNome: string; confianca: number | null; confiancaMotivo: string | null; revisarEm: string | null
   origemTabela: string; origemId: string; fonteNome: string; autor: string | null; aprovadoEm: string | null; versao: number; atualizadoEm: string
+  podeAprovar: boolean
 }
 export interface MemoriaCerebro {
   total: number; porEstado: Record<string, number>; porTipo: Record<string, number>; porFonte: Record<string, number>
@@ -4496,4 +4497,6 @@ export const cerebroApi = {
     const qs = p.toString()
     return request<MemoriaCerebro>(`/pro-labore/cerebro/memoria${qs ? `?${qs}` : ''}`)
   },
+  decidir: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) =>
+    request<AfirmacaoCerebro>(`/pro-labore/cerebro/memoria/${encodeURIComponent(id)}/decidir`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
 }

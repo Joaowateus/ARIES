@@ -21,6 +21,7 @@
 import { createHash } from 'crypto'
 import { prisma } from './prisma'
 import { logger } from './logger'
+import { FICHAS_EXTERNAS, RELACOES_EXTERNAS, type FichaExterna } from './cerebroExterno'
 
 export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
 export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
@@ -44,6 +45,9 @@ export const FONTES = {
   APRENDIZADOS: { chave: 'ultron-aprendizados', tipo: 'AGENTE', nome: 'Aprendizados da Central Ultron', tabela: 'pro_labore_ultron_aprendizados_agentes' },
   DOUTRINA: { chave: 'doutrina', tipo: 'JOAO', nome: 'Doutrina ARIES', tabela: 'pro_labore_ultron_doutrina_versoes' },
   ANOTACOES: { chave: 'anotacoes-dono', tipo: 'JOAO', nome: 'Anotações do dono (ideias e aprendizados)', tabela: 'pro_labore_notas' },
+  // Fase 2: fichas de autores e métodos (lib/cerebroExterno.ts). Aqui o próprio Cérebro é a origem, e a aprovação
+  // do dono fica guardada na afirmação (a sincronia não a desfaz enquanto o texto da ficha não mudar).
+  EXTERNO: { chave: 'conhecimento-externo', tipo: 'EXTERNA', nome: 'Conhecimento externo (fichas de autores e métodos)', tabela: 'cerebro_conhecimento_externo' },
 } as const
 type ChaveFonte = keyof typeof FONTES
 
@@ -151,6 +155,31 @@ export function deNota(n: ItemNota): DadosAfirmacao {
   }
 }
 
+// ---------- 5. Conhecimento externo (Fase 2) ----------
+export function referenciaDe(f: FichaExterna): string {
+  return `${f.autor} — ${f.obra}${f.ano ? ` (${f.ano})` : ''}`
+}
+export function deExterna(f: FichaExterna): DadosAfirmacao {
+  const explicacao = [
+    `Ideia central: ${f.ideia}`, `Quando usar: ${f.quandoUsar}`, `Limites: ${f.limites}`,
+    `Tensões e compatibilidades: ${f.tensoes}`, `${f.hipoteseMM}`,
+    `Métodos: ${f.metodos.join(', ')}. Ficha redigida pelo Claude a partir do conhecimento geral sobre a obra, sem conferência página a página.`,
+  ].join('\n\n')
+  return {
+    fonte: 'EXTERNO', origemId: f.chave, enunciado: f.enunciado, explicacao,
+    tipo: 'EXTERNO', escopo: 'UNIVERSAL', nucleo: f.nucleo, estado: 'RECEBIDA', confianca: f.conceitoDeMercado ? 0.2 : 0.3,
+    confiancaMotivo: f.conceitoDeMercado
+      ? 'Conceito de mercado sem obra única de referência; ficha ainda não aprovada pelo João.'
+      : 'Ficha redigida pelo Claude, sem conferência na obra; aguardando aprovação do João.',
+    revisarEm: null, visibilidade: 'EQUIPE', papelAutor: null, pessoaAutor: null, autor: referenciaDe(f),
+    aprovadoPor: null, aprovadoEm: null, palavrasChave: f.palavrasChave,
+  }
+}
+/** Na ficha externa só o conteúdo conta para a versão: a aprovação do dono vive na afirmação. */
+function hashConteudo(d: DadosAfirmacao): string {
+  return d.fonte === 'EXTERNO' ? hashDe({ ...d, estado: 'RECEBIDA', confianca: null, aprovadoPor: null }) : hashDe(d)
+}
+
 /** Impressão digital do que importa: muda → versão nova. */
 export function hashDe(d: DadosAfirmacao): string {
   const chave = JSON.stringify([d.enunciado, d.explicacao, d.tipo, d.estado, d.confianca, d.visibilidade, d.aprovadoPor, d.revisarEm?.toISOString() ?? null, d.nucleo])
@@ -183,7 +212,7 @@ async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
     prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true, titulo: true, regras: true, diretrizes: true, informacoes: true, ativa: true, criadoEm: true } }),
     prisma.nota.findMany({ where: { usuarioId, vendedorId: null, categoria: { in: ['IDEIA', 'APRENDIZADO'] } }, select: { id: true, titulo: true, conteudo: true, categoria: true, criadoEm: true } }),
   ])
-  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota)]
+  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna)]
 }
 
 export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
@@ -211,7 +240,7 @@ export async function sincronizarConta(usuarioId: string): Promise<ResultadoSinc
     const tabela = FONTES[d.fonte].tabela
     const chave = `${tabela}|${d.origemId}`
     vistos.add(chave)
-    const hash = hashDe(d)
+    const hash = hashConteudo(d)
     const campos = {
       enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, escopo: d.escopo, nucleo: d.nucleo, estado: d.estado,
       confianca: d.confianca, confiancaMotivo: d.confiancaMotivo, revisarEm: d.revisarEm, fonteId: fontesIds.get(d.fonte) ?? null,
@@ -229,7 +258,7 @@ export async function sincronizarConta(usuarioId: string): Promise<ResultadoSinc
       const versao = atual.versao + 1
       await prisma.$transaction([
         prisma.cerebroAfirmacao.update({ where: { id: atual.id }, data: { ...campos, versao } }),
-        prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: atual.id, usuarioId, versao, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: atual.estado !== d.estado ? `Estado na origem: ${NOME_ESTADO[atual.estado as EstadoAfirmacao] ?? atual.estado} → ${NOME_ESTADO[d.estado]}` : 'Conteúdo mudou na origem' } }),
+        prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: atual.id, usuarioId, versao, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: d.fonte === 'EXTERNO' ? (atual.estado !== 'RECEBIDA' ? 'Texto da ficha mudou; volta para aprovação do João' : 'Texto da ficha mudou') : atual.estado !== d.estado ? `Estado na origem: ${NOME_ESTADO[atual.estado as EstadoAfirmacao] ?? atual.estado} → ${NOME_ESTADO[d.estado]}` : 'Conteúdo mudou na origem' } }),
       ])
       r.versionadas++
     } else r.iguais++
@@ -250,16 +279,19 @@ export async function sincronizarConta(usuarioId: string): Promise<ResultadoSinc
   const ordenadas = versoesDoutrina.filter(v => numero.has(v.origemId)).sort((a, b) => numero.get(a.origemId)! - numero.get(b.origemId)!)
   const pares = ordenadas.slice(1).map((v, i) => ({ usuarioId, deId: v.id, paraId: ordenadas[i].id, tipo: 'SUBSTITUI', motivo: 'Versão mais nova da Doutrina', criadoPor: 'SINCRONIA' }))
   if (pares.length) r.relacoes = (await prisma.cerebroRelacao.createMany({ data: pares, skipDuplicates: true })).count
+  // Fichas externas: relações declaradas no catálogo.
+  const idDaFicha = new Map((await prisma.cerebroAfirmacao.findMany({ where: { usuarioId, origemTabela: FONTES.EXTERNO.tabela }, select: { id: true, origemId: true } })).map(a => [a.origemId, a.id]))
+  const relExt = RELACOES_EXTERNAS.filter(x => idDaFicha.has(x.de) && idDaFicha.has(x.para))
+    .map(x => ({ usuarioId, deId: idDaFicha.get(x.de)!, paraId: idDaFicha.get(x.para)!, tipo: x.tipo, motivo: x.motivo, criadoPor: 'CATALOGO' }))
+  if (relExt.length) r.relacoes += (await prisma.cerebroRelacao.createMany({ data: relExt, skipDuplicates: true })).count
   return r
 }
 
 /** Todas as contas com alguma das quatro memórias. Respeita o prazo da rotina. */
 export async function sincronizarTodas(prazoMs: number): Promise<{ cerebroContas: number; cerebroCriadas: number; cerebroVersionadas: number; cerebroArquivadas: number }> {
   const inicio = Date.now()
-  const contas = new Set<string>()
-  for (const l of await prisma.assistenteConhecimento.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
-  for (const l of await prisma.ultronAprendizadoAgente.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
-  for (const l of await prisma.ultronDoutrinaVersao.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
+  // Toda conta recebe as fichas externas (Fase 2), mesmo sem memória própria ainda.
+  const contas = new Set((await prisma.proLaboreUsuario.findMany({ select: { id: true } })).map(u => u.id))
   const total = { cerebroContas: 0, cerebroCriadas: 0, cerebroVersionadas: 0, cerebroArquivadas: 0 }
   for (const u of contas) {
     if (Date.now() - inicio > prazoMs) break
@@ -281,13 +313,23 @@ const SELECT_LEITURA = {
 } as const
 const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as string, f.nome as string]))
 
-function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; [k: string]: unknown }) {
+function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a
+  const externa = a.origemTabela === FONTES.EXTERNO.tabela
   return {
-    ...resto, explicacao: a.explicacao ? corta(a.explicacao, 600) : null,
-    fonteNome: NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
+    ...resto, explicacao: a.explicacao ? corta(a.explicacao, 1200) : null,
+    fonteNome: externa && a.autor ? a.autor : NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
+    // Aprovar/rejeitar aqui só o que o próprio Cérebro origina (fichas externas); o resto se aprova na origem.
+    podeAprovar: papel === 'DONO' && externa && a.estado === 'RECEBIDA',
     tipoNome: NOME_TIPO[a.tipo as TipoAfirmacao] ?? a.tipo, estadoNome: NOME_ESTADO[a.estado as EstadoAfirmacao] ?? a.estado,
   }
+}
+
+const PALAVRAS_VAZIAS = new Set(['o', 'a', 'os', 'as', 'de', 'do', 'da', 'dos', 'das', 'e', 'em', 'no', 'na', 'que', 'um', 'uma', 'para', 'por', 'com', 'sobre', 'diz', 'qual', 'quais', 'como', 'se'])
+/** Palavras da busca sem as vazias ("o que o SPIN diz sobre implicação" → spin, implicação). */
+export function palavrasDaBusca(q: string): string[] {
+  const t = q.toLowerCase().split(/[^\p{L}\p{N}-]+/u).filter(x => x.length >= 2 && !PALAVRAS_VAZIAS.has(x))
+  return t.length ? [...new Set(t)].slice(0, 6) : [q.trim()]
 }
 
 export async function lerMemoria(usuarioId: string, papel: string, pessoa: string, filtros: { q?: string | null; tipo?: string | null; estado?: string | null; limite?: number }) {
@@ -297,7 +339,8 @@ export async function lerMemoria(usuarioId: string, papel: string, pessoa: strin
       usuarioId,
       ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
       ...(filtros.estado ? { estado: filtros.estado } : {}),
-      ...(q ? { OR: [{ enunciado: { contains: q, mode: 'insensitive' as const } }, { explicacao: { contains: q, mode: 'insensitive' as const } }, { palavrasChave: { has: q.toLowerCase() } }] } : {}),
+      // Várias palavras: todas precisam aparecer (no enunciado, na explicação, na referência ou nas palavras-chave).
+      ...(q ? { AND: palavrasDaBusca(q).map(t => ({ OR: [{ enunciado: { contains: t, mode: 'insensitive' as const } }, { explicacao: { contains: t, mode: 'insensitive' as const } }, { autor: { contains: t, mode: 'insensitive' as const } }, { palavrasChave: { has: t.toLowerCase() } }] })) } : {}),
     },
     orderBy: [{ atualizadoEm: 'desc' }], take: 500, select: SELECT_LEITURA,
   })
@@ -307,7 +350,7 @@ export async function lerMemoria(usuarioId: string, papel: string, pessoa: strin
   return {
     total: visiveis.length, porEstado: contar('estado'), porTipo: contar('tipo'), porFonte,
     nomesEstado: NOME_ESTADO, nomesTipo: NOME_TIPO,
-    itens: visiveis.slice(0, Math.min(100, filtros.limite ?? 30)).map(paraLeitura),
+    itens: visiveis.slice(0, Math.min(100, filtros.limite ?? 30)).map(a => paraLeitura(a, papel)),
   }
 }
 
@@ -318,5 +361,25 @@ export async function lerAfirmacao(usuarioId: string, papel: string, pessoa: str
     prisma.cerebroAfirmacaoVersao.findMany({ where: { afirmacaoId: a.id }, orderBy: { versao: 'desc' }, take: 20, select: { versao: true, estado: true, confianca: true, motivo: true, criadoEm: true } }),
     prisma.cerebroRelacao.findMany({ where: { usuarioId, OR: [{ deId: a.id }, { paraId: a.id }] }, select: { deId: true, paraId: true, tipo: true, motivo: true } }),
   ])
-  return { ...paraLeitura(a), versoes, relacoes }
+  return { ...paraLeitura(a, papel), versoes, relacoes }
+}
+
+export class ErroCerebro extends Error { constructor(public status: number, msg: string) { super(msg) } }
+
+/** O dono aprova ou rejeita uma ficha externa. Nada é apagado: rejeitar arquiva com o motivo, e tudo vira versão. */
+export async function decidirAfirmacao(usuarioId: string, papel: string, pessoa: string, id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string | null) {
+  if (papel !== 'DONO') throw new ErroCerebro(403, 'Só o dono aprova conhecimento no Cérebro.')
+  const a = await prisma.cerebroAfirmacao.findFirst({ where: { id, usuarioId }, select: { id: true, origemTabela: true, estado: true, versao: true, enunciado: true, explicacao: true, tipo: true } })
+  if (!a) throw new ErroCerebro(404, 'Não encontrada')
+  if (a.origemTabela !== FONTES.EXTERNO.tabela) throw new ErroCerebro(409, 'Este conhecimento se aprova na origem (base do Assistente ou Central Ultron).')
+  if (a.estado !== 'RECEBIDA') throw new ErroCerebro(409, 'Só o que está aguardando aprovação pode ser decidido.')
+  const agora = new Date(), versao = a.versao + 1
+  const data = decisao === 'APROVAR'
+    ? { estado: 'APROVADA', confianca: 0.6, confiancaMotivo: `Aprovada pelo João em ${agora.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}; ainda sem teste no contexto da loja.`, aprovadoPor: pessoa, aprovadoEm: agora }
+    : { estado: 'ARQUIVADA', confianca: null, confiancaMotivo: `Rejeitada pelo João${motivo ? `: ${motivo}` : '.'}`, aprovadoPor: null, aprovadoEm: null }
+  await prisma.$transaction([
+    prisma.cerebroAfirmacao.update({ where: { id: a.id }, data: { ...data, versao } }),
+    prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: a.id, usuarioId, versao, enunciado: a.enunciado, explicacao: a.explicacao, tipo: a.tipo, estado: data.estado, confianca: data.confianca, motivo: decisao === 'APROVAR' ? 'Aprovada pelo dono' : `Rejeitada pelo dono${motivo ? `: ${motivo}` : ''}` } }),
+  ])
+  return lerAfirmacao(usuarioId, papel, pessoa, a.id)
 }
