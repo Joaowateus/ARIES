@@ -137,3 +137,32 @@ test('estado pelo tipo: dono aprova o que ensina; hipótese precisa de teste; co
   const p = estadoDoEnsino('DECISAO', 'conflito com 1 afirmação da memória.')
   assert.equal(p.estado, 'RECEBIDA'); assert.match(p.motivo, /Aguardando confirmação/)
 })
+
+// ---------- Fase 4: episódios ----------
+import { resultadoDoAvanco, resultadoDaRecomendacao } from '../src/lib/cerebroEpisodios'
+
+const D = (s: string) => new Date(s)
+test('resultado do Assistente: avançou em até 3 dias a partir da etapa em que estava', () => {
+  const h = [{ estagioNovo: 'LEAD', criadoEm: D('2026-12-01T10:00:00Z') }, { estagioNovo: 'ABORDADO', criadoEm: D('2026-12-01T11:00:00Z') }, { estagioNovo: 'NEGOCIACAO', criadoEm: D('2026-12-03T09:00:00Z') }]
+  assert.equal(resultadoDoAvanco(h, D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'AVANCOU')
+})
+test('resultado do Assistente: Lead → Abordado não conta como avanço', () => {
+  const h = [{ estagioNovo: 'LEAD', criadoEm: D('2026-12-01T10:00:00Z') }, { estagioNovo: 'ABORDADO', criadoEm: D('2026-12-01T13:00:00Z') }]
+  assert.equal(resultadoDoAvanco(h, D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'NAO_AVANCOU')
+})
+test('resultado do Assistente: avanço depois de 3 dias não conta; antes do prazo fica aguardando', () => {
+  const h = [{ estagioNovo: 'ABORDADO', criadoEm: D('2026-12-01T10:00:00Z') }, { estagioNovo: 'NEGOCIACAO', criadoEm: D('2026-12-06T10:00:00Z') }]
+  assert.equal(resultadoDoAvanco(h, D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'NAO_AVANCOU')
+  assert.equal(resultadoDoAvanco([], D('2026-12-09T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'AGUARDANDO')
+  assert.equal(resultadoDoAvanco([], D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), false), 'SEM_LEAD')
+})
+test('resultado do Assistente: já estava em negociação; só proposta ou fechamento contam', () => {
+  const h = [{ estagioNovo: 'NEGOCIACAO', criadoEm: D('2026-12-01T08:00:00Z') }, { estagioNovo: 'NEGOCIACAO', criadoEm: D('2026-12-02T08:00:00Z') }]
+  assert.equal(resultadoDoAvanco(h, D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'NAO_AVANCOU')
+  assert.equal(resultadoDoAvanco([...h, { estagioNovo: 'PROPOSTA', criadoEm: D('2026-12-02T09:00:00Z') }], D('2026-12-01T12:00:00Z'), D('2026-12-10T00:00:00Z'), true), 'AVANCOU')
+})
+test('resultado das recomendações pela ação registrada', () => {
+  assert.equal(resultadoDaRecomendacao('ACEITA', null), 'ACEITA')
+  assert.equal(resultadoDaRecomendacao('RECUSADA', null), 'RECUSADA')
+  assert.equal(resultadoDaRecomendacao('ENCERRADA_PELO_ARIES', null), 'SEM_RESULTADO')
+})

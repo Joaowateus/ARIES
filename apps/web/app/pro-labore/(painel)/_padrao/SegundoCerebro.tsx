@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -181,6 +181,50 @@ function EnsinarAries({ aoMudar }: { aoMudar: () => void }) {
           {avisos.map(a => <p key={a} className="ar-ck-vazio">{a}</p>)}
         </div>
       )}
+    </section>
+  )
+}
+
+const ORDEM_RESULTADOS = ['AVANCOU', 'NAO_AVANCOU', 'AGUARDANDO', 'SEM_LEAD', 'ACEITA', 'RECUSADA', 'SEM_RESULTADO']
+/**
+ * Experiências (Fase 4): cada atuação registrada com o resultado medido. A cobertura é o critério da fase:
+ * das atuações do Assistente com mais de 3 dias, quantas têm resultado (meta: 80%).
+ */
+function Experiencias() {
+  const [e, setE] = useState<EpisodiosCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.episodios().then(r => { if (vivo) setE(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [])
+  const c = e?.cobertura
+  return (
+    <section aria-label="Experiências" data-experiencias>
+      <h3>Experiências <small>cada atuação com o resultado medido · últimos {e?.janelaDias ?? 30} dias · resultado do Assistente = o lead avançou em até 3 dias</small></h3>
+      {e === null
+        ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler as experiências agora.' : 'Lendo…'}</p>
+        : !c || c.atuacoesMaduras === 0 && Object.keys(e.porResultado).length === 0
+          ? <p className="ar-ck-vazio">Nenhuma atuação registrada ainda para o seu papel.</p>
+          : (
+            <>
+              <p className="ar-ck-cobertura" data-cobertura data-ok={c.pct !== null && c.pct >= c.meta || undefined}>
+                <b>{c.pct === null ? '—' : `${c.pct}%`}</b>
+                <span>das atuações do Assistente com mais de 3 dias têm resultado medido ({c.comResultado} de {c.atuacoesMaduras}; meta {c.meta}%) · {c.avancou} fizeram o lead avançar</span>
+              </p>
+              <ul className="ar-ck-estados" aria-label="Atuações por resultado">
+                {ORDEM_RESULTADOS.filter(r => e.porResultado[r]).map(r => <li key={r} data-dourado={r === 'AVANCOU' || r === 'ACEITA' || undefined}><b>{e.porResultado[r]}</b><span>{e.nomesResultado[r] ?? r}</span></li>)}
+              </ul>
+              <ul className="ar-ck-memoria">
+                {e.ultimos.map(x => (
+                  <li key={x.id} data-dourado={x.resultado === 'AVANCOU' || x.resultado === 'ACEITA' || undefined}>
+                    <i aria-hidden />
+                    <span><b>{x.acao}</b><small>{x.agenteNome} · {x.contexto} · {x.resultadoNome}{x.conhecimentos ? ` · ${x.conhecimentos} ${x.conhecimentos === 1 ? 'conhecimento usado' : 'conhecimentos usados'}` : ''}</small></span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
     </section>
   )
 }
@@ -456,6 +500,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />
 
       <MemoriaUnica key={versaoMemoria} />
+
+      <Experiencias />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>

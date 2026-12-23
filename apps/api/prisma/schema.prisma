@@ -6156,3 +6156,33 @@ model CerebroRelacao {
   @@index([usuarioId, paraId])
   @@map("pro_labore_cerebro_relacoes")
 }
+
+// Segundo Cérebro · Fase 4: episódios — o registro de cada atuação (agente ou pessoa), com o
+// conhecimento usado e o resultado medido. Lidos das origens que já existem, sem alterá-las:
+// mensagens do Assistente (uma atuação por conversa e dia), usos da base de respostas e a memória
+// das recomendações. O resultado do Assistente é o avanço do lead em até 3 dias (mesma regra dos usos).
+model CerebroEpisodio {
+  id           String    @id @default(cuid())
+  usuarioId    String
+  origemTabela String // assistente_conversa_dia | pro_labore_assistente_conhecimento_usos | pro_labore_recomendacoes_memoria
+  origemId     String
+  agente       String // ASSISTENTE_COMERCIAL | VENDEDOR | DETECTOR
+  agenteNome   String
+  pessoaId     String? // vendedor dono da conversa (quem lê: ele, a gestão e o dono)
+  nucleo       String?
+  contexto     String
+  acao         String
+  afirmacoes   String[]  @default([]) // conhecimentos usados (ids de CerebroAfirmacao)
+  // AVANCOU | NAO_AVANCOU | AGUARDANDO | SEM_LEAD | ACEITA | RECUSADA | SEM_RESULTADO
+  resultado    String
+  metrica      String?
+  ocorridoEm   DateTime
+  verificadoEm DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  @@unique([origemTabela, origemId])
+  @@index([usuarioId, ocorridoEm])
+  @@index([usuarioId, agente, resultado])
+  @@map("pro_labore_cerebro_episodios")
+}

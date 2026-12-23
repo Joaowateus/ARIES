@@ -3,6 +3,7 @@
 // o servidor filtra; a tela nunca recebe o que a pessoa não pode ver.
 import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
+import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
 
@@ -56,7 +57,14 @@ router.post('/cerebro/ensinamentos/:id/resolver', ...baseSessao, async (req: Req
 router.post('/cerebro/memoria/sincronizar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono sincroniza a memória.' }); return }
-  res.json(await sincronizarConta(c.usuarioId))
+  const memoria = await sincronizarConta(c.usuarioId)
+  res.json({ ...memoria, ...(await sincronizarEpisodios(c.usuarioId)) })
+})
+
+// Fase 4: episódios (atuações com resultado medido) e a cobertura; vendedor vê só as próprias conversas.
+router.get('/cerebro/episodios', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  res.json(await lerEpisodios(c.usuarioId, c.papel, c.pessoa))
 })
 
 export default router

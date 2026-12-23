@@ -461,3 +461,8 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-ensino-conflito ul { margin: 4px 0 8px; padding-left: 18px; }
 .ar-ck-ensino-conflito { border-left: 2px solid #ff6b6b; padding-left: 10px; }
 .ar-ck-ensino-pergunta button[aria-pressed="true"] { border-color: rgba(245,185,66,.6); color: #f5c46a; }
+/* Segundo Cérebro · Fase 4: experiências (episódios) e cobertura. */
+.ar-ck-cobertura { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; flex-wrap: wrap; }
+.ar-ck-cobertura b { font-size: 26px; font-weight: 700; }
+.ar-ck-cobertura[data-ok] b { color: #f5c46a; }
+.ar-ck-cobertura span { font-size: 13px; opacity: .8; }
