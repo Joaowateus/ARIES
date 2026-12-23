@@ -4497,7 +4497,14 @@ export interface ResultadoEnsino {
   conflitos: Array<{ id: string; enunciado: string; fonteNome: string; motivo: string }>
   relacionadas: Array<{ id: string; enunciado: string; fonteNome: string }>
 }
+export interface EpisodiosCerebro {
+  janelaDias: number
+  cobertura: { atuacoesMaduras: number; comResultado: number; pct: number | null; meta: number; avancou: number }
+  porResultado: Record<string, number>; porAgente: Record<string, number>; nomesResultado: Record<string, string>
+  ultimos: Array<{ id: string; agenteNome: string; contexto: string; acao: string; resultado: string; resultadoNome: string; conhecimentos: number; ocorridoEm: string }>
+}
 export const cerebroApi = {
+  episodios: () => request<EpisodiosCerebro>('/pro-labore/cerebro/episodios'),
   memoria: (f: { q?: string; tipo?: string; estado?: string; limite?: number } = {}) => {
     const p = new URLSearchParams()
     if (f.q) p.set('q', f.q); if (f.tipo) p.set('tipo', f.tipo); if (f.estado) p.set('estado', f.estado); if (f.limite) p.set('limite', String(f.limite))
