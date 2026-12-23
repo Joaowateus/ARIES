@@ -21,7 +21,7 @@ import {
 import { escritasPonteMuse, operacoesPonteMuse } from './musePessoalOpenApi'
 import { lerBuscaSocial, lerSocialSistema, niveisPonteSM } from './musePessoalSocial'
 import { pendenciaDaVenda } from './musePessoalCrm'
-import { avaliarSaudeSessao } from './whatsappSaudeRegras'
+import { avaliarSaudeSessao, ehSessaoFantasma, fonteExecucaoRespostaAuto } from './whatsappSaudeRegras'
 import { agregarDemandaEstoque, normalizarModelo } from './modeloNormalizacao'
 import { caminhosFotoVitrine, estoqueFotoPonteAtiva, midiaPublicaVitrine } from './estoqueFotoRegras'
 import {
@@ -495,6 +495,10 @@ export async function lerWhatsapp(ctx: CtxPonte, p: ParamsPonte, pessoaId: strin
       return {
         responsavel: nomes.get(a.vendedorId) ?? null, status: a.status,
         statusEfetivo: saude.statusEfetivo, saude: saude.saude, confiavel: saude.confiavel,
+        // ERR-LEGADO-005: fantasma = CONECTADO gravado sem prova de vida;
+        // quem executa a resposta automatica e o motor, nao esta sessao.
+        sessaoFantasma: ehSessaoFantasma(a.status, saude),
+        fonteExecucao: fonteExecucaoRespostaAuto(saude.saude === 'SAUDAVEL' && saude.confiavel),
         idadeUltimoEventoMin: saude.idadeUltimoEventoMin, alerta: saude.alerta,
         numero: mascararTelefone(a.numeroWhatsapp), conectadoEm: a.conectadoEm, ultimoEventoEm: a.ultimoEventoEm,
         atendimentoAutomatico: a.atendimentoAutomatico,

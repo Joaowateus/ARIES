@@ -108,6 +108,27 @@ export function avaliarSaudeSessao(
 }
 
 /**
+ * ERR-LEGADO-005 (reaberto 23/12/2026): status gravado CONECTADO sem prova
+ * de vida (ultimoEventoEm velho/anterior a conexao) e sessao FANTASMA — a
+ * Evolution morreu sem evento de queda e nada reconcilia o status. Quem
+ * executa a resposta automatica nesse estado e o motor Baileys pareado
+ * (decisao sessao_morta), nunca a sessao gravada. Declarar isso no DTO
+ * impede consumidor (tela/auditoria/agente) de ler CONECTADO como verdade
+ * e deixa a anti-duplicidade decidindo sobre a fonte real.
+ */
+export const ehSessaoFantasma = (
+  status: string | null | undefined,
+  saude: AvaliacaoSessao | null | undefined,
+): boolean => status === 'CONECTADO' && !!saude && !saude.confiavel
+
+export type FonteExecucaoRespostaAuto = 'SESSAO_EVOLUTION' | 'MOTOR_BAILEYS'
+
+/** Fonte declarada: sessao saudavel comprovada executa; qualquer outro
+ * estado (fantasma, stale, caida, sem sessao) quem executa e o motor. */
+export const fonteExecucaoRespostaAuto = (sessaoSaudavel: boolean): FonteExecucaoRespostaAuto =>
+  sessaoSaudavel ? 'SESSAO_EVOLUTION' : 'MOTOR_BAILEYS'
+
+/**
  * Chave canônica de telefone BR: DDD + últimos 8 dígitos. Casa com/sem DDI
  * 55 e com/sem o 9º dígito, mas NÃO casa DDDs diferentes (o match antigo
  * por últimos 8 ligava lead de outro DDD e tratava equipe de outro DDD

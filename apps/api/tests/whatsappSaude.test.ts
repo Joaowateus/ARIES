@@ -107,3 +107,24 @@ test('pessoas duplicadas prováveis: nome contido reporta, nomes distintos não'
   assert.equal(r.length, 2)
   assert.deepEqual(r.map(x => x.ids), [['1', '2'], ['3', '4']])
 })
+
+test('ERR-LEGADO-005 reaberto: CONECTADO sem prova de vida é fantasma, fonte é o motor', async () => {
+  const { ehSessaoFantasma, fonteExecucaoRespostaAuto } = await import('../src/lib/whatsappSaudeRegras')
+  // Caso real 23/12/2026: João/Naiza evento 21/12, Ellen evento 02/12
+  // anterior à conexão — status gravado CONECTADO nos três.
+  const joao = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-10-24T13:49:40Z', ultimoEventoEm: '2026-12-21T11:20:59Z' }, new Date('2026-12-23T12:27:00Z'))
+  assert.equal(joao.saude, 'STALE')
+  assert.equal(ehSessaoFantasma('CONECTADO', joao), true)
+  assert.equal(fonteExecucaoRespostaAuto(joao.saude === 'SAUDAVEL' && joao.confiavel), 'MOTOR_BAILEYS')
+  const ellen = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-14T21:24:50Z', ultimoEventoEm: '2026-12-02T16:28:37Z' }, new Date('2026-12-23T12:27:00Z'))
+  assert.equal(ehSessaoFantasma('CONECTADO', ellen), true)
+  // Sessão viva de verdade: não é fantasma, fonte é a sessão.
+  const viva = avaliarSaudeSessao({ status: 'CONECTADO', conectadoEm: '2026-12-23T10:00:00Z', ultimoEventoEm: '2026-12-23T12:20:00Z' }, new Date('2026-12-23T12:27:00Z'))
+  assert.equal(viva.saude, 'SAUDAVEL')
+  assert.equal(ehSessaoFantasma('CONECTADO', viva), false)
+  assert.equal(fonteExecucaoRespostaAuto(true), 'SESSAO_EVOLUTION')
+  // Caída declarada não é fantasma (não mente), mas quem executa é o motor.
+  const caida = avaliarSaudeSessao({ status: 'SESSAO_CAIDA', conectadoEm: null, ultimoEventoEm: '2026-12-01T18:23:59Z' }, AGORA)
+  assert.equal(ehSessaoFantasma('SESSAO_CAIDA', caida), false)
+  assert.equal(ehSessaoFantasma(null, null), false)
+})

@@ -18,7 +18,7 @@ import { FINALIDADES, TIPOS_PASSO, normalizarTelefone, renderizar, type Conteudo
 import { aplicarCadencia } from './assistenteCadenciaCrm'
 import type { CtxPonte } from './musePessoalLeituras'
 import { pedidoDaDona, validarWhatsappAgente } from './centralUltron'
-import { avaliarSaudeSessao, decidirVinculoConversa, duplicidadesLeads, leadsDaEquipe, pessoasProvavelmenteDuplicadas } from './whatsappSaudeRegras'
+import { avaliarSaudeSessao, decidirVinculoConversa, duplicidadesLeads, ehSessaoFantasma, fonteExecucaoRespostaAuto, leadsDaEquipe, pessoasProvavelmenteDuplicadas } from './whatsappSaudeRegras'
 import {
   aprovacaoConfere, chaveDedupeEnvio, emitirTokenAprovacaoEnvio, hashConteudoEnvio,
   hashNumeroRemetente, identidadeEnvioValida, mascararNumeroRemetente,
@@ -853,6 +853,10 @@ const dtoPoliticaRespostaAuto = (p: PoliticaLinha | null) => p ? {
 
 const dtoSessaoRespostaAuto = (s: Awaited<ReturnType<typeof saudeSessaoDaPessoa>>) => ({
   status: s.status, atendimentoAutomaticoRobo: s.atendimentoAutomatico,
+  // ERR-LEGADO-005: CONECTADO gravado sem prova de vida = sessao fantasma;
+  // fonteExecucao declara quem responde de verdade (motor Baileys).
+  sessaoFantasma: ehSessaoFantasma(s.status, s.saude),
+  fonteExecucao: fonteExecucaoRespostaAuto(sessaoSaudavel(s)),
   saude: s.saude?.saude ?? null, statusEfetivo: s.saude?.statusEfetivo ?? null,
   confiavel: s.saude?.confiavel ?? false,
   idadeUltimoEventoMin: s.saude?.idadeUltimoEventoMin ?? null,

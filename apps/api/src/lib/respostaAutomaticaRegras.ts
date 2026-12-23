@@ -593,3 +593,42 @@ export function validarConclusaoMotorRespostaAuto(
     },
   }
 }
+
+/**
+ * ERR-2026-12-23-001: claim do motor nascia com conversaId nulo em 100%
+ * dos casos (motor nao conhece o id da conversa no ARIES e o servidor
+ * gravava o null) — duplicidade por conversa nao era auditavel no banco.
+ * Com CLAIM_MOTOR_CONVERSA_RESOLVE=1 o servidor resolve a conversa real
+ * (candidata unica por chave DDD+8 no assistente da pessoa) e, sem
+ * candidata inequivoca, grava id sintetico estavel por contato
+ * (motor:<hash16>): rastreavel por conversa/contato, nunca nulo, sem
+ * inventar conversa que nao existe. Flag desligada = comportamento atual.
+ */
+export const claimMotorConversaResolveAtivo = (env: NodeJS.ProcessEnv = process.env) =>
+  env.CLAIM_MOTOR_CONVERSA_RESOLVE === '1'
+
+/** Candidata inequivoca ou nada: 0 ou >1 nunca chuta conversa. */
+export const candidataUnicaConversaMotor = (candidatas: string[]): string | null =>
+  candidatas.length === 1 ? candidatas[0] : null
+
+export function conversaIdClaimMotor(args: {
+  informado: string | null
+  resolvida: string | null
+  destinoHash: string | null | undefined
+}): string | null {
+  if (args.informado) return args.informado
+  if (args.resolvida) return args.resolvida
+  const hash = (args.destinoHash ?? '').toLowerCase().replace(/[^a-f0-9]/g, '')
+  return hash.length >= 16 ? `motor:${hash.slice(0, 16)}` : null
+}
+
+/**
+ * Compat de replay: motor antigo mandava destinoHash de 16 hex; com
+ * destinoFinal o servidor grava 32 hex do mesmo numero (mesmo prefixo).
+ * Comparar o prefixo de 16 evita 409 falso em replay que cruza o deploy.
+ */
+export const destinoHashConfere = (
+  gravado: string | null | undefined,
+  novo: string | null | undefined,
+): boolean => !!gravado && !!novo
+  && gravado.toLowerCase().slice(0, 16) === novo.toLowerCase().slice(0, 16)
