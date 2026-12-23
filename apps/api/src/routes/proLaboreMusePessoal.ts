@@ -118,7 +118,7 @@ async function contextoSessao(req: Request, res: Response, next: NextFunction): 
   req.museSessao = { usuarioId: u.sub, pessoa, papel: u.papel }
   next()
 }
-const baseSessao = [requireProLaboreAuth, contextoSessao]
+export const baseSessao = [requireProLaboreAuth, contextoSessao]
 
 const dtoToken = (t: { id: string; nome: string | null; prefixoVisivel: string; papel: string; expiraEm: Date; revogadoEm: Date | null; ultimoUsoEm: Date | null; criadoEm: Date }) => ({
   id: t.id, nome: t.nome, prefixo: t.prefixoVisivel, papel: t.papel,
