@@ -59,6 +59,7 @@ import { rodarPlanejamento } from '../lib/smPlanejamento'
 import { pularHora, pularMinuto } from '../lib/cronEconomia'
 import { sincronizarTrafegoPendentes } from '../lib/trafegoSync'
 import { limparSobrasDeTodos } from '../lib/assistenteReparo'
+import { sincronizarTodas } from '../lib/cerebroMemoria'
 
 const router = Router()
 
@@ -340,6 +341,8 @@ router.post('/sm/cron/hora', async (req: Request, res: Response) => {
   const copiloto = await o.rodar('desenvolvimento', lim => rodarCopiloto(agora, Math.min(10_000, lim)), { copilotoDias: 0, copilotoIA: 0, copilotoWhatsapp: 0 })
   // Aprende com as conversas da última hora (dúvidas e objeções dos clientes).
   const aprendizado = await o.rodar('aprendizado', lim => aprenderTodas(Math.min(5000, lim)), { aprendizadoContas: 0, aprendizadoReconhecidas: 0 })
+  // Segundo Cérebro · Fase 1: as quatro memórias viram afirmações (só leitura das origens; nada é apagado).
+  const cerebro = await o.rodar('cérebro: memória', lim => sincronizarTodas(Math.min(4000, lim)), { cerebroContas: 0, cerebroCriadas: 0, cerebroVersionadas: 0, cerebroArquivadas: 0 })
   // Placar da base: a resposta usada fez o lead andar no funil?
   const avancos = await o.rodar('avanços', () => verificarAvancos(), { usosVerificados: 0, usosComAvanco: 0 })
   // Etiquetas que mudam com o tempo ("sumiu há 24h") e as dos leads abertos (as mais antigas primeiro).
@@ -349,7 +352,7 @@ router.post('/sm/cron/hora', async (req: Request, res: Response) => {
   const higiene = await o.rodar('higiene', () => higienizarObservacoes(300), { observacoesLimpas: 0 })
   // PDF 07: a Central também processa a fila e continua a carga inicial no job da hora (com o tempo que sobrar).
   const centralHora = await o.rodar('central: fila e carga', async lim => ({ ...(await processarEventosCentral(Math.min(6000, lim))), ...(await cargaInicialCentral(Math.max(2000, Math.min(10_000, lim - 6500)))) }), { centralProcessados: 0, centralFalhas: 0, centralCarga: 0 }, 4000)
-  res.json({ ...centralHora, ...sincronizacao, ...retros, ...meta, ...central, ...copiloto, ...aprendizado, ...avancos, ...etiquetas, ...abertas, ...higiene, ...manha, ...faltas, metaEmRisco: metaRisco.recsCriadas, metaEmRiscoEncerradas: metaRevista.encerradas, adiadas: o.adiadas, tempos: o.tempos })
+  res.json({ ...centralHora, ...cerebro, ...sincronizacao, ...retros, ...meta, ...central, ...copiloto, ...aprendizado, ...avancos, ...etiquetas, ...abertas, ...higiene, ...manha, ...faltas, metaEmRisco: metaRisco.recsCriadas, metaEmRiscoEncerradas: metaRevista.encerradas, adiadas: o.adiadas, tempos: o.tempos })
 })
 router.post('/sm/cron/semana', async (req: Request, res: Response) => {
   if (!cronAutorizado(req, res)) return

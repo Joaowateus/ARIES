@@ -1,0 +1,322 @@
+// Segundo Cérebro · Fase 1 — memória única de conhecimento (arquitetura aprovada pelo João em 23/12/2026).
+//
+// A Afirmação é a unidade de tudo o que o sistema "sabe". Nesta fase ela é montada a partir das quatro
+// memórias que já existem, sem apagar nem alterar nenhuma delas:
+//   1. Base do Assistente Comercial (dúvidas, objeções, argumentos, gatilhos);
+//   2. Aprendizados da Central Ultron;
+//   3. Doutrina ARIES (versões);
+//   4. Anotações do dono marcadas como Ideia ou Aprendizado (a captura rápida do centro).
+// Anotações de outras pessoas nunca entram: são delas.
+//
+// A origem continua sendo a fonte da verdade. A afirmação aponta para ela (origemTabela + origemId) e guarda
+// o que o Cérebro sabe SOBRE ela: tipo epistêmico, estado no ciclo, confiança com o motivo, versão.
+// Quando a origem muda, nasce uma versão nova; quando some, a afirmação é arquivada (nunca apagada).
+//
+// Confiança (Bloco D, regra explícita e revisável — nunca "a IA acha"):
+//   - aguardando revisão: 0,30;
+//   - aprovada sem resultado medido: 0,50 (experiência da equipe) ou 0,60 a 0,70 (ensinamento da loja ou do dono);
+//   - com pelo menos 10 usos medidos: 0,50 + 0,50 × (usos que fizeram o lead avançar ÷ usos);
+//   - decisão do dono: não se aplica (vale por decisão, não por evidência);
+//   - arquivada: sem confiança.
+import { createHash } from 'crypto'
+import { prisma } from './prisma'
+import { logger } from './logger'
+
+export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
+export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
+export type TipoAfirmacao = typeof TIPOS[number]
+export type EstadoAfirmacao = typeof ESTADOS[number]
+
+export const NOME_TIPO: Record<TipoAfirmacao, string> = {
+  FATO: 'Fato do sistema', EVIDENCIA: 'Evidência', HIPOTESE: 'Hipótese', EXTERNO: 'Conhecimento externo',
+  ENSINAMENTO: 'Ensinamento', DECISAO: 'Decisão', PREFERENCIA: 'Preferência', EXPERIENCIA: 'Experiência',
+}
+export const NOME_ESTADO: Record<EstadoAfirmacao, string> = {
+  RECEBIDA: 'Recebida', INVESTIGADA: 'Investigada', ANALISADA: 'Analisada', HIPOTESE: 'Hipótese de melhoria',
+  EM_TESTE: 'Em teste', VALIDADA: 'Validada', APROVADA: 'Aprovada', DISTRIBUIDA: 'Distribuída',
+  RESULTADO_OBSERVADO: 'Resultado observado', ARQUIVADA: 'Arquivada',
+}
+/** Estados em que a afirmação já passou pela aprovação humana. */
+const APROVADOS: readonly string[] = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
+
+export const FONTES = {
+  ASSISTENTE: { chave: 'assistente-conhecimento', tipo: 'INTERNA', nome: 'Base do Assistente Comercial', tabela: 'pro_labore_assistente_conhecimento' },
+  APRENDIZADOS: { chave: 'ultron-aprendizados', tipo: 'AGENTE', nome: 'Aprendizados da Central Ultron', tabela: 'pro_labore_ultron_aprendizados_agentes' },
+  DOUTRINA: { chave: 'doutrina', tipo: 'JOAO', nome: 'Doutrina ARIES', tabela: 'pro_labore_ultron_doutrina_versoes' },
+  ANOTACOES: { chave: 'anotacoes-dono', tipo: 'JOAO', nome: 'Anotações do dono (ideias e aprendizados)', tabela: 'pro_labore_notas' },
+} as const
+type ChaveFonte = keyof typeof FONTES
+
+/** O que o Cérebro monta a partir de um item de origem (sem ids do banco). */
+export interface DadosAfirmacao {
+  fonte: ChaveFonte
+  origemId: string
+  enunciado: string
+  explicacao: string | null
+  tipo: TipoAfirmacao
+  escopo: 'UNIVERSAL' | 'METODOLOGIA' | 'EMPRESA'
+  nucleo: string | null
+  estado: EstadoAfirmacao
+  confianca: number | null
+  confiancaMotivo: string
+  revisarEm: Date | null
+  visibilidade: 'EQUIPE' | 'PAPEL' | 'PRIVADO'
+  papelAutor: string | null
+  pessoaAutor: string | null
+  autor: string | null
+  aprovadoPor: string | null
+  aprovadoEm: Date | null
+  palavrasChave: string[]
+}
+
+const r2 = (x: number) => Math.round(x * 100) / 100
+const corta = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
+
+// ---------- 1. Base do Assistente Comercial ----------
+const NOME_TIPO_ASSISTENTE: Record<string, string> = { DUVIDA: 'Dúvida', OBJECAO: 'Objeção', ARGUMENTO: 'Argumento', GATILHO: 'Gatilho' }
+export interface ItemAssistente {
+  id: string; tipo: string; titulo: string; resposta: string | null; rascunho: string | null; rascunhoOrigem: string | null
+  status: string; origem: string; usos: number; avancos: number; aprovadoPor: string | null; aprovadoEm: Date | null
+  validadeAte: Date | null; palavrasChave: string[]; criadoPor: string | null
+}
+export function deAssistente(c: ItemAssistente): DadosAfirmacao {
+  const estado: EstadoAfirmacao = c.status === 'ATIVO' ? 'DISTRIBUIDA' : c.status === 'ARQUIVADO' ? 'ARQUIVADA' : 'RECEBIDA'
+  let confianca: number | null, motivo: string
+  if (estado === 'ARQUIVADA') { confianca = null; motivo = 'Arquivada pela loja.' }
+  else if (estado === 'RECEBIDA') { confianca = 0.3; motivo = 'Aguardando revisão da loja.' }
+  else if (c.usos >= 10) {
+    const taxa = Math.min(1, c.avancos / c.usos)
+    confianca = r2(0.5 + 0.5 * taxa)
+    motivo = `Aprovada pela loja; ${c.avancos} de ${c.usos} usos fizeram o lead avançar.`
+  } else { confianca = 0.6; motivo = `Aprovada pela loja; ${c.usos} ${c.usos === 1 ? 'uso medido' : 'usos medidos'} (resultado só conta a partir de 10).` }
+  const explicacao = c.resposta ? `Resposta aprovada: ${c.resposta}`
+    : c.rascunho ? `Rascunho para revisar${c.rascunhoOrigem ? ` (${c.rascunhoOrigem.toLowerCase()})` : ''}: ${c.rascunho}` : null
+  return {
+    fonte: 'ASSISTENTE', origemId: c.id,
+    enunciado: `${NOME_TIPO_ASSISTENTE[c.tipo] ?? 'Conhecimento'}: ${c.titulo}`, explicacao,
+    // O que a loja escreveu ou aprovou é ensinamento; o que veio das conversas e ainda não foi aprovado é experiência.
+    tipo: c.origem === 'APRENDIDO' && c.status !== 'ATIVO' ? 'EXPERIENCIA' : 'ENSINAMENTO',
+    escopo: 'EMPRESA', nucleo: '03', estado, confianca, confiancaMotivo: motivo, revisarEm: c.validadeAte,
+    visibilidade: 'EQUIPE', papelAutor: null, pessoaAutor: null, autor: c.criadoPor,
+    aprovadoPor: c.aprovadoPor, aprovadoEm: c.aprovadoEm, palavrasChave: c.palavrasChave,
+  }
+}
+
+// ---------- 2. Aprendizados da Central Ultron ----------
+const NUCLEO_DA_CATEGORIA: Record<string, string> = { SOCIAL_MEDIA: '02', OBJECAO: '03', ARGUMENTO: '03', OPERACAO: '04' }
+export interface ItemAprendizado {
+  id: string; titulo: string; conteudo: string; categoria: string; autorPessoa: string; autorPapel: string
+  visibilidade: string; status: string; aprovadoPorPessoa: string | null; aprovadoEm: Date | null; palavrasChave: string[]
+}
+export function deAprendizado(a: ItemAprendizado): DadosAfirmacao {
+  const estado: EstadoAfirmacao = a.status === 'APROVADO' ? 'DISTRIBUIDA' : a.status === 'ARQUIVADO' ? 'ARQUIVADA' : 'RECEBIDA'
+  const doDono = a.autorPapel === 'DONO'
+  const confianca = estado === 'ARQUIVADA' ? null : estado === 'RECEBIDA' ? 0.3 : doDono ? 0.7 : 0.5
+  const motivo = estado === 'ARQUIVADA' ? 'Arquivado.' : estado === 'RECEBIDA' ? 'Aguardando aprovação da gestão.'
+    : doDono ? 'Ensinamento do dono, aprovado; sem resultado medido ainda.' : 'Experiência aprovada pela gestão; sem resultado medido ainda.'
+  const vis = a.visibilidade === 'PRIVADO' || a.visibilidade === 'PAPEL' ? a.visibilidade : 'EQUIPE'
+  return {
+    fonte: 'APRENDIZADOS', origemId: a.id, enunciado: a.titulo, explicacao: a.conteudo,
+    tipo: doDono ? 'ENSINAMENTO' : 'EXPERIENCIA', escopo: 'EMPRESA', nucleo: NUCLEO_DA_CATEGORIA[a.categoria] ?? null,
+    estado, confianca, confiancaMotivo: motivo, revisarEm: null,
+    visibilidade: vis, papelAutor: a.autorPapel, pessoaAutor: a.autorPessoa, autor: a.autorPapel,
+    aprovadoPor: a.aprovadoPorPessoa, aprovadoEm: a.aprovadoEm, palavrasChave: a.palavrasChave,
+  }
+}
+
+// ---------- 3. Doutrina ARIES ----------
+export interface ItemDoutrina { id: string; versao: number; titulo: string; regras: string; diretrizes: string; informacoes: string; ativa: boolean; criadoEm: Date }
+export function deDoutrina(d: ItemDoutrina): DadosAfirmacao {
+  const partes = [['Regras', d.regras], ['Diretrizes', d.diretrizes], ['Informações', d.informacoes]].filter(([, t]) => t.trim()).map(([n, t]) => `${n}:\n${t.trim()}`)
+  return {
+    fonte: 'DOUTRINA', origemId: d.id, enunciado: `Doutrina ARIES v${d.versao}: ${d.titulo}`, explicacao: partes.join('\n\n') || null,
+    tipo: 'DECISAO', escopo: 'EMPRESA', nucleo: null, estado: d.ativa ? 'DISTRIBUIDA' : 'ARQUIVADA',
+    confianca: null, confiancaMotivo: d.ativa ? 'Decisão do dono: vale por decisão, não por evidência.' : 'Versão substituída por uma mais nova.',
+    revisarEm: null, visibilidade: 'EQUIPE', papelAutor: 'DONO', pessoaAutor: 'EQUIPE', autor: 'DONO',
+    aprovadoPor: 'EQUIPE', aprovadoEm: d.criadoEm, palavrasChave: [],
+  }
+}
+
+// ---------- 4. Anotações do dono (Ideia / Aprendizado) ----------
+export interface ItemNota { id: string; titulo: string | null; conteudo: string; categoria: string; criadoEm: Date }
+export function deNota(n: ItemNota): DadosAfirmacao {
+  const texto = n.conteudo.trim()
+  return {
+    fonte: 'ANOTACOES', origemId: n.id, enunciado: corta((n.titulo?.trim() || texto.split('\n')[0] || 'Anotação'), 200), explicacao: texto || null,
+    // Ideia é hipótese até ser testada; aprendizado escrito pelo dono é ensinamento.
+    tipo: n.categoria === 'APRENDIZADO' ? 'ENSINAMENTO' : 'HIPOTESE', escopo: 'EMPRESA', nucleo: null,
+    estado: 'RECEBIDA', confianca: 0.3, confiancaMotivo: 'Anotação do dono, ainda não analisada.', revisarEm: null,
+    // Só o dono vê as próprias anotações.
+    visibilidade: 'PRIVADO', papelAutor: 'DONO', pessoaAutor: 'EQUIPE', autor: 'DONO', aprovadoPor: null, aprovadoEm: null, palavrasChave: [],
+  }
+}
+
+/** Impressão digital do que importa: muda → versão nova. */
+export function hashDe(d: DadosAfirmacao): string {
+  const chave = JSON.stringify([d.enunciado, d.explicacao, d.tipo, d.estado, d.confianca, d.visibilidade, d.aprovadoPor, d.revisarEm?.toISOString() ?? null, d.nucleo])
+  return createHash('sha256').update(chave).digest('hex').slice(0, 32)
+}
+
+/**
+ * Quem lê uma afirmação — a mesma regra dos aprendizados da Central Ultron (lib/centralUltron.ts):
+ * dono e autor sempre; aprovada conforme a visibilidade; pendente ou arquivada só a gestão (e nunca a privada de outro).
+ */
+export function podeVerAfirmacao(papel: string, pessoa: string, a: { visibilidade: string; papelAutor: string | null; pessoaAutor: string | null; estado: string }): boolean {
+  if (papel === 'DONO' || (a.pessoaAutor !== null && a.pessoaAutor === pessoa)) return true
+  if (!APROVADOS.includes(a.estado)) return papel === 'SUPERVISOR' && a.visibilidade !== 'PRIVADO'
+  if (a.visibilidade === 'EQUIPE') return true
+  if (a.visibilidade === 'PAPEL') return a.papelAutor === papel
+  return false
+}
+
+// ---------- Sincronização ----------
+async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
+  const [assistente, aprendizados, doutrina, notas] = await Promise.all([
+    prisma.assistenteConhecimento.findMany({
+      where: { usuarioId },
+      select: { id: true, tipo: true, titulo: true, resposta: true, rascunho: true, rascunhoOrigem: true, status: true, origem: true, usos: true, avancos: true, aprovadoPor: true, aprovadoEm: true, validadeAte: true, palavrasChave: true, criadoPor: true },
+    }),
+    prisma.ultronAprendizadoAgente.findMany({
+      where: { usuarioId },
+      select: { id: true, titulo: true, conteudo: true, categoria: true, autorPessoa: true, autorPapel: true, visibilidade: true, status: true, aprovadoPorPessoa: true, aprovadoEm: true, palavrasChave: true },
+    }),
+    prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true, titulo: true, regras: true, diretrizes: true, informacoes: true, ativa: true, criadoEm: true } }),
+    prisma.nota.findMany({ where: { usuarioId, vendedorId: null, categoria: { in: ['IDEIA', 'APRENDIZADO'] } }, select: { id: true, titulo: true, conteudo: true, categoria: true, criadoEm: true } }),
+  ])
+  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota)]
+}
+
+export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
+
+/** Lê as quatro memórias de uma conta e atualiza as afirmações. Idempotente; nunca apaga nem altera a origem. */
+export async function sincronizarConta(usuarioId: string): Promise<ResultadoSincronia> {
+  const fontesIds = new Map<ChaveFonte, string>()
+  for (const [k, f] of Object.entries(FONTES) as Array<[ChaveFonte, typeof FONTES[ChaveFonte]]>) {
+    const linha = await prisma.cerebroFonte.upsert({
+      where: { usuarioId_chave: { usuarioId, chave: f.chave } },
+      create: { usuarioId, chave: f.chave, tipo: f.tipo, nome: f.nome }, update: {}, select: { id: true },
+    })
+    fontesIds.set(k, linha.id)
+  }
+  const dados = await lerOrigens(usuarioId)
+  const tabelas = Object.values(FONTES).map(f => f.tabela)
+  const existentes = await prisma.cerebroAfirmacao.findMany({
+    where: { usuarioId, origemTabela: { in: tabelas } },
+    select: { id: true, origemTabela: true, origemId: true, origemHash: true, versao: true, estado: true, enunciado: true, explicacao: true, tipo: true, confianca: true },
+  })
+  const porOrigem = new Map(existentes.map(e => [`${e.origemTabela}|${e.origemId}`, e]))
+  const r: ResultadoSincronia = { criadas: 0, versionadas: 0, arquivadas: 0, iguais: 0, relacoes: 0 }
+  const vistos = new Set<string>()
+  for (const d of dados) {
+    const tabela = FONTES[d.fonte].tabela
+    const chave = `${tabela}|${d.origemId}`
+    vistos.add(chave)
+    const hash = hashDe(d)
+    const campos = {
+      enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, escopo: d.escopo, nucleo: d.nucleo, estado: d.estado,
+      confianca: d.confianca, confiancaMotivo: d.confiancaMotivo, revisarEm: d.revisarEm, fonteId: fontesIds.get(d.fonte) ?? null,
+      origemHash: hash, visibilidade: d.visibilidade, papelAutor: d.papelAutor, pessoaAutor: d.pessoaAutor, autor: d.autor,
+      aprovadoPor: d.aprovadoPor, aprovadoEm: d.aprovadoEm, palavrasChave: d.palavrasChave,
+    }
+    const atual = porOrigem.get(chave)
+    if (!atual) {
+      await prisma.$transaction(async tx => {
+        const nova = await tx.cerebroAfirmacao.create({ data: { usuarioId, origemTabela: tabela, origemId: d.origemId, versao: 1, ...campos }, select: { id: true } })
+        await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: nova.id, usuarioId, versao: 1, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: `Lida da ${FONTES[d.fonte].nome}` } })
+      })
+      r.criadas++
+    } else if (atual.origemHash !== hash) {
+      const versao = atual.versao + 1
+      await prisma.$transaction([
+        prisma.cerebroAfirmacao.update({ where: { id: atual.id }, data: { ...campos, versao } }),
+        prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: atual.id, usuarioId, versao, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: atual.estado !== d.estado ? `Estado na origem: ${NOME_ESTADO[atual.estado as EstadoAfirmacao] ?? atual.estado} → ${NOME_ESTADO[d.estado]}` : 'Conteúdo mudou na origem' } }),
+      ])
+      r.versionadas++
+    } else r.iguais++
+  }
+  // Origem que deixou de existir: a afirmação fica, arquivada e com o motivo (nada é apagado).
+  for (const e of existentes) {
+    if (vistos.has(`${e.origemTabela}|${e.origemId}`) || e.estado === 'ARQUIVADA') continue
+    const versao = e.versao + 1
+    await prisma.$transaction([
+      prisma.cerebroAfirmacao.update({ where: { id: e.id }, data: { estado: 'ARQUIVADA', confianca: null, confiancaMotivo: 'O item de origem não existe mais.', versao } }),
+      prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: e.id, usuarioId, versao, enunciado: e.enunciado, explicacao: e.explicacao, tipo: e.tipo, estado: 'ARQUIVADA', confianca: null, motivo: 'Origem removida' } }),
+    ])
+    r.arquivadas++
+  }
+  // Doutrina: cada versão substitui a anterior.
+  const versoesDoutrina = await prisma.cerebroAfirmacao.findMany({ where: { usuarioId, origemTabela: FONTES.DOUTRINA.tabela }, select: { id: true, origemId: true } })
+  const numero = new Map((await prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true } })).map(v => [v.id, v.versao]))
+  const ordenadas = versoesDoutrina.filter(v => numero.has(v.origemId)).sort((a, b) => numero.get(a.origemId)! - numero.get(b.origemId)!)
+  const pares = ordenadas.slice(1).map((v, i) => ({ usuarioId, deId: v.id, paraId: ordenadas[i].id, tipo: 'SUBSTITUI', motivo: 'Versão mais nova da Doutrina', criadoPor: 'SINCRONIA' }))
+  if (pares.length) r.relacoes = (await prisma.cerebroRelacao.createMany({ data: pares, skipDuplicates: true })).count
+  return r
+}
+
+/** Todas as contas com alguma das quatro memórias. Respeita o prazo da rotina. */
+export async function sincronizarTodas(prazoMs: number): Promise<{ cerebroContas: number; cerebroCriadas: number; cerebroVersionadas: number; cerebroArquivadas: number }> {
+  const inicio = Date.now()
+  const contas = new Set<string>()
+  for (const l of await prisma.assistenteConhecimento.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
+  for (const l of await prisma.ultronAprendizadoAgente.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
+  for (const l of await prisma.ultronDoutrinaVersao.findMany({ distinct: ['usuarioId'], select: { usuarioId: true } })) contas.add(l.usuarioId)
+  const total = { cerebroContas: 0, cerebroCriadas: 0, cerebroVersionadas: 0, cerebroArquivadas: 0 }
+  for (const u of contas) {
+    if (Date.now() - inicio > prazoMs) break
+    try {
+      const r = await sincronizarConta(u)
+      total.cerebroContas++; total.cerebroCriadas += r.criadas; total.cerebroVersionadas += r.versionadas; total.cerebroArquivadas += r.arquivadas
+    } catch (e) {
+      logger.error({ err: e, usuarioId: u }, 'cérebro: falha na sincronização da memória')
+    }
+  }
+  return total
+}
+
+// ---------- Leitura (sempre filtrada pela permissão de quem pede) ----------
+const SELECT_LEITURA = {
+  id: true, enunciado: true, explicacao: true, tipo: true, escopo: true, nucleo: true, estado: true, confianca: true, confiancaMotivo: true,
+  revisarEm: true, origemTabela: true, origemId: true, visibilidade: true, papelAutor: true, pessoaAutor: true, autor: true,
+  aprovadoEm: true, versao: true, atualizadoEm: true,
+} as const
+const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as string, f.nome as string]))
+
+function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; [k: string]: unknown }) {
+  const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a
+  return {
+    ...resto, explicacao: a.explicacao ? corta(a.explicacao, 600) : null,
+    fonteNome: NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
+    tipoNome: NOME_TIPO[a.tipo as TipoAfirmacao] ?? a.tipo, estadoNome: NOME_ESTADO[a.estado as EstadoAfirmacao] ?? a.estado,
+  }
+}
+
+export async function lerMemoria(usuarioId: string, papel: string, pessoa: string, filtros: { q?: string | null; tipo?: string | null; estado?: string | null; limite?: number }) {
+  const q = filtros.q?.trim()
+  const linhas = await prisma.cerebroAfirmacao.findMany({
+    where: {
+      usuarioId,
+      ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
+      ...(filtros.estado ? { estado: filtros.estado } : {}),
+      ...(q ? { OR: [{ enunciado: { contains: q, mode: 'insensitive' as const } }, { explicacao: { contains: q, mode: 'insensitive' as const } }, { palavrasChave: { has: q.toLowerCase() } }] } : {}),
+    },
+    orderBy: [{ atualizadoEm: 'desc' }], take: 500, select: SELECT_LEITURA,
+  })
+  const visiveis = linhas.filter(a => podeVerAfirmacao(papel, pessoa, a))
+  const contar = (campo: 'estado' | 'tipo') => Object.fromEntries([...visiveis.reduce((m, a) => m.set(a[campo], (m.get(a[campo]) ?? 0) + 1), new Map<string, number>())])
+  const porFonte = Object.fromEntries([...visiveis.reduce((m, a) => { const n = NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela; return m.set(n, (m.get(n) ?? 0) + 1) }, new Map<string, number>())])
+  return {
+    total: visiveis.length, porEstado: contar('estado'), porTipo: contar('tipo'), porFonte,
+    nomesEstado: NOME_ESTADO, nomesTipo: NOME_TIPO,
+    itens: visiveis.slice(0, Math.min(100, filtros.limite ?? 30)).map(paraLeitura),
+  }
+}
+
+export async function lerAfirmacao(usuarioId: string, papel: string, pessoa: string, id: string) {
+  const a = await prisma.cerebroAfirmacao.findFirst({ where: { id, usuarioId }, select: SELECT_LEITURA })
+  if (!a || !podeVerAfirmacao(papel, pessoa, a)) return null
+  const [versoes, relacoes] = await Promise.all([
+    prisma.cerebroAfirmacaoVersao.findMany({ where: { afirmacaoId: a.id }, orderBy: { versao: 'desc' }, take: 20, select: { versao: true, estado: true, confianca: true, motivo: true, criadoEm: true } }),
+    prisma.cerebroRelacao.findMany({ where: { usuarioId, OR: [{ deId: a.id }, { paraId: a.id }] }, select: { deId: true, paraId: true, tipo: true, motivo: true } }),
+  ])
+  return { ...paraLeitura(a), versoes, relacoes }
+}

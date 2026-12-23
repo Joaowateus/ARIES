@@ -1582,29 +1582,29 @@ model FilaVendedor {
 // margemCentavos nasce null: SmMotoEstoque (moto da venda) não tem
 // valorCompra/custos — cobertura declarada até existir fonte real.
 model EventoDinheiro {
-  id                String   @id @default(cuid())
-  usuarioId         String
-  chave             String
-  tipo              String // mql | venda | perda | custo
-  status            String   @default("ATIVO") // ATIVO | CANCELADO | EXCLUIDO | REATIVADO
-  ocorridoEm        DateTime
-  origem            String // campanha | instagram | whatsapp | indicacao | loja | organico | desconhecida
-  campanhaId        String?
-  leadId            String?
-  vendaId           String?
-  vendedorId        String?
-  produto           String?
-  motivoPerda       String?
-  motivoOriginal    String?
-  etapaPerda        String?
-  receitaCentavos   Int?
-  margemCentavos    Int?
-  comissaoCentavos  Int?
-  custoCentavos     Int?
-  fonteCusto        String?
-  fonte             String
-  criadoEm          DateTime @default(now())
-  atualizadoEm      DateTime @updatedAt
+  id               String   @id @default(cuid())
+  usuarioId        String
+  chave            String
+  tipo             String // mql | venda | perda | custo
+  status           String   @default("ATIVO") // ATIVO | CANCELADO | EXCLUIDO | REATIVADO
+  ocorridoEm       DateTime
+  origem           String // campanha | instagram | whatsapp | indicacao | loja | organico | desconhecida
+  campanhaId       String?
+  leadId           String?
+  vendaId          String?
+  vendedorId       String?
+  produto          String?
+  motivoPerda      String?
+  motivoOriginal   String?
+  etapaPerda       String?
+  receitaCentavos  Int?
+  margemCentavos   Int?
+  comissaoCentavos Int?
+  custoCentavos    Int?
+  fonteCusto       String?
+  fonte            String
+  criadoEm         DateTime @default(now())
+  atualizadoEm     DateTime @updatedAt
 
   usuario ProLaboreUsuario @relation(fields: [usuarioId], references: [id])
   lead    Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
@@ -2031,13 +2031,13 @@ model SocialMediaMidia {
   atualizadoEm           DateTime  @updatedAt
 
   // Arquivo do story guardado enquanto está no ar (o Instagram apaga em 24 h): o Disparo importa depois.
-  arquivoBlobUrl   String?
-  arquivoMime      String?
-  arquivoTamanho   Int?
-  capaBlobUrl      String?
+  arquivoBlobUrl    String?
+  arquivoMime       String?
+  arquivoTamanho    Int?
+  capaBlobUrl       String?
   arquivoGuardadoEm DateTime?
-  arquivoErro      String?
-  conta SocialMediaConta @relation(fields: [contaId], references: [id])
+  arquivoErro       String?
+  conta             SocialMediaConta @relation(fields: [contaId], references: [id])
 
   @@index([contaId, publicadoEm])
   @@map("pro_labore_social_media_midias")
@@ -2426,38 +2426,38 @@ model AssistenteMensagem {
 // banco (sem Blob configurado). O endereço do arquivo nunca vai para o
 // navegador: a tela recebe o arquivo pela rota com login. Nunca vai para a IA.
 model AssistenteMidia {
-  id           String   @id @default(cuid())
-  mensagemId   String   @unique
-  usuarioId    String
-  tipo         String // AUDIO | IMAGEM | VIDEO | DOCUMENTO | FIGURINHA
-  mime         String?
-  duracaoSeg   Int?
-  tamanho      Int?
-  nomeArquivo  String?
-  status       String   @default("PENDENTE") // PENDENTE | OK | INDISPONIVEL
+  id                    String    @id @default(cuid())
+  mensagemId            String    @unique
+  usuarioId             String
+  tipo                  String // AUDIO | IMAGEM | VIDEO | DOCUMENTO | FIGURINHA
+  mime                  String?
+  duracaoSeg            Int?
+  tamanho               Int?
+  nomeArquivo           String?
+  status                String    @default("PENDENTE") // PENDENTE | OK | INDISPONIVEL
   // Transcrição de áudio (v14 estado; v15 fila local gratuita): NAO_APLICAVEL
   // | PENDENTE | PROCESSANDO | CONCLUIDA | FALHA | INDISPONIVEL (arquivo
   // indisponível). Áudio nasce PENDENTE e o worker externo (faster-whisper
   // small int8, infra/transcricao-worker) reserva com lease e conclui/falha
   // pelos endpoints /transcricao-worker — sem custo de API de terceiro.
-  transcricaoStatus String  @default("NAO_APLICAVEL")
-  transcricaoTexto  String?
-  transcricaoErro   String?
-  transcricaoEm     DateTime?
-  transcricaoTentativas Int @default(0)
+  transcricaoStatus     String    @default("NAO_APLICAVEL")
+  transcricaoTexto      String?
+  transcricaoErro       String?
+  transcricaoEm         DateTime?
+  transcricaoTentativas Int       @default(0)
   transcricaoLeaseAte   DateTime?
   transcricaoWorkerId   String?
   transcricaoModelo     String?
   transcricaoIdioma     String?
   transcricaoDuracaoSeg Float?
-  tentativas   Int      @default(0)
+  tentativas            Int       @default(0)
   // Vercel Blob: o endereço e se o blob é privado ou público (sufixo aleatório).
-  blobUrl      String?
-  blobAcesso   String?
+  blobUrl               String?
+  blobAcesso            String?
   // Sem Blob configurado: o arquivo fica no próprio banco.
-  dados        Bytes?
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  dados                 Bytes?
+  criadoEm              DateTime  @default(now())
+  atualizadoEm          DateTime  @updatedAt
 
   mensagem AssistenteMensagem @relation(fields: [mensagemId], references: [id], onDelete: Cascade)
 
@@ -4393,25 +4393,25 @@ model UltronMensagemAgente {
 // papel (PRIVADO | PAPEL | EQUIPE); só APROVADO pela gestão entra na base
 // compartilhada dos agentes. Sem PII/segredo (validado na entrada).
 model UltronAprendizadoAgente {
-  id                 String    @id @default(cuid())
-  usuarioId          String
-  autorPessoa        String // EQUIPE (dono/Ultron) ou vendedorId
-  autorPapel         String // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA
-  categoria          String // CONHECIMENTO | EXPERIENCIA | PROCESSO | OBJECAO | ARGUMENTO | SOCIAL_MEDIA | OPERACAO
-  titulo             String
-  conteudo           String
-  palavrasChave      String[]  @default([])
-  visibilidade       String    @default("PAPEL") // PRIVADO | PAPEL | EQUIPE
-  status             String    @default("PARA_REVISAR") // PARA_REVISAR | APROVADO | ARQUIVADO
-  fonteMensagemId    String?
-  conversaId         String?
-  optIn              Boolean   @default(false)
-  semPii             Boolean   @default(false)
-  aprovadoPorPessoa  String?
-  aprovadoPorPapel   String?
-  aprovadoEm         DateTime?
-  criadoEm           DateTime  @default(now())
-  atualizadoEm       DateTime  @updatedAt
+  id                String    @id @default(cuid())
+  usuarioId         String
+  autorPessoa       String // EQUIPE (dono/Ultron) ou vendedorId
+  autorPapel        String // DONO | SUPERVISOR | VENDEDOR | SOCIAL_MEDIA
+  categoria         String // CONHECIMENTO | EXPERIENCIA | PROCESSO | OBJECAO | ARGUMENTO | SOCIAL_MEDIA | OPERACAO
+  titulo            String
+  conteudo          String
+  palavrasChave     String[]  @default([])
+  visibilidade      String    @default("PAPEL") // PRIVADO | PAPEL | EQUIPE
+  status            String    @default("PARA_REVISAR") // PARA_REVISAR | APROVADO | ARQUIVADO
+  fonteMensagemId   String?
+  conversaId        String?
+  optIn             Boolean   @default(false)
+  semPii            Boolean   @default(false)
+  aprovadoPorPessoa String?
+  aprovadoPorPapel  String?
+  aprovadoEm        DateTime?
+  criadoEm          DateTime  @default(now())
+  atualizadoEm      DateTime  @updatedAt
 
   @@index([usuarioId, status, visibilidade])
   @@index([usuarioId, autorPessoa, criadoEm])
@@ -4463,17 +4463,17 @@ model UltronDoutrinaConfirmacao {
 // escrita fica de fora. pessoaAlvo = vendedorId dono da carteira ou
 // destinatário da Central (EQUIPE = dono); escopo filtra na leitura.
 model PonteEvento {
-  sequencia       BigInt   @id @default(autoincrement())
-  usuarioId       String
-  tipo            String // WHATSAPP_MENSAGEM_NOVA | WHATSAPP_RECIBO | WHATSAPP_MIDIA | WHATSAPP_TRANSCRICAO | DIRETIVA_NOVA | MENSAGEM_AGENTE_NOVA
-  pessoaAlvo      String?
-  conversaId      String?
-  mensagemId      String?
-  midiaId         String?
-  diretivaId      String?
+  sequencia        BigInt   @id @default(autoincrement())
+  usuarioId        String
+  tipo             String // WHATSAPP_MENSAGEM_NOVA | WHATSAPP_RECIBO | WHATSAPP_MIDIA | WHATSAPP_TRANSCRICAO | DIRETIVA_NOVA | MENSAGEM_AGENTE_NOVA
+  pessoaAlvo       String?
+  conversaId       String?
+  mensagemId       String?
+  midiaId          String?
+  diretivaId       String?
   mensagemAgenteId String?
-  dados           Json?
-  criadoEm        DateTime @default(now())
+  dados            Json?
+  criadoEm         DateTime @default(now())
 
   @@index([usuarioId, sequencia])
   @@index([usuarioId, pessoaAlvo, sequencia])
@@ -4526,29 +4526,29 @@ model RespostaAutomaticaPolitica {
 // claim e quem perde não envia. Idempotência única por pessoa; replay
 // devolve o resultado registrado, nunca reenvia.
 model RespostaAutomaticaClaim {
-  id                String    @id @default(cuid())
-  usuarioId         String
-  pessoa            String // vendedorId dona da conversa/número
-  politicaId        String?
-  politicaVersao    Int?
-  conversaId        String? // nulo no registro do motor sem conversa no ARIES (v28)
-  mensagemGatilhoId String?   @unique // AssistenteMensagem do cliente
-  ator              String // AGENTE_PESSOAL | ROBO_INTERNO | MOTOR (v28)
-  status            String    @default("REIVINDICADA") // REIVINDICADA | ENVIADA | ESCALADA | BLOQUEADA | FALHA | EXPIRADA
-  motivo            String? // bloqueio/escalação/falha, sem PII
-  hashConteudo      String?
-  idempotenciaChave String?
+  id                 String    @id @default(cuid())
+  usuarioId          String
+  pessoa             String // vendedorId dona da conversa/número
+  politicaId         String?
+  politicaVersao     Int?
+  conversaId         String? // nulo no registro do motor sem conversa no ARIES (v28)
+  mensagemGatilhoId  String?   @unique // AssistenteMensagem do cliente
+  ator               String // AGENTE_PESSOAL | ROBO_INTERNO | MOTOR (v28)
+  status             String    @default("REIVINDICADA") // REIVINDICADA | ENVIADA | ESCALADA | BLOQUEADA | FALHA | EXPIRADA
+  motivo             String? // bloqueio/escalação/falha, sem PII
+  hashConteudo       String?
+  idempotenciaChave  String?
   respostaMensagemId String?
   // Registro do motor reserva (v28): id externo da mensagem do cliente é a
   // idempotência; destino só mascarado/hash, texto só hash — nunca crus.
-  mensagemExternaId String?
-  destinoMascarado  String?
-  destinoHash       String?
-  tipoMensagem      String? // SAUDACAO | QUALIFICACAO | ESCALACAO | ... (motor)
-  respostaExternaId String?
-  expiraEm          DateTime?
-  criadoEm          DateTime  @default(now())
-  atualizadoEm      DateTime  @updatedAt
+  mensagemExternaId  String?
+  destinoMascarado   String?
+  destinoHash        String?
+  tipoMensagem       String? // SAUDACAO | QUALIFICACAO | ESCALACAO | ... (motor)
+  respostaExternaId  String?
+  expiraEm           DateTime?
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
 
   politica RespostaAutomaticaPolitica? @relation(fields: [politicaId], references: [id], onDelete: SetNull)
 
@@ -4745,31 +4745,31 @@ model IntelAuditoria {
 // Reativação): quando fazer, por onde e o que falar. Feito, guarda o
 // resultado (é o histórico de contatos do lead).
 model LeadFollow {
-  id             String    @id @default(cuid())
-  usuarioId      String
-  auditoriaAutor String?
-  leadId         String
-  vendedorId     String? // quem deve fazer (o vendedor do lead quando foi agendado)
-  agendadoPara   DateTime
-  canal          String? // WHATSAPP | LIGACAO | VISITA | EMAIL | OUTRO
-  nota           String?
+  id                  String    @id @default(cuid())
+  usuarioId           String
+  auditoriaAutor      String?
+  leadId              String
+  vendedorId          String? // quem deve fazer (o vendedor do lead quando foi agendado)
+  agendadoPara        DateTime
+  canal               String? // WHATSAPP | LIGACAO | VISITA | EMAIL | OUTRO
+  nota                String?
   // CONTATO = follow comum (um pendente por lead) | CREDITO = refazer a
   // pré-análise depois da recusa (só o vendedor; convive com o comum).
-  tipo           String    @default("CONTATO")
+  tipo                String    @default("CONTATO")
   // CREDITO: { conversaId, bancos: [nomes], recusadoEm } — nunca vai para a IA.
-  contexto       Json?
+  contexto            Json?
   // Aviso mandado ao vendedor no WhatsApp quando chegou o dia.
-  avisadoEm      DateTime?
-  status         String    @default("PENDENTE") // PENDENTE | FEITO | CANCELADO
-  feitoEm        DateTime?
-  resultado      String?
+  avisadoEm           DateTime?
+  status              String    @default("PENDENTE") // PENDENTE | FEITO | CANCELADO
+  feitoEm             DateTime?
+  resultado           String?
   // Remarcação (home de produção): quando o follow foi trocado por outro e o motivo informado.
   // Remarcado antes do vencimento com motivo sai do denominador do follow-up no prazo.
   reagendadoEm        DateTime?
   motivoReagendamento String?
-  criadoPor      String?
-  criadoEm       DateTime  @default(now())
-  atualizadoEm   DateTime  @updatedAt
+  criadoPor           String?
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
 
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
@@ -5912,34 +5912,34 @@ model DisparoModelo {
 // Biblioteca: arquivos (imagem, áudio, vídeo, documento). Ficam no armazenamento do sistema
 // (Supabase/Blob); no banco só quando não há armazenamento configurado.
 model DisparoMidia {
-  id            String    @id @default(cuid())
-  usuarioId     String
-  nome          String
-  tipo          String
-  mime          String
-  tamanho       Int
-  blobUrl       String?
-  blobAcesso    String?
-  dados         Bytes?
-  criadoPorNome String?
-  arquivadoEm   DateTime?
-  criadoEm      DateTime  @default(now())
+  id             String    @id @default(cuid())
+  usuarioId      String
+  nome           String
+  tipo           String
+  mime           String
+  tamanho        Int
+  blobUrl        String?
+  blobAcesso     String?
+  dados          Bytes?
+  criadoPorNome  String?
+  arquivadoEm    DateTime?
+  criadoEm       DateTime  @default(now())
   /// ENVIANDO (upload em andamento, ainda não aparece) | PRONTA
-  status        String    @default("PRONTA")
-  largura       Int?
-  altura        Int?
-  duracaoSeg    Float?
+  status         String    @default("PRONTA")
+  largura        Int?
+  altura         Int?
+  duracaoSeg     Float?
   /// Capa do vídeo (quadro do vídeo, gerado no navegador ou a miniatura do Instagram), em alta qualidade.
   capaBlobUrl    String?
   capaBlobAcesso String?
   capaDados      Bytes?
   capaMime       String?
   /// UPLOAD (do computador) | INSTAGRAM
-  origem        String    @default("UPLOAD")
+  origem         String    @default("UPLOAD")
   /// Instagram: id da publicação e o link dela.
-  origemRef     String?
-  origemLink    String?
-  legenda       String?
+  origemRef      String?
+  origemLink     String?
+  legenda        String?
 
   @@index([usuarioId])
   @@map("pro_labore_disparo_midias")
@@ -6024,23 +6024,23 @@ model HomeConfigPessoa {
 // cliente/lead/telefone livre nunca entram e o número puro não é guardado
 // (só últimos 4 + hash). Bloqueio por teto/kill-switch também registra.
 model LigacaoSinal {
-  id                      String   @id @default(cuid())
-  usuarioId               String
-  pessoaDestino           String // vendedorId ou EQUIPE (dono)
-  nomeDestino             String
-  telefoneMascarado       String // "** ****-**1234" (só últimos 4)
-  telefoneHash            String?
-  motivo                  String
-  provedor                String // MOCK | TWILIO | WHATSAPP_REAL (fila do motor v22) | WHATSAPP_EVOLUTION (legado pré-v22)
-  estado                  String // SIMULADA | DISCANDO | TOCANDO | NAO_ATENDIDA | ATENDIDA | OCUPADO | PENDENTE_MOTOR | REIVINDICADA_MOTOR | CONECTANDO | RECUSADA | SEM_RESPOSTA | FALHA_MOTOR | BLOQUEADA_OPTOUT | OFERTADA (só histórico pré-v22) | FALHA | BLOQUEADA_TETO | BLOQUEADA_KILLSWITCH
-  idempotenciaChave       String
-  custoEstimadoCentavos   Int      @default(0)
-  provedorRefId           String? // CallSid do Twilio, quando houver
-  criadoPorPessoa         String   @default("EQUIPE") // só a chave do dono/Ultron
-  criadoPorPapel          String   @default("DONO")
-  detalhe                 Json? // sem PII: fonte do número, teto, erro sanitizado
-  criadoEm                DateTime @default(now())
-  atualizadoEm            DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  usuarioId             String
+  pessoaDestino         String // vendedorId ou EQUIPE (dono)
+  nomeDestino           String
+  telefoneMascarado     String // "** ****-**1234" (só últimos 4)
+  telefoneHash          String?
+  motivo                String
+  provedor              String // MOCK | TWILIO | WHATSAPP_REAL (fila do motor v22) | WHATSAPP_EVOLUTION (legado pré-v22)
+  estado                String // SIMULADA | DISCANDO | TOCANDO | NAO_ATENDIDA | ATENDIDA | OCUPADO | PENDENTE_MOTOR | REIVINDICADA_MOTOR | CONECTANDO | RECUSADA | SEM_RESPOSTA | FALHA_MOTOR | BLOQUEADA_OPTOUT | OFERTADA (só histórico pré-v22) | FALHA | BLOQUEADA_TETO | BLOQUEADA_KILLSWITCH
+  idempotenciaChave     String
+  custoEstimadoCentavos Int      @default(0)
+  provedorRefId         String? // CallSid do Twilio, quando houver
+  criadoPorPessoa       String   @default("EQUIPE") // só a chave do dono/Ultron
+  criadoPorPapel        String   @default("DONO")
+  detalhe               Json? // sem PII: fonte do número, teto, erro sanitizado
+  criadoEm              DateTime @default(now())
+  atualizadoEm          DateTime @updatedAt
 
   @@unique([usuarioId, idempotenciaChave])
   @@index([usuarioId, criadoEm])
@@ -6060,4 +6060,99 @@ model LigacaoSinalConfig {
   atualizadoEm  DateTime @updatedAt
 
   @@map("pro_labore_ligacao_sinal_config")
+}
+
+// =====================================================================
+// Segundo Cérebro · Fase 1 (arquitetura aprovada pelo João em 23/12/2026):
+// memória única de conhecimento. A Afirmação é a unidade de tudo o que o
+// sistema "sabe", com tipo epistêmico, estado no ciclo, origem, confiança e
+// versão. Nesta fase ela LÊ as quatro memórias que já existem (base do
+// Assistente, aprendizados da Central Ultron, Doutrina e anotações-ideia do
+// dono) sem apagá-las nem alterá-las: a origem continua sendo a fonte da
+// verdade e a afirmação aponta para ela (origemTabela + origemId).
+// =====================================================================
+
+model CerebroFonte {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  chave        String // assistente-conhecimento | ultron-aprendizados | doutrina | anotacoes-dono
+  tipo         String // INTERNA | EXTERNA | JOAO | AGENTE
+  nome         String
+  nota         String? // A..D quando avaliada (Bloco D); nula = ainda não avaliada
+  criterios    Json?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([usuarioId, chave])
+  @@map("pro_labore_cerebro_fontes")
+}
+
+model CerebroAfirmacao {
+  id              String    @id @default(cuid())
+  usuarioId       String
+  enunciado       String
+  explicacao      String?
+  // FATO | EVIDENCIA | HIPOTESE | EXTERNO | ENSINAMENTO | DECISAO | PREFERENCIA | EXPERIENCIA
+  tipo            String
+  escopo          String    @default("EMPRESA") // UNIVERSAL | METODOLOGIA | EMPRESA
+  nucleo          String? // 01..05
+  // RECEBIDA | INVESTIGADA | ANALISADA | HIPOTESE | EM_TESTE | VALIDADA | APROVADA | DISTRIBUIDA | RESULTADO_OBSERVADO | ARQUIVADA
+  estado          String
+  confianca       Float? // 0..1; nula = não se aplica (decisão) ou ainda não calculada
+  confiancaMotivo String?
+  revisarEm       DateTime?
+  fonteId         String?
+  origemTabela    String
+  origemId        String
+  origemHash      String
+  // Quem lê (mesma regra dos aprendizados da Central Ultron): EQUIPE | PAPEL | PRIVADO
+  visibilidade    String    @default("EQUIPE")
+  papelAutor      String?
+  pessoaAutor     String? // EQUIPE (dono) ou vendedorId
+  autor           String?
+  aprovadoPor     String?
+  aprovadoEm      DateTime?
+  palavrasChave   String[]  @default([])
+  versao          Int       @default(1)
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  @@unique([origemTabela, origemId])
+  @@index([usuarioId, estado])
+  @@index([usuarioId, tipo])
+  @@map("pro_labore_cerebro_afirmacoes")
+}
+
+// Histórico: cada mudança na origem vira uma versão nova (nada é sobrescrito sem rastro).
+model CerebroAfirmacaoVersao {
+  id          String   @id @default(cuid())
+  afirmacaoId String
+  usuarioId   String
+  versao      Int
+  enunciado   String
+  explicacao  String?
+  tipo        String
+  estado      String
+  confianca   Float?
+  motivo      String
+  criadoEm    DateTime @default(now())
+
+  @@unique([afirmacaoId, versao])
+  @@map("pro_labore_cerebro_afirmacoes_versoes")
+}
+
+// Relações entre afirmações: SUSTENTA | CONTRADIZ | REFINA | SUBSTITUI.
+model CerebroRelacao {
+  id        String   @id @default(cuid())
+  usuarioId String
+  deId      String
+  paraId    String
+  tipo      String
+  motivo    String?
+  criadoPor String?
+  criadoEm  DateTime @default(now())
+
+  @@unique([deId, paraId, tipo])
+  @@index([usuarioId, paraId])
+  @@map("pro_labore_cerebro_relacoes")
 }

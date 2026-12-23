@@ -4478,3 +4478,22 @@ export const homeProducaoApi = {
     request<{ ok: true; delta: DeltaHome | null; home: HomeProducao }>('/pro-labore/home/fila/concluir', { method: 'POST', body: JSON.stringify(data) }),
   salvarConfig: (usuarioId: string, data: SalvarConfigHome) => request<ConfigPessoaHome>(`/pro-labore/home/config/${encodeURIComponent(usuarioId)}`, { method: 'PUT', body: JSON.stringify(data) }),
 }
+
+// Segundo Cérebro · Fase 1 — memória única (afirmações). O servidor já filtra pelo que a pessoa pode ver.
+export interface AfirmacaoCerebro {
+  id: string; enunciado: string; explicacao: string | null; tipo: string; tipoNome: string; escopo: string; nucleo: string | null
+  estado: string; estadoNome: string; confianca: number | null; confiancaMotivo: string | null; revisarEm: string | null
+  origemTabela: string; origemId: string; fonteNome: string; autor: string | null; aprovadoEm: string | null; versao: number; atualizadoEm: string
+}
+export interface MemoriaCerebro {
+  total: number; porEstado: Record<string, number>; porTipo: Record<string, number>; porFonte: Record<string, number>
+  nomesEstado: Record<string, string>; nomesTipo: Record<string, string>; itens: AfirmacaoCerebro[]
+}
+export const cerebroApi = {
+  memoria: (f: { q?: string; tipo?: string; estado?: string; limite?: number } = {}) => {
+    const p = new URLSearchParams()
+    if (f.q) p.set('q', f.q); if (f.tipo) p.set('tipo', f.tipo); if (f.estado) p.set('estado', f.estado); if (f.limite) p.set('limite', String(f.limite))
+    const qs = p.toString()
+    return request<MemoriaCerebro>(`/pro-labore/cerebro/memoria${qs ? `?${qs}` : ''}`)
+  },
+}

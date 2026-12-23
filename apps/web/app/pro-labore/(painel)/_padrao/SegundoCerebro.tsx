@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, proLaboreApi, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, proLaboreApi, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -92,10 +92,57 @@ export function CamadaCerebro({ pontos }: { pontos: Array<{ x: number; y: number
   return <canvas ref={tela} className="ar-ck-cerebro" aria-hidden data-camada-cerebro />
 }
 
+/** Confiança por extenso: decisão não tem número (vale por decisão), o resto em percentual. */
+function rotuloConfianca(c: number | null): string {
+  return c === null ? 'sem confiança numérica' : `confiança ${Math.round(c * 100)}%`
+}
+
+// Ordem do ciclo (Bloco I da arquitetura): branco até a aprovação, dourado depois dela.
+const ORDEM_ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA']
+const DOURADOS = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
+
+/** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
+function MemoriaUnica() {
+  const [m, setM] = useState<MemoriaCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.memoria({ limite: 6 }).then(r => { if (vivo) setM(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [])
+  return (
+    <section aria-label="Memória única" data-memoria-unica>
+      <h3>Memória única <small>tudo o que o Cérebro sabe, com tipo, estado e confiança · branco aguarda aprovação, dourado é aprovado</small></h3>
+      {m === null
+        ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler a memória agora.' : 'Lendo…'}</p>
+        : m.total === 0
+          ? <p className="ar-ck-vazio">Nada na memória ainda para o seu papel.</p>
+          : (
+            <>
+              <ul className="ar-ck-estados" aria-label="Afirmações por estado">
+                {ORDEM_ESTADOS.filter(e => m.porEstado[e]).map(e => (
+                  <li key={e} data-dourado={DOURADOS.includes(e) || undefined}><b>{m.porEstado[e]}</b><span>{m.nomesEstado[e] ?? e}</span></li>
+                ))}
+              </ul>
+              <p className="ar-ck-vazio">{m.total} {m.total === 1 ? 'afirmação' : 'afirmações'} · {Object.entries(m.porFonte).map(([f, n]) => `${f}: ${n}`).join(' · ')}</p>
+              <ul className="ar-ck-memoria">
+                {m.itens.map(a => (
+                  <li key={a.id} data-dourado={DOURADOS.includes(a.estado) || undefined}>
+                    <i aria-hidden />
+                    <span><b>{a.enunciado}</b><small>{a.tipoNome} · {a.estadoNome} · {rotuloConfianca(a.confianca)}{a.confiancaMotivo ? ` (${a.confiancaMotivo})` : ''} · {a.fonteNome} · v{a.versao}</small></span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+    </section>
+  )
+}
+
 /** Busca citada: cada resultado mostra a fonte e a data; sem cobertura, "não sei". */
 export function BuscaCerebro() {
   const [q, setQ] = useState('')
-  const [estado, setEstado] = useState<{ termo: string; itens: ResultadoCentral[] } | null>(null)
+  const [estado, setEstado] = useState<{ termo: string; itens: ResultadoCentral[]; afirmacoes: AfirmacaoCerebro[] } | null>(null)
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const caixa = useRef<HTMLDivElement>(null)
@@ -114,8 +161,14 @@ export function BuscaCerebro() {
     if (termo.length < 2) return
     setCarregando(true); setErro(null)
     try {
-      const r = await centralApi.buscar(termo, { mascarar: true })
-      setEstado({ termo, itens: r.grupos.flatMap(g => g.itens).slice(0, 6) })
+      // Memória única (o que o Cérebro sabe, com tipo e confiança) + Central (os registros, com a fonte).
+      const [central, memoria] = await Promise.allSettled([centralApi.buscar(termo, { mascarar: true }), cerebroApi.memoria({ q: termo, limite: 3 })])
+      if (central.status === 'rejected' && memoria.status === 'rejected') throw central.reason
+      setEstado({
+        termo,
+        itens: central.status === 'fulfilled' ? central.value.grupos.flatMap(g => g.itens).slice(0, 5) : [],
+        afirmacoes: memoria.status === 'fulfilled' ? memoria.value.itens.filter(a => a.estado !== 'ARQUIVADA').slice(0, 3) : [],
+      })
     } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível buscar agora') }
     finally { setCarregando(false) }
   }
@@ -126,10 +179,16 @@ export function BuscaCerebro() {
         <button type="submit" disabled={carregando || q.trim().length < 2}>{carregando ? 'Buscando…' : 'Buscar'}</button>
       </form>
       {erro && <p className="ar-ck-busca-vazio" role="status">{erro}</p>}
-      {estado && !erro && (estado.itens.length === 0
+      {estado && !erro && (estado.itens.length === 0 && estado.afirmacoes.length === 0
         ? <p className="ar-ck-busca-vazio" role="status" data-nao-sei>Não sei: nada sobre “{estado.termo}” no que você pode ver. <Link href={`/pro-labore/aba/central-conhecimento?q=${encodeURIComponent(estado.termo)}`}>Abrir a Central</Link></p>
         : (
           <ul className="ar-ck-busca-lista" role="status">
+            {estado.afirmacoes.map(a => (
+              <li key={a.id} data-afirmacao data-estado-afirmacao={a.estado}>
+                <span className="ar-ck-afirmacao"><b>{a.enunciado}</b>{a.explicacao && <span>{a.explicacao}</span>}</span>
+                <small>{a.tipoNome} · {a.estadoNome} · {rotuloConfianca(a.confianca)} · Fonte: {a.fonteNome}</small>
+              </li>
+            ))}
             {estado.itens.map(i => (
               <li key={i.id}>
                 <Link href={i.link}><b>{i.titulo}</b>{i.resumo && <span>{i.resumo}</span>}</Link>
@@ -275,6 +334,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
           {saude && saude.divergencias.length > 0 && <> · <b>{saude.divergencias.length} divergência(s) marcada(s) na Central</b></>}
         </p>
       </section>
+
+      <MemoriaUnica />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>
