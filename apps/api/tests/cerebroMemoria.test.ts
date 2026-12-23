@@ -166,3 +166,40 @@ test('resultado das recomendações pela ação registrada', () => {
   assert.equal(resultadoDaRecomendacao('RECUSADA', null), 'RECUSADA')
   assert.equal(resultadoDaRecomendacao('ENCERRADA_PELO_ARIES', null), 'SEM_RESULTADO')
 })
+
+// ---------- Fase 5: núcleo piloto ----------
+import { FICHAS_AGENTES, baixoDesempenho, compararGrupos, rodarTestes, type ItemPacote } from '../src/lib/cerebroNucleo'
+
+const it = (id: string, palavras: string[], estado = 'DISTRIBUIDA', revisarEm: Date | null = null): ItemPacote => ({ afirmacaoId: 'af-' + id, origemId: id, versao: 1, enunciado: id, estado, revisarEm, palavrasChave: palavras })
+const baseNucleo = [it('parcela', ['parcela', 'cara']), it('troca', ['troca', 'usada']), it('entrega', ['entrega', 'prazo'])]
+const frasesReais = [{ texto: 'achei a parcela cara', conhecimentoId: 'parcela' }, { texto: 'aceita moto usada na troca?', conhecimentoId: 'troca' }, { texto: 'qual o prazo de entrega', conhecimentoId: 'entrega' }]
+
+test('testes fixos: retirar um item não derruba o reconhecimento dos outros; perdas viram aviso', () => {
+  const r = rodarTestes(baseNucleo, ['entrega'], [], frasesReais, new Set())
+  assert.equal(r.aprovado, true); assert.equal(r.regressao.acertoAtual, 100); assert.equal(r.regressao.acertoNovo, 100); assert.equal(r.regressao.perdas, 1)
+})
+test('testes fixos: item sem aprovação, em conflito ou vencido reprova o pacote', () => {
+  const r = rodarTestes([...baseNucleo, it('novo', ['novo'], 'RECEBIDA'), it('velho', ['velho'], 'DISTRIBUIDA', new Date('2020-01-01'))], [], [], frasesReais, new Set(['af-troca']))
+  assert.equal(r.aprovado, false)
+  assert.deepEqual(r.integridade.naoAprovados, ['novo']); assert.deepEqual(r.integridade.emConflito, ['troca']); assert.deepEqual(r.integridade.vencidos, ['velho'])
+})
+test('testes fixos: queda de reconhecimento acima da tolerância bloqueia', () => {
+  // Sem a palavra "cara" a frase da parcela passa a não casar com nada do pacote novo? Simula retirando a parcela de um pacote
+  // que a reconhecia e deixando um item que "rouba" a frase.
+  const ladrao = it('ladrao', ['parcela', 'cara', 'achei'])
+  const r = rodarTestes([...baseNucleo, ladrao], [], ['ladrao'], frasesReais, new Set())
+  assert.equal(r.regressao.ok, false); assert.equal(r.aprovado, false); assert.match(r.motivos.join(' '), /reconhecimento caiu/)
+})
+test('critério de melhoria: 10+ usos e menos de 15% de avanço', () => {
+  assert.deepEqual(baixoDesempenho([{ id: 'a', usos: 12, avancos: 1 }, { id: 'b', usos: 9, avancos: 0 }, { id: 'c', usos: 20, avancos: 5 }]), ['a'])
+})
+test('experimento: sem amostra mínima é inconclusivo; com amostra mostra ganho ou perda', () => {
+  assert.equal(compararGrupos({ n: 5, avancou: 3 }, { n: 40, avancou: 10 }).veredito, 'INCONCLUSIVO')
+  const g = compararGrupos({ n: 40, avancou: 16 }, { n: 50, avancou: 10 })
+  assert.equal(g.veredito, 'GANHO'); assert.equal(g.ganhoPp, 20)
+  assert.equal(compararGrupos({ n: 40, avancou: 4 }, { n: 50, avancou: 10 }).veredito, 'PERDA')
+})
+test('fichas: três agentes do núcleo 03; nível 3 só com nota de autorização', () => {
+  assert.equal(FICHAS_AGENTES.length, 3)
+  for (const f of FICHAS_AGENTES) { assert.equal(f.nucleo, '03'); if (f.autonomia === 3) assert.ok(f.ficha.notaAutonomia) }
+})

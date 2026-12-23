@@ -447,7 +447,7 @@ async function tratarMensagemDoContato(a: AssistenteCompleto, m: MensagemWhatsap
   // Respostas aprovadas da base (dúvidas no meio do roteiro). Base fora do
   // ar não para o atendimento: o roteiro segue sem elas.
   const [ativos, vitrine]: [ItemAtivo[], VitrineLoja | undefined] = await Promise.all([
-    a.atendimentoAutomatico ? respostasAtivas(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: base de respostas indisponível'); return [] }) : [],
+    a.atendimentoAutomatico ? respostasAtivas(a.vendedor.usuarioId, a.vendedorId).catch(e => { logger.warn({ err: e }, 'assistente: base de respostas indisponível'); return [] }) : [],
     a.atendimentoAutomatico || a.cadastroAutomatico || agentePrioritario ? vitrineDaLoja(a.vendedor.usuarioId).catch(e => { logger.warn({ err: e }, 'assistente: vitrine indisponível'); return undefined }) : undefined,
   ])
   // Opcoes reais p/ continuar apos a saudacao (v29): uma por modelo
@@ -1870,7 +1870,7 @@ export async function responderAoRetomar(conversaId: string, pausadoDesde: Date)
   const ctx = contexto(a, cfg, c.nomeContato)
   const respostas = (c.respostas ?? {}) as Record<string, string>
   const [ativos, vitrine] = await Promise.all([
-    respostasAtivas(a.vendedor.usuarioId).catch(() => [] as ItemAtivo[]),
+    respostasAtivas(a.vendedor.usuarioId, a.vendedorId).catch(() => [] as ItemAtivo[]),
     vitrineDaLoja(a.vendedor.usuarioId).catch(() => undefined),
   ])
   const passo = avancarRoteiro(cfg, { etapa: c.etapaRoteiro, respostas }, pendente, ctx, baseParaRobo(ativos, { ...ctx, moto: respostaDoCampo(cfg, respostas, 'modeloInteresse') }, vitrine))

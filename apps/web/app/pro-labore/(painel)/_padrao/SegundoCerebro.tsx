@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -225,6 +225,99 @@ function Experiencias() {
               </ul>
             </>
           )}
+    </section>
+  )
+}
+
+const NOME_PACOTE: Record<string, string> = { RASCUNHO: 'Hipótese (testes fixos ok)', REPROVADO: 'Reprovado nos testes fixos', EM_TESTE: 'Em teste', ATIVO: 'Distribuído (ativo)', SUBSTITUIDO: 'Substituído', REVERTIDO: 'Revertido' }
+const NOME_VEREDITO: Record<string, string> = { INCONCLUSIVO: 'inconclusivo (amostra pequena)', GANHO: 'ganho', PERDA: 'perda', EMPATE: 'empate' }
+
+/**
+ * Núcleo 03 · Vendas & Receita (Fase 5, piloto): fichas dos agentes, pacote do Assistente com testes fixos,
+ * experimento com um grupo e a decisão do João (distribuir ou reverter). Gestão vê; só o dono age.
+ */
+function NucleoPiloto() {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [n, setN] = useState<NucleoCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [grupo, setGrupo] = useState<string[]>([])
+  const [dias, setDias] = useState(14)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.nucleo().then(r => { if (vivo) setN(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  const dono = papel === 'DONO'
+  async function agir(f: () => Promise<unknown>) {
+    setOcupado(true); setErro(null)
+    try { await f(); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(false) }
+  }
+  const rascunho = n?.pacotes.find(p => p.estado === 'RASCUNHO')
+  const ativo = n?.pacotes.find(p => p.estado === 'ATIVO')
+  const rodando = n?.experimentos.find(e => e.estado === 'RODANDO')
+  return (
+    <section aria-label="Núcleo 03 Vendas e Receita" data-nucleo-piloto>
+      <h3>Núcleo 03 · Vendas &amp; Receita <small>piloto · fichas dos agentes, pacote do Assistente com testes fixos, experimento e decisão do João</small></h3>
+      {n === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o núcleo agora.' : 'Lendo…'}</p> : (
+        <>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          {n.chaveGeral === 'DESLIGADA' && <p className="ar-ck-vazio">Chave geral desligada (CEREBRO_PACOTES=0): o Assistente ignora qualquer pacote.</p>}
+          <ul className="ar-ck-memoria" aria-label="Fichas dos agentes">
+            {n.agentes.map(a => (
+              <li key={a.chave} data-agente={a.chave}>
+                <i aria-hidden />
+                <details>
+                  <summary><b>{a.nome}</b><small>{a.tipo === 'EXECUTOR' ? 'Executor' : a.tipo === 'ANALISTA' ? 'Analista' : 'Pesquisador'} · {a.departamento} · autonomia {a.autonomia} · ficha v{a.versao}</small></summary>
+                  <p className="ar-ck-ficha-texto">{`Objetivo: ${a.ficha.objetivo}\nIndicadores: ${a.ficha.indicadores.join('; ')}\nFontes: ${a.ficha.fontes.join('; ')}\nFerramentas: ${a.ficha.ferramentas.join('; ')}\nLimites: ${a.ficha.limites.join('; ')}\nAprende com: ${a.ficha.aprendizado}${a.ficha.notaAutonomia ? `\n${a.ficha.notaAutonomia}` : ''}\nResponsável: ${a.responsavel}`}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <p className="ar-ck-vazio">Pacote do Assistente: {ativo ? `v${ativo.versao} distribuído — ${ativo.removidos} resposta(s) fora do robô` : 'nenhum ativo — o robô usa a base aprovada inteira'}.</p>
+          {dono && !rascunho && !rodando && (
+            <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.gerarPacote())} data-gerar-pacote>Gerar pacote: tirar respostas de baixo desempenho</button>
+          )}
+          {dono && ativo && !rodando && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.reverterPacote())} data-reverter-pacote>Reverter o pacote ativo</button>}
+          {rascunho && !rodando && (
+            <div className="ar-ck-ensino-resultado" data-pacote-rascunho>
+              <p><b>Pacote v{rascunho.versao} · {NOME_PACOTE[rascunho.estado]}</b><small>{rascunho.criterio}</small></p>
+              <p className="ar-ck-vazio">Sai do robô: {rascunho.removidosNomes.length ? rascunho.removidosNomes.join(' · ') : 'nada (nenhuma resposta abaixo do critério)'}</p>
+              {rascunho.testes && <p className="ar-ck-vazio">Testes fixos: reconhecimento com {rascunho.testes.regressao.frases} frases reais de clientes {rascunho.testes.regressao.acertoAtual ?? '—'}% → {rascunho.testes.regressao.acertoNovo ?? '—'}% · {rascunho.testes.regressao.perdas} frase(s) ficam sem resposta da base</p>}
+              {dono && (
+                <div className="ar-ck-grupo">
+                  <span>Grupo do experimento:</span>
+                  {n.vendedores.map(v => <label key={v.id}><input type="checkbox" checked={grupo.includes(v.id)} onChange={e => setGrupo(g => e.target.checked ? [...g, v.id] : g.filter(x => x !== v.id))} /> {v.nome}</label>)}
+                  <label>Dias <input type="number" min={3} max={60} value={dias} onChange={e => setDias(Number(e.target.value) || 14)} /></label>
+                  <button type="button" className="ar-ck-botao" disabled={ocupado || !grupo.length} onClick={() => agir(() => cerebroApi.iniciarExperimento({ pacoteId: rascunho.id, grupo, dias }))} data-iniciar-experimento>Iniciar experimento</button>
+                </div>
+              )}
+            </div>
+          )}
+          {rodando && (
+            <div className="ar-ck-ensino-resultado" data-experimento>
+              <p><b>Experimento rodando</b><small>{rodando.hipotese} · grupo: {rodando.grupoNomes.join(', ')} · até {new Date(rodando.fimPrevisto).toLocaleDateString('pt-BR')}</small></p>
+              {rodando.resultado && <p className="ar-ck-vazio">Avanço do lead em até 3 dias: grupo {rodando.resultado.grupo.taxa ?? '—'}% ({rodando.resultado.grupo.n}) × resto {rodando.resultado.resto.taxa ?? '—'}% ({rodando.resultado.resto.n}) · {NOME_VEREDITO[rodando.resultado.veredito] ?? rodando.resultado.veredito}{rodando.resultado.veredito === 'INCONCLUSIVO' ? ` — precisa de ${rodando.resultado.amostraMinima} atuações maduras em cada lado` : ''}</p>}
+              {dono && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluirExperimento(rodando.id, 'DISTRIBUIR'))} data-aprovar data-distribuir>Distribuir para todos</button>
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluirExperimento(rodando.id, 'REVERTER'))} data-reverter>Reverter</button>
+                </span>
+              )}
+            </div>
+          )}
+          {n.pacotes.length > 0 && (
+            <details className="ar-ck-historico">
+              <summary>Histórico dos pacotes ({n.pacotes.length})</summary>
+              <ul>{n.pacotes.map(p => <li key={p.id}><b>v{p.versao} · {NOME_PACOTE[p.estado] ?? p.estado}</b><small>{p.historico.map(h => h.estado.toLowerCase().replace(/_/g, ' ')).join(' → ')}</small></li>)}</ul>
+            </details>
+          )}
+        </>
+      )}
     </section>
   )
 }
@@ -502,6 +595,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <MemoriaUnica key={versaoMemoria} />
 
       <Experiencias />
+
+      <NucleoPiloto />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>
