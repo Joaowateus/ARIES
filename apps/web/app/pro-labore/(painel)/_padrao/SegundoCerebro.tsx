@@ -484,7 +484,6 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
   const [topo, setTopo] = useState<TopoCentral | null>(null)
   const [aprendizados, setAprendizados] = useState<CentralUltronAprendizado[] | null>(null)
   const [erros, setErros] = useState<string[]>([])
-  const [revelados, setRevelados] = useState(0)
   const [captura, setCaptura] = useState('')
   const [capturada, setCapturada] = useState<{ texto: string; em: string; relacoes: ResultadoCentral[] } | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -523,19 +522,23 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       : [{ chave: 'fontes-carregando', nome: 'Fontes da Central', estado: 'nao-conferido' as EstadoChecagem, detalhe: 'conferindo…' }]),
   ]
   const resumo = resumirChecagem(itens.map(i => i.estado))
-  const checagemPronta = revelados >= itens.length && (saude !== null || erros.includes('saúde das fontes'))
-
-  // Checagem um a um (reel 1): revela em sequência; reduzir movimento = direto.
+  // Checagem um a um (reel 1): revela em sequência; com "reduzir movimento", tudo de uma vez. O passo é
+  // derivado (recomeça quando a lista muda) e só o intervalo muda o estado — sem setState síncrono no efeito.
+  const chaveChecagem = `${itens.length}|${saude !== null}`
+  const [passo, setPasso] = useState<{ chave: string; n: number }>({ chave: '', n: 0 })
+  const reduzirMov = useSyncExternalStore(semAssinatura, () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => false)
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setRevelados(itens.length); return }
-    setRevelados(0)
-    const t = setInterval(() => setRevelados(r => {
-      if (r >= itens.length) { clearInterval(t); return r }
-      return r + 1
+    if (reduzirMov) return
+    const t = setInterval(() => setPasso(p => {
+      const n = p.chave === chaveChecagem ? p.n : 0
+      if (n >= itens.length) { clearInterval(t); return p.chave === chaveChecagem ? p : { chave: chaveChecagem, n } }
+      return { chave: chaveChecagem, n: n + 1 }
     }), 170)
     return () => clearInterval(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itens.length, saude !== null])
+  }, [chaveChecagem, reduzirMov, itens.length])
+  const revelados = reduzirMov ? itens.length : passo.chave === chaveChecagem ? passo.n : 0
+  const checagemPronta = revelados >= itens.length && (saude !== null || erros.includes('saúde das fontes'))
+
 
   async function capturar(e: React.FormEvent) {
     e.preventDefault()
