@@ -54,8 +54,6 @@ function textoDelta(dl: DeltaHome | null) {
 
 /** visaoInicial: dono e gestor abrem na visão Equipe (a home completa com a produção do time) e alternam para Eu. */
 export function HomeProducao({ visaoInicial = 'eu', focoFila = false }: { visaoInicial?: 'eu' | 'equipe'; focoFila?: boolean }) {
-  // Repaginada: bloco sem dado não tem moldura (Mudança/Tendência/Correlação vazios somem).
-  const repaginada = useContext(RepaginadaContext)
   const [visao, setVisao] = useState<'eu' | 'equipe'>(visaoInicial)
   const [pessoaId, setPessoaId] = useState<string | null>(null)
   const [d, setD] = useState<Dados | null>(null)
@@ -263,6 +261,7 @@ function VisaoEu({ d, ehEquipe = false, filtro, filtrar, setFiltro, irPara, some
   d: Dados; ehEquipe?: boolean; filtro: FiltroFila; filtrar: (f: FiltroFila) => void; setFiltro: (f: FiltroFila) => void; irPara: (e: EixoHome) => void; somenteLeitura: boolean; onPessoa: (id: string) => void
   scoreVisivel: boolean; abrirScore: () => void; aoConcluir: (home: Dados, delta: DeltaHome | null) => void; aoAgir: (texto: string) => void
 }) {
+  const repaginada = useContext(RepaginadaContext)
   const c = d.comparativo!, eixos = d.eixos!, ind = d.indicadores!, carga = d.carga!
   const semAmostra = new Set(d.eixos_sem_amostra ?? [])
   const nomePrimeiro = ehEquipe ? 'Equipe' : (d.pessoa?.nome ?? d.usuario.nome).split(' ')[0]
