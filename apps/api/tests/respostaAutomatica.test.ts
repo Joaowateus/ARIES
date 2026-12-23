@@ -10,7 +10,8 @@ import {
   avaliarRespostaAutomatica, claimLiberadoParaNovoAtor, dentroDoHorarioPolitica,
   estadoExecucaoRespostaAuto, podeExecutarAgoraRespostaAuto, politicaGlobalJaAplicada,
   validarAtivacaoGlobalRespostaAuto, validarConclusaoMotorRespostaAuto,
-  validarPoliticaRespostaAuto, validarRegistroMotorRespostaAuto,
+  candidataUnicaConversaMotor, claimMotorConversaResolveAtivo, conversaIdClaimMotor,
+  destinoHashConfere, validarPoliticaRespostaAuto, validarRegistroMotorRespostaAuto,
   validarRespostaAutomatica, type PoliticaRespostaAuto,
 } from '../src/lib/respostaAutomaticaRegras'
 import {
@@ -321,4 +322,23 @@ test('registro do motor (v28): claim idempotente sem envio livre, destino/texto 
   }
   assert.equal(validarConclusaoMotorRespostaAuto({ status: 'ENVIADA' }).ok, true)
   assert.equal(validarConclusaoMotorRespostaAuto({ status: 'REIVINDICADA' }).ok, false)
+})
+
+test('ERR-2026-12-23-001: conversaId do claim do motor nunca nulo com a flag ligada', () => {
+  assert.equal(claimMotorConversaResolveAtivo({} as NodeJS.ProcessEnv), false)
+  assert.equal(claimMotorConversaResolveAtivo({ CLAIM_MOTOR_CONVERSA_RESOLVE: '1' } as NodeJS.ProcessEnv), true)
+  // Informado pelo motor vence; resolvida única vem depois.
+  assert.equal(conversaIdClaimMotor({ informado: 'conv1', resolvida: 'conv2', destinoHash: 'a'.repeat(32) }), 'conv1')
+  assert.equal(conversaIdClaimMotor({ informado: null, resolvida: 'conv2', destinoHash: 'a'.repeat(32) }), 'conv2')
+  // Sem conversa real: sintético estável por contato, nunca nulo.
+  assert.equal(conversaIdClaimMotor({ informado: null, resolvida: null, destinoHash: 'abcdef0123456789' + 'f'.repeat(16) }), 'motor:abcdef0123456789')
+  assert.equal(conversaIdClaimMotor({ informado: null, resolvida: null, destinoHash: null }), null)
+  // Candidata só quando inequívoca: 0 ou 2+ não chuta.
+  assert.equal(candidataUnicaConversaMotor([]), null)
+  assert.equal(candidataUnicaConversaMotor(['c1']), 'c1')
+  assert.equal(candidataUnicaConversaMotor(['c1', 'c2']), null)
+  // Replay cruzando deploy: hash16 antigo confere com hash32 novo (prefixo).
+  assert.equal(destinoHashConfere('abcdef0123456789', 'abcdef0123456789' + 'f'.repeat(16)), true)
+  assert.equal(destinoHashConfere('abcdef0123456789', '1234567890abcdef' + 'f'.repeat(16)), false)
+  assert.equal(destinoHashConfere(null, 'a'.repeat(32)), false)
 })

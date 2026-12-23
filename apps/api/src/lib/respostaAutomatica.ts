@@ -9,11 +9,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import { hashNumeroRemetente, mascararNumeroRemetente } from './identidadeEnvio'
-import { avaliarSaudeSessao, type AvaliacaoSessao } from './whatsappSaudeRegras'
+import { avaliarSaudeSessao, chaveTelefone, type AvaliacaoSessao } from './whatsappSaudeRegras'
 import { statusMensagemCentralRespostaAutomatica } from './centralAutoLogRegras'
 import {
   CLAIM_EXPIRA_MIN, POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora,
-  claimLiberadoParaNovoAtor, estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
+  candidataUnicaConversaMotor, claimLiberadoParaNovoAtor, claimMotorConversaResolveAtivo,
+  conversaIdClaimMotor, destinoHashConfere, estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
   type AtorRespostaAuto, type EntradaPoliticaRespostaAuto, type EntradaRegistroMotor,
   type EstadoExecucaoRespostaAuto, type PoliticaRespostaAuto,
 } from './respostaAutomaticaRegras'
@@ -503,10 +504,33 @@ export async function registrarClaimMotor(args: {
   const hashConteudo = entrada.texto
     ? createHash('sha256').update(entrada.texto).digest('hex').slice(0, 32)
     : entrada.textoHash?.toLowerCase()
+  // ERR-2026-12-23-001 (flag CLAIM_MOTOR_CONVERSA_RESOLVE=1): conversaId
+  // nunca nulo. Resolve a conversa real quando o motor manda destinoFinal
+  // e ha candidata unica (chave DDD+8) no assistente da pessoa; sem
+  // candidata inequivoca, id sintetico estavel motor:<hash16>. Resolucao
+  // e best-effort: falha de leitura nao barra o claim (anti-duplicidade
+  // segue pela mensagemExternaId), so cai no sintetico.
+  let conversaResolvida: string | null = null
+  if (claimMotorConversaResolveAtivo() && !entrada.conversaId && entrada.destinoFinal) {
+    const chave = chaveTelefone(entrada.destinoFinal)
+    if (chave) {
+      const conversas = await prisma.assistenteConversa.findMany({
+        where: { assistente: { vendedorId: entrada.pessoaId, vendedor: { usuarioId } } },
+        select: { id: true, numeroContato: true },
+        orderBy: { ultimaMensagemEm: 'desc' }, take: 2000,
+      }).catch(() => [])
+      conversaResolvida = candidataUnicaConversaMotor(
+        conversas.filter(c => chaveTelefone(c.numeroContato) === chave).map(c => c.id),
+      )
+    }
+  }
+  const conversaId = claimMotorConversaResolveAtivo()
+    ? conversaIdClaimMotor({ informado: entrada.conversaId, resolvida: conversaResolvida, destinoHash })
+    : entrada.conversaId
   const dados = {
     usuarioId, pessoa: entrada.pessoaId,
     politicaId: politica?.id ?? null, politicaVersao: politica?.versao ?? null,
-    conversaId: entrada.conversaId, mensagemGatilhoId: entrada.mensagemGatilhoId,
+    conversaId, mensagemGatilhoId: entrada.mensagemGatilhoId,
     ator: 'MOTOR', status: entrada.status,
     motivo: entrada.motivo, hashConteudo,
     idempotenciaChave: `motor:${entrada.mensagemExternaId}`.slice(0, 80),
@@ -545,7 +569,7 @@ export async function registrarClaimMotor(args: {
   }
   const identico = existente.mensagemExternaId === entrada.mensagemExternaId
     && existente.tipoMensagem === entrada.tipo
-    && existente.destinoHash === destinoHash
+    && destinoHashConfere(existente.destinoHash, destinoHash)
     && existente.hashConteudo === hashConteudo
   if (!identico) {
     return {
