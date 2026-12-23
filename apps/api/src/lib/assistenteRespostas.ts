@@ -3,6 +3,7 @@
 // cada uso fica registrado para medir se o lead andou no funil depois.
 // Só sai para o cliente o que a loja aprovou (status ATIVO).
 import { prisma } from './prisma'
+import { removidosParaVendedor } from './cerebroNucleo'
 import { logger } from './logger'
 import { semDadosPessoais, semDinheiro } from './smIA'
 import { ItemResposta, MAX_RESPOSTAS_DA_BASE, acharConhecimento, parteAfirmativa, preencherResposta, respostaDaBase } from './assistenteConhecimento'
@@ -23,7 +24,17 @@ export interface ItemAtivo extends ItemResposta { tipo: string; etapa: string | 
 
 const cache = new Map<string, { em: number; itens: ItemAtivo[] }>()
 
-export async function respostasAtivas(usuarioId: string): Promise<ItemAtivo[]> {
+/**
+ * Respostas aprovadas da base. Com o vendedor (atendimento automático), aplica o pacote do Segundo Cérebro
+ * (Fase 5): tira só o que o pacote exclui — experimento do grupo, senão o pacote ativo. Sem pacote, base inteira.
+ */
+export async function respostasAtivas(usuarioId: string, vendedorId?: string | null): Promise<ItemAtivo[]> {
+  const todas = await respostasAtivasDaLoja(usuarioId)
+  if (!vendedorId) return todas
+  const removidos = await removidosParaVendedor(usuarioId, vendedorId)
+  return removidos ? todas.filter(i => !removidos.has(i.id)) : todas
+}
+async function respostasAtivasDaLoja(usuarioId: string): Promise<ItemAtivo[]> {
   const c = cache.get(usuarioId)
   if (c && Date.now() - c.em < CACHE_MS) return c.itens
   const linhas = await prisma.assistenteConhecimento.findMany({

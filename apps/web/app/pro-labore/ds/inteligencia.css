@@ -466,3 +466,17 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-cobertura b { font-size: 26px; font-weight: 700; }
 .ar-ck-cobertura[data-ok] b { color: #f5c46a; }
 .ar-ck-cobertura span { font-size: 13px; opacity: .8; }
+/* Segundo Cérebro · Fase 5: núcleo piloto. */
+.ar-ck-botao { min-height: 36px; padding: 0 16px; margin: 4px 8px 4px 0; border-radius: 999px; border: 1px solid rgba(245,185,66,.55); background: rgba(245,185,66,.08); color: #f5c46a; font: inherit; font-size: 13px; cursor: pointer; }
+.ar-ck-botao:disabled { opacity: .5; cursor: default; }
+.ar-ck-grupo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; }
+.ar-ck-grupo label { display: inline-flex; gap: 6px; align-items: center; }
+.ar-ck-grupo input[type=number] { width: 64px; min-height: 30px; border-radius: 8px; border: 1px solid rgba(236,236,239,.2); background: rgba(10,10,12,.6); color: inherit; font: inherit; padding: 0 8px; }
+.ar-ck-memoria details { flex: 1; min-width: 0; }
+.ar-ck-memoria summary { cursor: pointer; display: grid; gap: 2px; list-style: none; }
+.ar-ck-memoria summary::-webkit-details-marker { display: none; }
+.ar-ck-historico { margin-top: 10px; font-size: 13px; }
+.ar-ck-historico summary { cursor: pointer; opacity: .8; }
+.ar-ck-historico ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+.ar-ck-historico li { display: grid; gap: 2px; }
+.ar-ck-historico small { opacity: .7; }

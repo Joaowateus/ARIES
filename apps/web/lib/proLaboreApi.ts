@@ -4503,7 +4503,20 @@ export interface EpisodiosCerebro {
   porResultado: Record<string, number>; porAgente: Record<string, number>; nomesResultado: Record<string, string>
   ultimos: Array<{ id: string; agenteNome: string; contexto: string; acao: string; resultado: string; resultadoNome: string; conhecimentos: number; ocorridoEm: string }>
 }
+export interface ResultadoExperimento { grupo: { n: number; avancou: number; taxa: number | null }; resto: { n: number; avancou: number; taxa: number | null }; ganhoPp: number | null; amostraMinima: number; veredito: string }
+export interface NucleoCerebro {
+  chaveGeral: 'LIGADA' | 'DESLIGADA'
+  agentes: Array<{ chave: string; nome: string; departamento: string; tipo: string; autonomia: number; responsavel: string; versao: number; ficha: { objetivo: string; indicadores: string[]; fontes: string[]; ferramentas: string[]; limites: string[]; aprendizado: string; notaAutonomia?: string } }>
+  pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; itens: number; removidos: number; removidosNomes: string[]; testes: { aprovado: boolean; motivos: string[]; regressao: { frases: number; acertoAtual: number | null; acertoNovo: number | null; perdas: number } } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; criadoEm: string; ativadoEm: string | null }>
+  experimentos: Array<{ id: string; pacoteId: string; hipotese: string; grupo: string[]; grupoNomes: string[]; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: ResultadoExperimento | null }>
+  vendedores: Array<{ id: string; nome: string }>
+}
 export const cerebroApi = {
+  nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
+  gerarPacote: () => request<{ id: string }>('/pro-labore/cerebro/nucleo/pacotes', { method: 'POST', body: JSON.stringify({ criterio: 'SEM_BAIXO_DESEMPENHO' }) }),
+  iniciarExperimento: (dados: { pacoteId: string; grupo: string[]; dias: number }) => request<{ id: string }>('/pro-labore/cerebro/nucleo/experimentos', { method: 'POST', body: JSON.stringify(dados) }),
+  concluirExperimento: (id: string, decisao: 'DISTRIBUIR' | 'REVERTER') => request<{ resultado: ResultadoExperimento }>(`/pro-labore/cerebro/nucleo/experimentos/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
+  reverterPacote: () => request<{ revertido: number; ativoAgora: number | null }>('/pro-labore/cerebro/nucleo/pacotes/reverter', { method: 'POST', body: '{}' }),
   episodios: () => request<EpisodiosCerebro>('/pro-labore/cerebro/episodios'),
   memoria: (f: { q?: string; tipo?: string; estado?: string; limite?: number } = {}) => {
     const p = new URLSearchParams()

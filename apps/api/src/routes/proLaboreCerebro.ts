@@ -4,6 +4,7 @@
 import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
+import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
 
@@ -59,6 +60,32 @@ router.post('/cerebro/memoria/sincronizar', ...baseSessao, async (req: Request, 
   if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono sincroniza a memória.' }); return }
   const memoria = await sincronizarConta(c.usuarioId)
   res.json({ ...memoria, ...(await sincronizarEpisodios(c.usuarioId)) })
+})
+
+// Fase 5: núcleo piloto 03 (fichas, pacotes, testes fixos, experimento, distribuir/reverter).
+router.get('/cerebro/nucleo', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerNucleo(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo/pacotes', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const criterio = req.body?.criterio === 'BASE_ATUAL' ? 'BASE_ATUAL' : 'SEM_BAIXO_DESEMPENHO'
+  try { res.json(await gerarPacote(c.usuarioId, c.papel, c.pessoa, criterio)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo/experimentos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const grupo = Array.isArray(req.body?.grupo) ? req.body.grupo.filter((x: unknown): x is string => typeof x === 'string').slice(0, 50) : []
+  try { res.json(await iniciarExperimento(c.usuarioId, c.papel, c.pessoa, { pacoteId: String(req.body?.pacoteId ?? ''), grupo, dias: Number(req.body?.dias) || 14 })) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo/experimentos/:id/concluir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const decisao = req.body?.decisao
+  if (decisao !== 'DISTRIBUIR' && decisao !== 'REVERTER') { res.status(400).json({ error: 'Decisão deve ser DISTRIBUIR ou REVERTER' }); return }
+  try { res.json(await concluirExperimento(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo/pacotes/reverter', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await reverterPacoteAtivo(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
 })
 
 // Fase 4: episódios (atuações com resultado medido) e a cobertura; vendedor vê só as próprias conversas.

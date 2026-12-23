@@ -6186,3 +6186,69 @@ model CerebroEpisodio {
   @@index([usuarioId, agente, resultado])
   @@map("pro_labore_cerebro_episodios")
 }
+
+// Segundo Cérebro · Fase 5: núcleo piloto 03 Vendas & Receita.
+// Ficha padrão de cada agente (Bloco G), versionada.
+model CerebroAgente {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  chave        String // assistente-comercial | copiloto-comercial | detectores
+  nome         String
+  nucleo       String
+  departamento String
+  tipo         String // EXECUTOR | ANALISTA | PESQUISADOR
+  autonomia    Int // 0 sugere · 1 prepara para aprovação · 2 executa o reversível · 3 executa o que não tem volta (só com ordem do João)
+  responsavel  String
+  ficha        Json // objetivo, indicadores, fontes, ferramentas, limites, aprendizado
+  fichaHash    String
+  versao       Int      @default(1)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@unique([usuarioId, chave])
+  @@map("pro_labore_cerebro_agentes")
+}
+
+// Pacote de conhecimento versionado de um agente. Funciona por EXCLUSÃO: guarda o retrato do que
+// estava aprovado e a lista do que sai (removidos); conhecimento novo aprovado continua chegando.
+model CerebroPacote {
+  id          String    @id @default(cuid())
+  usuarioId   String
+  agenteChave String
+  versao      Int
+  criterio    String
+  itens       Json // retrato: [{ afirmacaoId, origemId, versao, enunciado }]
+  removidos   String[]  @default([]) // ids de origem (conhecimento) que o agente deixa de usar
+  // RASCUNHO | REPROVADO | EM_TESTE | ATIVO | SUBSTITUIDO | REVERTIDO
+  estado      String
+  testes      Json?
+  historico   Json // [{ estado, em, por, motivo }]
+  criadoPor   String
+  ativadoEm   DateTime?
+  criadoEm    DateTime  @default(now())
+
+  @@unique([usuarioId, agenteChave, versao])
+  @@index([usuarioId, agenteChave, estado])
+  @@map("pro_labore_cerebro_pacotes")
+}
+
+// Experimento: o pacote em teste vale só para o grupo; o resultado vem dos episódios (grupo × resto).
+model CerebroExperimento {
+  id          String    @id @default(cuid())
+  usuarioId   String
+  agenteChave String
+  pacoteId    String
+  hipotese    String
+  metrica     String
+  grupo       String[]  @default([]) // vendedorIds
+  inicio      DateTime  @default(now())
+  fimPrevisto DateTime
+  estado      String // RODANDO | CONCLUIDO | INTERROMPIDO
+  resultado   Json?
+  decisao     String? // DISTRIBUIR | REVERTER
+  decididoPor String?
+  decididoEm  DateTime?
+
+  @@index([usuarioId, estado])
+  @@map("pro_labore_cerebro_experimentos")
+}
