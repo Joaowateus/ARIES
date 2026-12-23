@@ -294,14 +294,18 @@ export interface GrupoMenuNovo { grupo: GrupoNovo; itens: ItemMenuNovo[] }
 /**
  * Repaginada onda 1 (23/12/2026, aprovada pelo João; crítico automático com
  * ajustes): chaves que somem do menu/ramificações com a chave da pessoa
- * ligada — rota, busca e permissão intactos, nada apagado. Fora da lista de
- * propósito (operação, ajuste do crítico): Central Ultron, Meu ARIES, Metas e
- * Premissas e Reuniões continuam no menu até terem bastidor provado.
+ * ligada — rota, busca e permissão intactos, nada apagado. Onda 2
+ * (23/12/2026, aprovada pelo João; crítico com portões): Central Ultron entra
+ * porque o bastidor é clicável e provado no código — atalhos em Meu ARIES
+ * (Operação, 2 cliques) + busca Ctrl+K, que injeta toda chave escondida.
+ * Meu ARIES, Metas e Premissas e Reuniões seguem no menu: sem bastidor de
+ * 2 cliques provado (Metas ainda promove o Plano ao esconder; Reuniões tem
+ * selo ao vivo sem atalho alternativo).
  */
 export const ESCONDIDAS_REPAGINADA = new Set([
   'estoque-demanda', 'origem-vendas', 'indicadores', 'credito', 'pos-venda',
   'fluxos-padrao', 'ligacoes', 'desenvolvimento', 'playbook', 'anotacoes',
-  'base-conhecimento',
+  'base-conhecimento', 'central-ultron',
 ])
 
 export function menuNovoVisivel(papel: PapelHoje | null, acessos: Record<string, string> | null, isDono: boolean, repaginada = false): GrupoMenuNovo[] {

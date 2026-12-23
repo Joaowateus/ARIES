@@ -254,7 +254,7 @@ test('sem NEXT_PUBLIC_NOVAS_ABAS, sem ?abas= como liberação, sem redirect novo
   }
 })
 
-test('repaginada onda 1: esconde do menu sem apagar, operacional fica, desligada não muda nada', () => {
+test('repaginada ondas 1-2: esconde do menu sem apagar, operacional sem bastidor fica, desligada não muda nada', () => {
   const chaves = (repaginada: boolean) => menuNovoVisivel(null, null, true, repaginada)
     .flatMap(g => g.itens.flatMap(i => [i.chave, ...i.subs.map(s => s.chave)]))
   const sem = chaves(false)
@@ -262,8 +262,10 @@ test('repaginada onda 1: esconde do menu sem apagar, operacional fica, desligada
   // Desligada = menu de hoje; ligada remove exatamente as escondidas que estavam visíveis.
   for (const c of ESCONDIDAS_REPAGINADA) assert.ok(!com.includes(c), `escondida vazou: ${c}`)
   assert.deepEqual(com, sem.filter(c => !ESCONDIDAS_REPAGINADA.has(c)))
-  // Operação do dia a dia fica (ajuste do crítico automático).
-  for (const c of ['central-ultron', 'meu-aries', 'metas-premissas', 'reunioes', 'crm', 'conversas', 'vendas-pagamentos'])
+  // Onda 2: Central Ultron sai do menu (bastidor Meu ARIES + Ctrl+K provado);
+  // operacional sem bastidor de 2 cliques fica (portão do crítico automático).
+  assert.ok(!com.includes('central-ultron'), 'central-ultron devia sair do menu na onda 2')
+  for (const c of ['meu-aries', 'metas-premissas', 'reunioes', 'crm', 'conversas', 'vendas-pagamentos'])
     assert.ok(com.includes(c), `operacional sumiu: ${c}`)
   // Chave: só dono alterna na onda 1; preferência de outro papel não liga.
   assert.deepEqual(estadoRepaginada('DONO', true), { ativa: true, podeAlternar: true })
