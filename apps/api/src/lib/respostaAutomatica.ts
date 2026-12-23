@@ -10,6 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import { hashNumeroRemetente, mascararNumeroRemetente } from './identidadeEnvio'
 import { avaliarSaudeSessao, type AvaliacaoSessao } from './whatsappSaudeRegras'
+import { statusMensagemCentralRespostaAutomatica } from './centralAutoLogRegras'
 import {
   CLAIM_EXPIRA_MIN, POLITICA_RESPOSTA_AUTO_PADRAO, agentePrioritarioAgora,
   claimLiberadoParaNovoAtor, estadoExecucaoRespostaAuto, politicaGlobalJaAplicada,
@@ -662,12 +663,20 @@ export async function avisarRespostaAutomatica(args: {
     'Avise a pessoa dona do número agora com este resultado. Preço/condição/estoque nunca saem sozinhos: escalado é decisão dela.',
   ].join('\n').slice(0, 4000)
   const grupoId = randomUUID()
+  // ERR-2026-12-22-025: ENVIADA é log, não tarefa. Com
+  // CENTRAL_AUTO_LOG_CONCLUIDO=1 nasce CONCLUIDA e não acumula na fila
+  // da Central; ESCALADA/FALHA/BLOQUEADA/POLITICA seguem PENDENTE
+  // (exigem atenção). Flag desligada = comportamento anterior.
+  const logConcluido = statusMensagemCentralRespostaAutomatica(args.estado, process.env) === 'CONCLUIDA'
   await prisma.ultronMensagemAgente.create({
     data: {
       grupoId, conversaId: grupoId, usuarioId: args.usuarioId,
       remetentePessoa: 'EQUIPE', remetentePapel: 'DONO',
       destinatarioPessoa: args.pessoa, alvoTipo: 'PESSOA', tipo: 'CONVERSA',
       assunto, mensagem, prioridade: args.estado === 'ENVIADA' ? 'NORMAL' : 'ALTA',
+      ...(logConcluido
+        ? { status: 'CONCLUIDA' as const, recebidaEm: new Date(), concluidaEm: new Date() }
+        : {}),
     },
   }).catch(() => undefined)
   const dados = { estado: args.estado, claimId: args.claimId, detalhe: args.detalhe.slice(0, 300) }

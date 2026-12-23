@@ -76,6 +76,8 @@ import {
 import {
   TWIML_LIGACAO_SINAL, assinaturaTwilioValida, configTwilio, tokenWebhookValido,
 } from '../lib/ligacaoSinalRegras'
+import { expirarResiduosOperacao } from '../lib/residuosOperacao'
+import { cronResiduosAutorizado, dryRunExplicito } from '../lib/residuosOperacaoRegras'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -1476,21 +1478,29 @@ router.get('/muse-pessoal/mensagens/resumo', ...basePonte, exigeAba('central-ult
   if (desdeBruto && (!desde || Number.isNaN(desde.getTime()))) {
     res.status(400).json({ error: 'desde deve ser data/hora ISO.' }); return
   }
-  const linhas = await prisma.ultronMensagemAgente.findMany({
-    where: {
-      usuarioId: ctx.usuarioId, destinatarioPessoa: ctx.pessoaChave,
-      status: { in: ['PENDENTE', 'RECEBIDA'] },
-      ...(desde ? { criadoEm: { gt: desde } } : {}),
-    },
-    orderBy: { criadoEm: 'asc' }, take: 100,
-    select: { id: true, assunto: true, tipo: true, prioridade: true, status: true, remetentePessoa: true, remetentePapel: true, criadoEm: true, recebidaEm: true },
-  })
+  const ondeResumo = {
+    usuarioId: ctx.usuarioId, destinatarioPessoa: ctx.pessoaChave,
+    status: { in: ['PENDENTE', 'RECEBIDA'] },
+    ...(desde ? { criadoEm: { gt: desde } } : {}),
+  }
+  // ERR-2026-12-22-025: total/pendentes são count real do banco, não o
+  // tamanho da página (a página de 100 escondia 491 PENDENTE).
+  const [linhas, totalReal, pendentesReal] = await Promise.all([
+    prisma.ultronMensagemAgente.findMany({
+      where: ondeResumo,
+      orderBy: { criadoEm: 'asc' }, take: 100,
+      select: { id: true, assunto: true, tipo: true, prioridade: true, status: true, remetentePessoa: true, remetentePapel: true, criadoEm: true, recebidaEm: true },
+    }),
+    prisma.ultronMensagemAgente.count({ where: ondeResumo }),
+    prisma.ultronMensagemAgente.count({ where: { ...ondeResumo, status: 'PENDENTE' } }),
+  ])
   const nomes = await nomesEquipe(ctx.usuarioId)
   res.json({
     versao: 1, geradoEm: new Date(), desde: desde ?? null,
     watermark: linhas.length ? linhas[linhas.length - 1].criadoEm : desde,
-    total: linhas.length,
-    pendentes: linhas.filter(m => m.status === 'PENDENTE').length,
+    total: totalReal,
+    truncado: totalReal > linhas.length,
+    pendentes: pendentesReal,
     itens: linhas.map(m => ({
       ...m,
       remetenteNome: m.remetentePessoa === 'EQUIPE' ? 'Agente do dono (Ultron)' : nomes.get(m.remetentePessoa) ?? 'Agente da equipe',
@@ -1511,18 +1521,37 @@ router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), 
   }
   const conversaId = typeof req.query.conversaId === 'string' && req.query.conversaId.trim() ? req.query.conversaId.trim() : null
   const direcao = typeof req.query.direcao === 'string' ? req.query.direcao.toLowerCase() : ''
-  const linhas = await prisma.ultronMensagemAgente.findMany({
-    where: {
-      usuarioId: ctx.usuarioId,
-      ...(auditoria ? {} : { OR: [{ destinatarioPessoa: ctx.pessoaChave }, { remetentePessoa: ctx.pessoaChave }] }),
-      ...(direcao === 'recebidas' ? { destinatarioPessoa: ctx.pessoaChave } : {}),
-      ...(direcao === 'enviadas' ? { remetentePessoa: ctx.pessoaChave } : {}),
-      ...(tipo ? { tipo } : {}),
-      ...(conversaId ? { OR: [{ conversaId }, { grupoId: conversaId }] } : {}),
-      ...(status === 'todas' ? {} : status === 'concluidas' ? { status: 'CONCLUIDA' } : { status: { in: ['PENDENTE', 'RECEBIDA'] } }),
-    },
-    orderBy: { criadoEm: 'desc' }, take: limite, select: selectMensagem,
-  })
+  const deslocamentoBruto = req.query.deslocamento ?? req.query.offset
+  const deslocamento = deslocamentoBruto === undefined ? 0 : Number(deslocamentoBruto)
+  if (!Number.isInteger(deslocamento) || deslocamento < 0 || deslocamento > 100000) {
+    res.status(400).json({ error: 'deslocamento deve ser inteiro de 0 a 100000.' }); return
+  }
+  // AND explícito: conversaId não pode sobrescrever o escopo de quem
+  // não tem auditoria (o spread de OR anterior derrubava o filtro).
+  const condicoes: Record<string, unknown>[] = [{ usuarioId: ctx.usuarioId }]
+  if (!auditoria) condicoes.push({ OR: [{ destinatarioPessoa: ctx.pessoaChave }, { remetentePessoa: ctx.pessoaChave }] })
+  if (direcao === 'recebidas') condicoes.push({ destinatarioPessoa: ctx.pessoaChave })
+  if (direcao === 'enviadas') condicoes.push({ remetentePessoa: ctx.pessoaChave })
+  if (tipo) condicoes.push({ tipo })
+  if (conversaId) condicoes.push({ OR: [{ conversaId }, { grupoId: conversaId }] })
+  if (status === 'concluidas') condicoes.push({ status: 'CONCLUIDA' })
+  else if (status !== 'todas') condicoes.push({ status: { in: ['PENDENTE', 'RECEBIDA'] } })
+  const onde = { AND: condicoes } as never
+  // ERR-2026-12-22-025: resumo.total = count real do banco com os
+  // mesmos filtros; a página é só a fatia (limite/deslocamento).
+  const [linhas, totalReal, pendentesParaMim, recebidasParaMim] = await Promise.all([
+    prisma.ultronMensagemAgente.findMany({
+      where: onde, orderBy: { criadoEm: 'desc' },
+      take: limite, skip: deslocamento, select: selectMensagem,
+    }),
+    prisma.ultronMensagemAgente.count({ where: onde }),
+    prisma.ultronMensagemAgente.count({
+      where: { AND: [...condicoes, { destinatarioPessoa: ctx.pessoaChave, status: 'PENDENTE' }] } as never,
+    }),
+    prisma.ultronMensagemAgente.count({
+      where: { AND: [...condicoes, { destinatarioPessoa: ctx.pessoaChave, status: 'RECEBIDA' }] } as never,
+    }),
+  ])
   const nomes = await nomesEquipe(ctx.usuarioId)
   res.json(mascararProfundo({
     versao: 3, aba: 'central-ultron', geradoEm: new Date(),
@@ -1532,12 +1561,54 @@ router.get('/muse-pessoal/mensagens', ...basePonte, exigeAba('central-ultron'), 
     livroRegras: LIVRO_REGRAS_CORPORATIVAS,
     doutrina: await lerDoutrinaAtual(ctx.usuarioId, ctx.pessoaChave),
     resumo: {
-      pendentesParaMim: linhas.filter(m => m.destinatarioPessoa === ctx.pessoaChave && m.status === 'PENDENTE').length,
-      recebidasParaMim: linhas.filter(m => m.destinatarioPessoa === ctx.pessoaChave && m.status === 'RECEBIDA').length,
-      total: linhas.length,
+      pendentesParaMim,
+      recebidasParaMim,
+      total: totalReal,
+    },
+    paginacao: {
+      limite, deslocamento, total: totalReal,
+      temMais: deslocamento + linhas.length < totalReal,
+      proximoDeslocamento: deslocamento + linhas.length < totalReal
+        ? deslocamento + linhas.length : null,
     },
     mensagens: linhas.map(m => dtoMensagem(m, nomes)),
   }))
+})
+
+// ---------- Resíduos de operação: cron horário + ação do dono ----------
+// ERR-LEGADO-001 (22/12/2026, ordem do João): expiração idempotente de
+// claim REIVINDICADA vencida e PENDENTE_MOTOR travado, atrás da flag
+// RESIDUOS_EXPIRACAO_ATIVA (interruptor: desligada = só conta, dry-run).
+// OFERTADA legada e mensagens da Central: só contagem, nunca mutação.
+router.post('/sm/cron/residuos', async (req: Request, res: Response) => {
+  if (!process.env.SOCIAL_MEDIA_CRON_SECRET) {
+    res.status(503).json({ error: 'Cron de resíduos sem segredo configurado.' }); return
+  }
+  if (!cronResiduosAutorizado(req.header('x-cron-secret'), process.env)) {
+    res.status(401).json({ error: 'Segredo do cron inválido.' }); return
+  }
+  // Cron executa de verdade só com a flag ligada (o serviço força
+  // dry-run sem ela); ?dryRun=1 força contagem mesmo com flag ligada.
+  const dryRun = dryRunExplicito(req.query.dryRun) ?? false
+  const relatorio = await expirarResiduosOperacao({ dryRun })
+  res.json({ ok: true, ...relatorio })
+})
+
+router.post('/muse-pessoal/acoes/operacao/residuos-expirar', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
+  const ctx = req.musePessoal!
+  if (ctx.papel !== 'DONO') {
+    res.status(403).json({ error: 'Só a chave do dono dispara a expiração de resíduos.' }); return
+  }
+  // Pela ponte o padrão é dry-run (só conta); executar exige
+  // { dryRun: false } explícito E a flag ligada no ambiente.
+  const dryRun = dryRunExplicito((req.body as { dryRun?: unknown } | undefined)?.dryRun) ?? true
+  const relatorio = await expirarResiduosOperacao({ dryRun })
+  await auditar({
+    tokenId: ctx.tokenId, usuarioId: ctx.usuarioId, pessoa: ctx.pessoaChave,
+    rota: 'acoes/operacao/residuos-expirar',
+    resultado: relatorio.dryRun ? 'DRY_RUN' : `EXPIRADOS_${relatorio.expiradosAgora.claims + relatorio.expiradosAgora.pendenteMotor}`,
+  }).catch(() => undefined)
+  res.json({ ok: true, ...relatorio })
 })
 
 router.get('/muse-pessoal/mensagens/conversas/:conversaId', ...basePonte, exigeAba('central-ultron'), async (req: Request, res: Response) => {
