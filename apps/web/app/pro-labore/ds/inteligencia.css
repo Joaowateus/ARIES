@@ -409,3 +409,18 @@ a.ar-ck-item { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .ar-ck-painel-centro, .ar-ck-checagem li, .ar-ck-memoria li { animation: none !important; }
 }
+
+/* Centro do Segundo Cérebro (João, 23/12): núcleo vivo de 340 px, maior que a
+   esfera antiga (210 px), no mesmo ponto central; os anéis acompanham o centro
+   do núcleo. As áreas da órbita não mudam de lugar nem de tamanho. */
+.ar-ck-centro[data-nucleo] { z-index: 2; }
+.ar-ck-centro[data-nucleo] .ar-ck-hud { top: 170px; width: 400px; height: 400px; }
+.ar-ck-centro[data-nucleo]::before { top: 170px; width: 420px; height: 420px; }
+.ar-ck-centro[data-nucleo] .ar-ck-rotulo { margin-top: -18px; }
+.ar-ck-topo .ar-ck-dica { margin: 2px 0 0; font-size: 11.5px; letter-spacing: .04em; color: var(--pl-ink-2, rgba(236,236,239,.6)); opacity: .7; pointer-events: none; white-space: nowrap; }
+.ar-nucleo-vivo:active { cursor: grabbing !important; }
+@media (max-width: 760px) {
+  .ar-ck-centro[data-nucleo] { transform: translate(-50%, -50%) scale(.66); }
+  .ar-ck-topo .ar-ck-dica { font-size: 11px; white-space: normal; }
+}
+.ar-ck-painel-centro { scroll-margin-top: 84px; }

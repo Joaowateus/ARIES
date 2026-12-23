@@ -176,6 +176,12 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
   const [capturada, setCapturada] = useState<{ texto: string; em: string; relacoes: ResultadoCentral[] } | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erroCaptura, setErroCaptura] = useState<string | null>(null)
+  // O painel abre abaixo da órbita: rola até ele para o clique no centro ter efeito visível.
+  const raiz = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    raiz.current?.scrollIntoView({ behavior: parado ? 'auto' : 'smooth', block: 'start' })
+  }, [])
 
   useEffect(() => {
     let vivo = true
@@ -245,7 +251,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
 
   const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
   return (
-    <div className="ar-ck-painel-centro" data-painel-centro role="region" aria-label="Segundo Cérebro: checagem, memória e captura">
+    <div className="ar-ck-painel-centro" data-painel-centro ref={raiz} role="region" aria-label="Segundo Cérebro: checagem, memória e captura">
       <header>
         <b>Segundo Cérebro</b>
         <span>checagem viva · memória compartilhada · captura</span>
