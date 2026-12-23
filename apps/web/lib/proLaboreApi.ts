@@ -4490,6 +4490,13 @@ export interface MemoriaCerebro {
   total: number; porEstado: Record<string, number>; porTipo: Record<string, number>; porFonte: Record<string, number>
   nomesEstado: Record<string, string>; nomesTipo: Record<string, string>; itens: AfirmacaoCerebro[]
 }
+export type TipoEnsinoCerebro = 'ENSINAMENTO' | 'DECISAO' | 'PREFERENCIA' | 'HIPOTESE'
+export interface ResultadoEnsino {
+  afirmacao: AfirmacaoCerebro
+  classificacao: { tipo: TipoEnsinoCerebro; certeza: 'ALTA' | 'BAIXA'; sinais: string[]; pergunta: string | null }
+  conflitos: Array<{ id: string; enunciado: string; fonteNome: string; motivo: string }>
+  relacionadas: Array<{ id: string; enunciado: string; fonteNome: string }>
+}
 export const cerebroApi = {
   memoria: (f: { q?: string; tipo?: string; estado?: string; limite?: number } = {}) => {
     const p = new URLSearchParams()
@@ -4497,6 +4504,11 @@ export const cerebroApi = {
     const qs = p.toString()
     return request<MemoriaCerebro>(`/pro-labore/cerebro/memoria${qs ? `?${qs}` : ''}`)
   },
+  // Fase 3: ensinamentos do João (só o dono).
+  ensinar: (dados: { texto: string; tipo: TipoEnsinoCerebro | 'CLASSIFICAR'; privado?: boolean }) =>
+    request<ResultadoEnsino>('/pro-labore/cerebro/ensinamentos', { method: 'POST', body: JSON.stringify(dados) }),
+  resolverEnsino: (id: string, dados: { tipo?: TipoEnsinoCerebro; acao?: 'MANTER_AMBAS' | 'SUBSTITUI' | 'DESCARTAR' }) =>
+    request<{ afirmacao: AfirmacaoCerebro; avisos: string[] }>(`/pro-labore/cerebro/ensinamentos/${encodeURIComponent(id)}/resolver`, { method: 'POST', body: JSON.stringify(dados) }),
   decidir: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) =>
     request<AfirmacaoCerebro>(`/pro-labore/cerebro/memoria/${encodeURIComponent(id)}/decidir`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
 }

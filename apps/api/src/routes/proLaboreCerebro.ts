@@ -3,6 +3,7 @@
 // o servidor filtra; a tela nunca recebe o que a pessoa não pode ver.
 import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
+import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
 
 const router = Router()
@@ -31,6 +32,24 @@ router.post('/cerebro/memoria/:id/decidir', ...baseSessao, async (req: Request, 
   if (decisao !== 'APROVAR' && decisao !== 'REJEITAR') { res.status(400).json({ error: 'Decisão deve ser APROVAR ou REJEITAR' }); return }
   try { res.json(await decidirAfirmacao(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao, texto(req.body?.motivo, 300))) }
   catch (e) { if (e instanceof ErroCerebro) { res.status(e.status).json({ error: e.message }); return } throw e }
+})
+
+// Fase 3: o dono ensina o ARIES (vira afirmação na hora, com tipo, conflitos e pergunta quando há dúvida).
+const falha = (res: Response, e: unknown) => { if (e instanceof ErroCerebro) { res.status(e.status).json({ error: e.message }); return } throw e }
+router.post('/cerebro/ensinamentos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const tipo = req.body?.tipo
+  if (tipo !== 'CLASSIFICAR' && !(TIPOS_ENSINO as readonly string[]).includes(tipo)) { res.status(400).json({ error: 'Tipo deve ser ENSINAMENTO, DECISAO, PREFERENCIA, HIPOTESE ou CLASSIFICAR' }); return }
+  const texto = typeof req.body?.texto === 'string' ? req.body.texto.slice(0, 2000) : ''
+  try { res.json(await ensinar(c.usuarioId, c.papel, c.pessoa, { texto, tipo: tipo as TipoEnsino | 'CLASSIFICAR', privado: req.body?.privado === true })) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/ensinamentos/:id/resolver', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const acao = req.body?.acao
+  if (acao !== undefined && !['MANTER_AMBAS', 'SUBSTITUI', 'DESCARTAR'].includes(acao)) { res.status(400).json({ error: 'Ação inválida' }); return }
+  const tipo = req.body?.tipo
+  if (tipo !== undefined && !(TIPOS_ENSINO as readonly string[]).includes(tipo)) { res.status(400).json({ error: 'Tipo inválido' }); return }
+  try { res.json(await resolverEnsino(c.usuarioId, c.papel, c.pessoa, String(req.params.id), { tipo, acao })) } catch (e) { falha(res, e) }
 })
 
 // Só o dono pede a sincronização na hora (a rotina da hora já faz sozinha).

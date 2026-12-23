@@ -312,6 +312,8 @@ const SELECT_LEITURA = {
   aprovadoEm: true, versao: true, atualizadoEm: true,
 } as const
 const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as string, f.nome as string]))
+// Fase 3: ensinamentos do João (origem no próprio Cérebro, fora da sincronia).
+NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a

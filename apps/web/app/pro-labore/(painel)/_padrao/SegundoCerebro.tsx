@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, proLaboreApi, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -100,6 +100,90 @@ function rotuloConfianca(c: number | null): string {
 // Ordem do ciclo (Bloco I da arquitetura): branco até a aprovação, dourado depois dela.
 const ORDEM_ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA']
 const DOURADOS = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
+
+const NOMES_ENSINO: Record<TipoEnsinoCerebro, string> = { ENSINAMENTO: 'Ensinamento', DECISAO: 'Decisão', PREFERENCIA: 'Preferência', HIPOTESE: 'Ideia a testar' }
+const lerPapel = () => getUsuario()?.papel ?? null
+
+/**
+ * Ensinar o ARIES (Fase 3, só o dono): vira afirmação na hora. O sistema diz como guardou, pergunta quando
+ * o tipo não está claro e mostra o que contradiz a memória — nada é sobrescrito sem o João decidir.
+ */
+function EnsinarAries({ aoMudar }: { aoMudar: () => void }) {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [texto, setTexto] = useState('')
+  const [tipo, setTipo] = useState<TipoEnsinoCerebro | 'CLASSIFICAR'>('CLASSIFICAR')
+  const [privado, setPrivado] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [r, setR] = useState<ResultadoEnsino | null>(null)
+  const [avisos, setAvisos] = useState<string[]>([])
+  if (papel !== 'DONO') return null
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    if (texto.trim().length < 8 || salvando) return
+    setSalvando(true); setErro(null); setAvisos([])
+    try { setR(await cerebroApi.ensinar({ texto: texto.trim(), tipo, privado })); setTexto(''); aoMudar() }
+    catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível guardar agora') }
+    finally { setSalvando(false) }
+  }
+  async function resolver(dados: { tipo?: TipoEnsinoCerebro; acao?: 'MANTER_AMBAS' | 'SUBSTITUI' | 'DESCARTAR' }) {
+    if (!r) return
+    setSalvando(true); setErro(null)
+    try {
+      const out = await cerebroApi.resolverEnsino(r.afirmacao.id, { tipo: dados.tipo ?? r.classificacao.tipo, acao: dados.acao })
+      setAvisos(out.avisos)
+      setR({ ...r, afirmacao: out.afirmacao, conflitos: dados.acao ? [] : r.conflitos, classificacao: { ...r.classificacao, tipo: (dados.tipo ?? r.classificacao.tipo), certeza: 'ALTA', pergunta: null } })
+      aoMudar()
+    } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível registrar agora') }
+    finally { setSalvando(false) }
+  }
+  const pendente = r && r.afirmacao.estado === 'RECEBIDA'
+  return (
+    <section aria-label="Ensinar o ARIES" data-ensinar>
+      <h3>Ensinar o ARIES <small>o que você ensina vira conhecimento na hora, com tipo e histórico · o sistema avisa se contradiz algo</small></h3>
+      <form className="ar-ck-ensinar" onSubmit={enviar}>
+        <textarea value={texto} onChange={e => setTexto(e.target.value)} placeholder="Ex.: Cliente de 125 cc decide pela parcela, não pelo preço." aria-label="O que você quer ensinar ao ARIES" maxLength={2000} rows={3} />
+        <div className="ar-ck-ensinar-linha">
+          <select value={tipo} onChange={e => setTipo(e.target.value as TipoEnsinoCerebro | 'CLASSIFICAR')} aria-label="Tipo do que você está ensinando">
+            <option value="CLASSIFICAR">Deixar o ARIES classificar</option>
+            {(Object.keys(NOMES_ENSINO) as TipoEnsinoCerebro[]).map(t => <option key={t} value={t}>{NOMES_ENSINO[t]}</option>)}
+          </select>
+          <label><input type="checkbox" checked={privado} onChange={e => setPrivado(e.target.checked)} /> Só para mim</label>
+          <button type="submit" disabled={salvando || texto.trim().length < 8}>{salvando ? 'Guardando…' : 'Ensinar'}</button>
+        </div>
+      </form>
+      {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+      {r && (
+        <div className="ar-ck-ensino-resultado" role="status" data-ensino-resultado data-estado={r.afirmacao.estado}>
+          <p><b>Guardado:</b> “{r.afirmacao.enunciado}” <small>{r.afirmacao.tipoNome} · {r.afirmacao.estadoNome} · {rotuloConfianca(r.afirmacao.confianca)} · {r.afirmacao.confiancaMotivo}</small></p>
+          {pendente && r.classificacao.pergunta && (
+            <div className="ar-ck-ensino-pergunta" data-pergunta>
+              <p>{r.classificacao.pergunta}</p>
+              <span className="ar-ck-ficha-acoes">
+                {(Object.keys(NOMES_ENSINO) as TipoEnsinoCerebro[]).map(t => <button key={t} type="button" disabled={salvando} onClick={() => resolver({ tipo: t })} data-tipo={t} aria-pressed={r.classificacao.tipo === t}>{NOMES_ENSINO[t]}</button>)}
+              </span>
+            </div>
+          )}
+          {r.conflitos.length > 0 && (
+            <div className="ar-ck-ensino-conflito" data-conflitos>
+              <p><b>Contradiz o que a memória já tem:</b></p>
+              <ul>{r.conflitos.map(c => <li key={c.id}>“{c.enunciado}” <small>{c.fonteNome} · {c.motivo}</small></li>)}</ul>
+              {/* Com o tipo em dúvida, primeiro o João diz o tipo; só então decide o conflito (nada grava com tipo chutado). */}
+              {r.classificacao.pergunta && <p className="ar-ck-vazio">Primeiro diga o tipo acima; depois decida o conflito.</p>}
+              <span className="ar-ck-ficha-acoes">
+                <button type="button" disabled={salvando || !!r.classificacao.pergunta} onClick={() => resolver({ acao: 'SUBSTITUI' })} data-acao="SUBSTITUI">Esta substitui a antiga</button>
+                <button type="button" disabled={salvando || !!r.classificacao.pergunta} onClick={() => resolver({ acao: 'MANTER_AMBAS' })} data-acao="MANTER_AMBAS">As duas valem</button>
+                <button type="button" disabled={salvando} onClick={() => resolver({ acao: 'DESCARTAR' })} data-acao="DESCARTAR">Descartar esta</button>
+              </span>
+            </div>
+          )}
+          {r.relacionadas.length > 0 && r.conflitos.length === 0 && <p className="ar-ck-vazio">Relacionado na memória: {r.relacionadas.map(x => `“${x.enunciado}”`).join(' · ')}</p>}
+          {avisos.map(a => <p key={a} className="ar-ck-vazio">{a}</p>)}
+        </div>
+      )}
+    </section>
+  )
+}
 
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
@@ -268,6 +352,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
   const [capturada, setCapturada] = useState<{ texto: string; em: string; relacoes: ResultadoCentral[] } | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erroCaptura, setErroCaptura] = useState<string | null>(null)
+  const [versaoMemoria, setVersaoMemoria] = useState(0)
   // O painel abre abaixo da órbita: rola até ele para o clique no centro ter efeito visível.
   const raiz = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -368,7 +453,9 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
         </p>
       </section>
 
-      <MemoriaUnica />
+      <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />
+
+      <MemoriaUnica key={versaoMemoria} />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>
