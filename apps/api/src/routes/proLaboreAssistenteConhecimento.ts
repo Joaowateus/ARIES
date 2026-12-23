@@ -21,6 +21,15 @@ router.use('/assistente/conhecimento', (req: Request, res: Response, next) => {
   next()
 })
 const DIA = 86_400_000
+// Máscara de exibição (23/12/2026): exemplo de conversa nunca expõe documento,
+// telefone ou e-mail de cliente na tela de Conhecimento.
+export function mascararExemplo(texto: string): string {
+  return texto
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '***.***.***-**')
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '**.***.***/****-**')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '***@***')
+    .replace(/(\+?55\s?)?(\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}\b/g, '****-****')
+}
 const ver = [requireProLaboreAuth, requireModulo('assistente', 'VER')]
 const editar = [requireProLaboreAuth, requireModulo('assistente', 'EDITAR')]
 const daGestao = (req: Request) => req.proLaboreUser!.papel === 'DONO' || req.proLaboreUser!.papel === 'SUPERVISOR'
@@ -44,7 +53,7 @@ router.get('/assistente/conhecimento', ...ver, async (req: Request, res: Respons
   const exemplos = new Map<string, Array<{ texto: string; em: Date }>>()
   for (const o of recentes) {
     const l = exemplos.get(o.conhecimentoId) ?? []
-    if (l.length < 4 && !l.some(x => x.texto === o.texto)) l.push({ texto: o.texto, em: o.criadoEm })
+    const mascarado = mascararExemplo(o.texto); if (l.length < 4 && !l.some(x => x.texto === mascarado)) l.push({ texto: mascarado, em: o.criadoEm })
     exemplos.set(o.conhecimentoId, l)
   }
   const lista = itens.map(i => ({ ...i, outras: i.chave === CHAVE_OUTRAS, noPeriodo: contagem.get(i.id) ?? 0, exemplos: exemplos.get(i.id) ?? [] }))
