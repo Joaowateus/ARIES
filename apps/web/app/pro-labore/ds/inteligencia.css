@@ -446,3 +446,18 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-ficha-acoes button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(236,236,239,.2); background: transparent; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
 .ar-ck-ficha-acoes button[data-aprovar] { border-color: rgba(245,185,66,.6); color: #f5c46a; }
 .ar-ck-ficha-acoes button:disabled { opacity: .5; cursor: default; }
+/* Segundo Cérebro · Fase 3: ensinar o ARIES. */
+.ar-ck-ensinar { display: grid; gap: 8px; }
+.ar-ck-ensinar textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 72px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(236,236,239,.16); background: rgba(10,10,12,.6); color: inherit; font: inherit; font-size: 14px; }
+.ar-ck-ensinar-linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ar-ck-ensinar-linha select { min-height: 36px; border-radius: 999px; border: 1px solid rgba(236,236,239,.18); background: rgba(10,10,12,.6); color: inherit; font: inherit; font-size: 13px; padding: 0 12px; }
+.ar-ck-ensinar-linha label { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; opacity: .85; }
+.ar-ck-ensinar-linha button { margin-left: auto; min-height: 36px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(245,185,66,.6); background: rgba(245,185,66,.1); color: #f5c46a; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ar-ck-ensinar-linha button:disabled { opacity: .5; cursor: default; }
+.ar-ck-ensino-resultado { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(236,236,239,.14); display: grid; gap: 8px; font-size: 13.5px; }
+.ar-ck-ensino-resultado[data-estado="APROVADA"] { border-color: rgba(245,185,66,.5); }
+.ar-ck-ensino-resultado p { margin: 0; }
+.ar-ck-ensino-resultado small { display: block; opacity: .7; font-size: 12px; margin-top: 2px; }
+.ar-ck-ensino-conflito ul { margin: 4px 0 8px; padding-left: 18px; }
+.ar-ck-ensino-conflito { border-left: 2px solid #ff6b6b; padding-left: 10px; }
+.ar-ck-ensino-pergunta button[aria-pressed="true"] { border-color: rgba(245,185,66,.6); color: #f5c46a; }

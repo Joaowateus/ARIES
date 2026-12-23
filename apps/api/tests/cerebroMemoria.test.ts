@@ -94,3 +94,46 @@ test('busca: tira palavras vazias e aceita várias palavras', () => {
   assert.deepEqual(palavrasDaBusca('o que o SPIN diz sobre implicação'), ['spin', 'implicação'])
   assert.deepEqual(palavrasDaBusca('de'), ['de'])
 })
+
+// ---------- Fase 3: ensinamentos do João ----------
+import { classificar, detectarConflitos, estadoDoEnsino } from '../src/lib/cerebroEnsinamentos'
+
+test('classificação por regras: decisão, preferência, hipótese, ensinamento', () => {
+  assert.equal(classificar('A partir de hoje o cupom tanque cheio vale por 10 dias').tipo, 'DECISAO')
+  assert.equal(classificar('Prefiro textos curtos nos posts do Instagram').tipo, 'PREFERENCIA')
+  assert.equal(classificar('Acho que oferecer consórcio no primeiro contato aumenta visitas').tipo, 'HIPOTESE')
+  const e = classificar('Cliente de 125 cilindradas normalmente decide pela parcela, não pelo preço')
+  assert.equal(e.tipo, 'ENSINAMENTO'); assert.equal(e.certeza, 'ALTA'); assert.equal(e.pergunta, null)
+})
+test('classificação: sem sinal ou com sinais misturados, pergunta em vez de decidir', () => {
+  const nada = classificar('Moto vermelha na vitrine da frente')
+  assert.equal(nada.certeza, 'BAIXA'); assert.ok(nada.pergunta)
+  const misto = classificar('Acho que a partir de hoje o prazo de entrega é de 3 dias')
+  assert.equal(misto.certeza, 'BAIXA'); assert.equal(misto.tipo, 'DECISAO'); assert.match(misto.pergunta ?? '', /decisão/)
+})
+const memoria = [
+  { id: 'a1', enunciado: 'Cupom tanque cheio vale 7 dias', fonteNome: 'Doutrina ARIES' },
+  { id: 'a2', enunciado: 'Sempre oferecer consórcio no primeiro contato com o cliente', fonteNome: 'Ensinamentos do João' },
+  { id: 'a3', enunciado: 'Responder o cliente em até 15 minutos', fonteNome: 'Aprendizados da Central Ultron' },
+]
+test('contradição plantada: números diferentes no mesmo assunto', () => {
+  const r = detectarConflitos('Cupom tanque cheio vale 10 dias', memoria)
+  assert.equal(r.conflitos.length, 1); assert.equal(r.conflitos[0].id, 'a1'); assert.match(r.conflitos[0].motivo, /10 × 7/)
+})
+test('contradição plantada: um diz que sim, o outro que não', () => {
+  const r = detectarConflitos('Nunca oferecer consórcio no primeiro contato', memoria)
+  assert.equal(r.conflitos.length, 1); assert.equal(r.conflitos[0].id, 'a2')
+})
+test('mesmo assunto sem oposição é relacionado, não conflito; assunto diferente fica de fora', () => {
+  const r = detectarConflitos('Oferecer consórcio logo no primeiro contato', memoria)
+  assert.equal(r.conflitos.length, 0); assert.deepEqual(r.relacionadas.map(x => x.id), ['a2'])
+  assert.deepEqual(detectarConflitos('Revisão da moto a cada 3000 km', memoria), { conflitos: [], relacionadas: [] })
+})
+test('estado pelo tipo: dono aprova o que ensina; hipótese precisa de teste; conflito espera', () => {
+  assert.deepEqual(estadoDoEnsino('ENSINAMENTO', null).estado, 'APROVADA')
+  assert.equal(estadoDoEnsino('DECISAO', null).confianca, null)
+  assert.equal(estadoDoEnsino('PREFERENCIA', null).estado, 'APROVADA')
+  assert.equal(estadoDoEnsino('HIPOTESE', null).estado, 'HIPOTESE')
+  const p = estadoDoEnsino('DECISAO', 'conflito com 1 afirmação da memória.')
+  assert.equal(p.estado, 'RECEBIDA'); assert.match(p.motivo, /Aguardando confirmação/)
+})
