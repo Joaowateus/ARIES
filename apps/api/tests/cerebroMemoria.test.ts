@@ -262,3 +262,39 @@ test('núcleo 02: três fichas, IA do Social Media só prepara (nível 1)', () =
   assert.equal(FICHAS_NUCLEO_02.find(f => f.chave === 'social-media-ia')!.autonomia, 1)
   for (const f of FICHAS_NUCLEO_02) assert.equal(f.nucleo, '02')
 })
+
+// ---------- Fase 7: núcleo 04 Operações ----------
+import { FICHAS_NUCLEO_04, compararRecuperacao, diagnosticarPassos, testarProposta } from '../src/lib/cerebroNucleo04'
+
+const envios = (passo: number, n: number, v: number) => Array.from({ length: n }, (_, i) => ({ passo, respondeu: i < v, voltou: false }))
+test('núcleo 04: diagnóstico acha passo fraco e forte só com volume', () => {
+  const d = diagnosticarPassos([...envios(1, 40, 12), ...envios(2, 30, 1), ...envios(3, 20, 12), ...envios(4, 5, 0)], ['Oi {nome}, tudo bem?', 'Segunda', 'Terceira por R$ 500', null])
+  const l = Object.fromEntries(d.passos.map(p => [p.passo, p.leitura]))
+  assert.equal(l[2], 'FRACO'); assert.equal(l[3], 'FORTE'); assert.equal(l[4], 'POUCO_VOLUME')
+  assert.ok(!d.passos[2].texto!.includes('500'), 'texto do passo vai mascarado')
+})
+test('núcleo 04: proposta exige volume, passo fora da média e embasamento aprovado sem dinheiro', () => {
+  const d = diagnosticarPassos([...envios(1, 40, 12), ...envios(2, 30, 1)], ['a', 'b'])
+  assert.equal(testarProposta(d, [{ enunciado: 'Responder perdido em até 1 dia', estado: 'APROVADA' }]).aprovado, true)
+  const r = testarProposta(d, [{ enunciado: 'Ideia', estado: 'HIPOTESE' }, { enunciado: 'Dar desconto de R$ 300', estado: 'APROVADA' }])
+  assert.equal(r.aprovado, false); assert.equal(r.motivos.length, 2)
+  assert.equal(testarProposta(diagnosticarPassos(envios(1, 10, 2), ['a']), []).aprovado, false)
+})
+test('núcleo 04: antes × depois por taxa de recuperação com mínimos', () => {
+  assert.equal(compararRecuperacao({ envios: 50, recuperou: 10, dias: 7 }, { envios: 50, recuperou: 20, dias: 7 }).veredito, 'INCONCLUSIVO')
+  const g = compararRecuperacao({ envios: 100, recuperou: 10, dias: 30 }, { envios: 100, recuperou: 15, dias: 30 })
+  assert.equal(g.veredito, 'GANHO'); assert.equal(g.variacaoPp, 5)
+  assert.equal(compararRecuperacao({ envios: 100, recuperou: 10, dias: 30 }, { envios: 100, recuperou: 11, dias: 30 }).veredito, 'EMPATE')
+})
+test('núcleo 04: fichas do núcleo; o resgate executa o configurado (nível 2) e o Cérebro não altera textos', () => {
+  assert.equal(FICHAS_NUCLEO_04.length, 2)
+  const r = FICHAS_NUCLEO_04.find(f => f.chave === 'resgate-reativacao')!
+  assert.equal(r.autonomia, 2); assert.ok(r.ficha.limites.some(l => /Cérebro não altera/.test(l)))
+})
+import { nucleoDoTexto } from '../src/lib/cerebroEnsinamentos'
+test('ensinamento vai ao núcleo pelo assunto', () => {
+  assert.equal(nucleoDoTexto('No resgate de perdidos, pergunte o que mudou'), '04')
+  assert.equal(nucleoDoTexto('Prefiro textos curtos nos posts do Instagram'), '02')
+  assert.equal(nucleoDoTexto('Na objeção de preço, mostre o valor antes do desconto'), '03')
+  assert.equal(nucleoDoTexto('Sempre chegar no horário'), null)
+})
