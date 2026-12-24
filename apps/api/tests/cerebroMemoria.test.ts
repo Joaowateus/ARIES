@@ -232,3 +232,33 @@ test('fontes: só endereços devolvidos pela busca, https, sem repetir, no máxi
   const vistos = new Map([['https://exemplo.org/a', 'https://exemplo.org/a/'], ['http://inseguro.org/b', 'http://inseguro.org/b']])
   assert.deepEqual(filtrarFontes(['https://exemplo.org/a', 'https://EXEMPLO.org/a/', 'https://inventado.org/x', 'http://inseguro.org/b'], vistos), ['https://exemplo.org/a/'])
 })
+
+// ---------- Fase 7: núcleo 02 Marketing ----------
+import { FICHAS_NUCLEO_02, compararPeriodos, montarBloco, testarDiretrizes } from '../src/lib/cerebroNucleo02'
+
+const dir = (id: string, enunciado: string, estado = 'APROVADA', revisarEm: Date | null = null) => ({ afirmacaoId: id, tipo: 'PREFERENCIA', enunciado, estado, revisarEm, versao: 1 })
+test('núcleo 02: diretrizes aprovadas, sem conflito, sem dinheiro e no tamanho passam', () => {
+  const r = testarDiretrizes([dir('a', 'Prefiro textos curtos nos posts do Instagram'), dir('b', 'Mostrar a moto em uso real, não só na loja')], new Set())
+  assert.equal(r.aprovado, true)
+})
+test('núcleo 02: dinheiro, conflito, pendente ou vencida reprovam', () => {
+  const r = testarDiretrizes([dir('a', 'Sempre anunciar a moto por R$ 12.990'), dir('b', 'Postar todo dia'), dir('c', 'Ideia', 'HIPOTESE'), dir('d', 'Velha', 'APROVADA', new Date('2020-01-01'))], new Set(['b']))
+  assert.equal(r.aprovado, false)
+  assert.equal(r.integridade.comDinheiro.length, 1); assert.deepEqual(r.integridade.emConflito, ['Postar todo dia'])
+  assert.deepEqual(r.integridade.naoAprovados, ['Ideia']); assert.deepEqual(r.integridade.vencidos, ['Velha'])
+})
+test('núcleo 02: bloco para a IA mascara valores e numera', () => {
+  const b = montarBloco(['Prefiro textos curtos', 'Entrada a partir de R$ 1.500'])
+  assert.match(b, /1\. Prefiro textos curtos/); assert.ok(!/1\.500/.test(b)); assert.equal(montarBloco([]), '')
+})
+test('núcleo 02: antes × depois com mínimos de dias e leads', () => {
+  assert.equal(compararPeriodos({ dias: 3, leads: 10 }, { dias: 3, leads: 20 }).veredito, 'INCONCLUSIVO')
+  const g = compararPeriodos({ dias: 14, leads: 28 }, { dias: 14, leads: 42 })
+  assert.equal(g.veredito, 'GANHO'); assert.equal(g.variacaoPct, 50)
+  assert.equal(compararPeriodos({ dias: 14, leads: 42 }, { dias: 14, leads: 28 }).veredito, 'PERDA')
+})
+test('núcleo 02: três fichas, IA do Social Media só prepara (nível 1)', () => {
+  assert.equal(FICHAS_NUCLEO_02.length, 3)
+  assert.equal(FICHAS_NUCLEO_02.find(f => f.chave === 'social-media-ia')!.autonomia, 1)
+  for (const f of FICHAS_NUCLEO_02) assert.equal(f.nucleo, '02')
+})

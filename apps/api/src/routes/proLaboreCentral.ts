@@ -15,20 +15,9 @@ import { formatar } from '../lib/pergunte'
 
 const router = Router()
 
-/** Esconde valores em R$, CPF e data de nascimento num texto que vai para a tela da visão geral. */
-export function mascararSensivel(t: string): string {
-  return t
-    // CPF com pontuação, espaços ou só dígitos (antes dos valores, para não sobrar pedaço).
-    .replace(/\b\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}\b/g, '•••.•••.•••-••')
-    // Nascimento/aniversário com ou sem a palavra "nascido", em dd/mm/aaaa ou aaaa-mm-dd.
-    .replace(/((?:nasc\w*|anivers[aá]rio|data de nascimento|d\.?n\.?)\D{0,24})(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})/gi, '$1••/••/••••')
-    // Valor com R$, com "reais" ou em contexto de valor/preço/parcela/entrada/total.
-    .replace(/R\$\s?-?[\d.]+(?:,\d{1,2})?/gi, 'R$ •••')
-    .replace(/\b[\d.]+(?:,\d{1,2})?\s*(?:reais|real)\b/gi, '••• reais')
-    .replace(/((?:valor|pre[cç]o|parcela|entrada|total|saldo|comiss[aã]o)\D{0,16})[\d.]+(?:,\d{1,2})?/gi, '$1•••')
-    // Valor formatado sem R$ (1.234,56) — data de visita dd/mm/aaaa não casa aqui.
-    .replace(/\b\d{1,3}(?:\.\d{3})+,\d{2}\b/g, '•••')
-}
+// Mascaramento mora em lib/mascarar (usado também pelo Segundo Cérebro); reexportado aqui para quem já importa daqui.
+export { mascararSensivel } from '../lib/mascarar'
+import { mascararSensivel } from '../lib/mascarar'
 
 /** Mascara todo campo de texto da resposta (título, resumo, fonte, grupo), preservando link/id/data. */
 function mascararResposta<T>(v: T, chave = ''): T {
