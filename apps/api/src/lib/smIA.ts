@@ -12,6 +12,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { prisma } from './prisma'
+import { blocoDiretrizesSM } from './cerebroNucleo02'
 import { esforco, saidaSimples, modeloDa } from './iaModelo'
 
 const MODELO = modeloDa('SM')
@@ -118,7 +119,7 @@ async function texto(usuarioId: string, sistema: string, mensagens: Anthropic.Me
   if (!iaLigada() || !(await reservarCota(usuarioId))) return null
   try {
     const r = await anthropic().messages.create({
-      model: MODELO, max_tokens: maxTokens, system: `${SISTEMA_BASE}\n\n${sistema}`, messages: mensagens,
+      model: MODELO, max_tokens: maxTokens, system: `${SISTEMA_BASE}${await blocoDiretrizesSM(usuarioId)}\n\n${sistema}`, messages: mensagens,
       // Textos curtos sobre números prontos: pouco raciocínio basta.
       ...saidaSimples(MODELO),
     })
@@ -133,7 +134,7 @@ async function estruturado<S extends z.ZodType>(usuarioId: string, sistema: stri
   if (!iaLigada() || !(await reservarCota(usuarioId))) return null
   try {
     const r = await anthropic().messages.parse({
-      model: MODELO, max_tokens: maxTokens, system: `${SISTEMA_BASE}\n\n${sistema}`, messages: [{ role: 'user', content: usuario }],
+      model: MODELO, max_tokens: maxTokens, system: `${SISTEMA_BASE}${await blocoDiretrizesSM(usuarioId)}\n\n${sistema}`, messages: [{ role: 'user', content: usuario }],
       output_config: { ...esforco(MODELO), format: zodOutputFormat(esquema) },
     })
     if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.warn(`[sm-ia] resposta descartada (${r.stop_reason})`); return null }

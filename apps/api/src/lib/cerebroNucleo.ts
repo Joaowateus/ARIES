@@ -20,7 +20,7 @@ const AMOSTRA_MINIMA = 30
 const TOLERANCIA_REGRESSAO_PP = 2
 
 // ---------- Fichas (Bloco G) ----------
-interface FichaAgente {
+export interface FichaAgente {
   chave: string; nome: string; nucleo: string; departamento: string; tipo: 'EXECUTOR' | 'ANALISTA' | 'PESQUISADOR'; autonomia: 0 | 1 | 2 | 3; responsavel: string
   ficha: { objetivo: string; indicadores: string[]; fontes: string[]; ferramentas: string[]; limites: string[]; aprendizado: string; notaAutonomia?: string }
 }
@@ -63,9 +63,11 @@ export const FICHAS_AGENTES: FichaAgente[] = [
 
 const hash = (o: unknown) => JSON.stringify(o)
 
-export async function garantirFichas(usuarioId: string) {
+export async function garantirFichas(usuarioId: string) { return garantirFichasDe(usuarioId, FICHAS_AGENTES) }
+/** Grava ou versiona as fichas de um núcleo (Fase 7 reaproveita para os demais núcleos). */
+export async function garantirFichasDe(usuarioId: string, fichas: FichaAgente[]) {
   const atuais = new Map((await prisma.cerebroAgente.findMany({ where: { usuarioId } })).map(a => [a.chave, a]))
-  for (const f of FICHAS_AGENTES) {
+  for (const f of fichas) {
     const h = hash(f), a = atuais.get(f.chave)
     const dados = { nome: f.nome, nucleo: f.nucleo, departamento: f.departamento, tipo: f.tipo, autonomia: f.autonomia, responsavel: f.responsavel, ficha: f.ficha, fichaHash: h }
     if (!a) await prisma.cerebroAgente.create({ data: { usuarioId, chave: f.chave, ...dados } })
@@ -260,7 +262,7 @@ export async function lerNucleo(usuarioId: string, papel: string) {
   if (papel !== 'DONO' && papel !== 'SUPERVISOR') throw new ErroCerebro(403, 'O núcleo é visto pela gestão.')
   await garantirFichas(usuarioId)
   const [agentes, pacotes, experimentos, vendedores] = await Promise.all([
-    prisma.cerebroAgente.findMany({ where: { usuarioId }, orderBy: { chave: 'asc' } }),
+    prisma.cerebroAgente.findMany({ where: { usuarioId, nucleo: '03' }, orderBy: { chave: 'asc' } }),
     prisma.cerebroPacote.findMany({ where: { usuarioId, agenteChave: AGENTE_ASSISTENTE }, orderBy: { versao: 'desc' }, take: 10 }),
     prisma.cerebroExperimento.findMany({ where: { usuarioId }, orderBy: { inicio: 'desc' }, take: 5 }),
     prisma.vendedor.findMany({ where: { usuarioId, ativo: true }, select: { id: true, nome: true }, orderBy: { nome: 'asc' } }),

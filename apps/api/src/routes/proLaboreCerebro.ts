@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
+import { concluirExperimento02, gerarPacote02, iniciarExperimento02, lerNucleo02, reverterPacote02 } from '../lib/cerebroNucleo02'
 import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
@@ -87,6 +88,30 @@ router.post('/cerebro/nucleo/experimentos/:id/concluir', ...baseSessao, async (r
 router.post('/cerebro/nucleo/pacotes/reverter', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await reverterPacoteAtivo(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+
+// Fase 7: núcleo 02 Marketing & Aquisição (diretrizes aprovadas na IA do Social Media, experimento antes × depois).
+router.get('/cerebro/nucleo02', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerNucleo02(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo02/pacotes', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await gerarPacote02(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo02/experimentos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await iniciarExperimento02(c.usuarioId, c.papel, c.pessoa, { pacoteId: String(req.body?.pacoteId ?? ''), dias: Number(req.body?.dias) || 14 })) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo02/experimentos/:id/concluir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const decisao = req.body?.decisao
+  if (decisao !== 'DISTRIBUIR' && decisao !== 'REVERTER') { res.status(400).json({ error: 'Decisão deve ser DISTRIBUIR ou REVERTER' }); return }
+  try { res.json(await concluirExperimento02(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo02/pacotes/reverter', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await reverterPacote02(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
 })
 
 // Fase 6: pesquisa permanente (pauta de lacunas medidas, agente pesquisador, evolução mês a mês).

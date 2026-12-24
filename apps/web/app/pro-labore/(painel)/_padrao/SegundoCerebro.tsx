@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -373,6 +373,92 @@ function PesquisaPermanente({ aoPesquisar }: { aoPesquisar: () => void }) {
   )
 }
 
+/**
+ * Núcleo 02 · Marketing & Aquisição (Fase 7): fichas dos agentes, pacote de diretrizes aprovadas que entra no
+ * pedido da IA do Social Media, experimento antes × depois (leads orgânicos do Instagram) e a decisão do João.
+ */
+function Nucleo02() {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [n, setN] = useState<Nucleo02Cerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [dias, setDias] = useState(14)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.nucleo02().then(r => { if (vivo) setN(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  const dono = papel === 'DONO'
+  async function agir(f: () => Promise<unknown>) {
+    setOcupado(true); setErro(null)
+    try { await f(); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(false) }
+  }
+  const rascunho = n?.pacotes.find(p => p.estado === 'RASCUNHO')
+  const reprovado = n?.pacotes[0]?.estado === 'REPROVADO' ? n.pacotes[0] : null
+  const ativo = n?.pacotes.find(p => p.estado === 'ATIVO')
+  const rodando = n?.experimentos.find(e => e.estado === 'RODANDO')
+  return (
+    <section aria-label="Núcleo 02 Marketing e Aquisição" data-nucleo02>
+      <h3>Núcleo 02 · Marketing &amp; Aquisição <small>diretrizes aprovadas da loja no pedido da IA do Social Media · experimento antes × depois</small></h3>
+      {n === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o núcleo agora.' : 'Lendo…'}</p> : (
+        <>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          <ul className="ar-ck-memoria" aria-label="Fichas dos agentes do núcleo 02">
+            {n.agentes.map(a => (
+              <li key={a.chave} data-agente={a.chave}>
+                <i aria-hidden />
+                <details>
+                  <summary><b>{a.nome}</b><small>{a.tipo === 'EXECUTOR' ? 'Executor' : 'Analista'} · {a.departamento} · autonomia {a.autonomia} · ficha v{a.versao}</small></summary>
+                  <p className="ar-ck-ficha-texto">{`Objetivo: ${a.ficha.objetivo}\nIndicadores: ${a.ficha.indicadores.join('; ')}\nFontes: ${a.ficha.fontes.join('; ')}\nLimites: ${a.ficha.limites.join('; ')}${a.ficha.notaAutonomia ? `\n${a.ficha.notaAutonomia}` : ''}`}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <p className="ar-ck-vazio">Diretrizes aprovadas candidatas ({n.candidatas.length}): {n.candidatas.length ? n.candidatas.map(c => `“${c.enunciado}”`).join(' · ') : 'nenhuma — ensine preferências de conteúdo no "Ensinar o ARIES" ou aprove fichas de marketing'}</p>
+          <p className="ar-ck-vazio">Pacote da IA do Social Media: {ativo ? `v${ativo.versao} distribuído (${ativo.itens.length} diretriz(es))` : 'nenhum ativo — a IA trabalha sem diretrizes do Cérebro'}.</p>
+          {reprovado && <p className="ar-ck-vazio">Último pacote reprovado nos testes fixos: {reprovado.testes?.motivos.join('; ')}</p>}
+          {dono && !rascunho && !rodando && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.gerarPacote02())} data-gerar-pacote02>Gerar pacote de diretrizes</button>}
+          {dono && ativo && !rodando && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.reverterPacote02())} data-reverter-pacote02>Reverter o pacote ativo</button>}
+          {rascunho && !rodando && (
+            <div className="ar-ck-ensino-resultado" data-pacote02-rascunho>
+              <p><b>Pacote v{rascunho.versao} · testes fixos ok</b><small>{rascunho.criterio}</small></p>
+              <ol className="ar-ck-diretrizes">{rascunho.itens.map((t, i) => <li key={i}>{t}</li>)}</ol>
+              {dono && (
+                <div className="ar-ck-grupo">
+                  <label>Dias <input type="number" min={7} max={60} value={dias} onChange={e => setDias(Number(e.target.value) || 14)} /></label>
+                  <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.iniciarExperimento02({ pacoteId: rascunho.id, dias }))} data-iniciar-experimento02>Iniciar experimento antes × depois</button>
+                </div>
+              )}
+            </div>
+          )}
+          {rodando && (
+            <div className="ar-ck-ensino-resultado" data-experimento02>
+              <p><b>Experimento rodando</b><small>{rodando.hipotese} · até {new Date(rodando.fimPrevisto).toLocaleDateString('pt-BR')}</small></p>
+              {rodando.resultado && <p className="ar-ck-vazio">Leads orgânicos do Instagram por dia: antes {rodando.resultado.antes.porDia ?? '—'} × depois {rodando.resultado.depois.porDia ?? '—'} ({rodando.resultado.depois.dias} dias) · {NOME_VEREDITO[rodando.resultado.veredito] ?? rodando.resultado.veredito}{rodando.resultado.veredito === 'INCONCLUSIVO' ? ` — precisa de ${rodando.resultado.minimos.dias} dias e ${rodando.resultado.minimos.leads} leads` : ''}</p>}
+              {dono && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluirExperimento02(rodando.id, 'DISTRIBUIR'))} data-aprovar data-distribuir02>Distribuir</button>
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluirExperimento02(rodando.id, 'REVERTER'))} data-reverter02>Reverter</button>
+                </span>
+              )}
+            </div>
+          )}
+          {n.pacotes.length > 0 && (
+            <details className="ar-ck-historico">
+              <summary>Histórico dos pacotes ({n.pacotes.length})</summary>
+              <ul>{n.pacotes.map(p => <li key={p.id}><b>v{p.versao} · {NOME_PACOTE[p.estado] ?? p.estado}</b><small>{p.historico.map(h => h.estado.toLowerCase().replace(/_/g, ' ')).join(' → ')}</small></li>)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
@@ -655,6 +741,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <Experiencias />
 
       <NucleoPiloto />
+
+      <Nucleo02 />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>

@@ -4516,7 +4516,19 @@ export interface PesquisaCerebro {
   meses: Array<{ mes: string; perguntas: number; naoSei: number; taxaNaoSei: number | null; erradas: number; buscas: number; buscasVazias: number }>
   pauta: Array<{ termo: string; chave: string; peso: number; vezes: number; origens: string[]; tipo: 'PESQUISA_EXTERNA' | 'DADO_INTERNO'; pesquisadaEm: string | null; afirmacaoId: string | null }>
 }
+export interface Nucleo02Cerebro {
+  chaveGeral: 'LIGADA' | 'DESLIGADA'
+  agentes: NucleoCerebro['agentes']
+  candidatas: Array<{ enunciado: string; tipo: string }>
+  pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; itens: string[]; testes: { aprovado: boolean; motivos: string[]; tamanho: number } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; ativadoEm: string | null }>
+  experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: { antes: { dias: number; leads: number; porDia: number | null }; depois: { dias: number; leads: number; porDia: number | null }; variacaoPct: number | null; minimos: { dias: number; leads: number }; veredito: string } | null }>
+}
 export const cerebroApi = {
+  nucleo02: () => request<Nucleo02Cerebro>('/pro-labore/cerebro/nucleo02'),
+  gerarPacote02: () => request<{ id: string }>('/pro-labore/cerebro/nucleo02/pacotes', { method: 'POST', body: '{}' }),
+  iniciarExperimento02: (dados: { pacoteId: string; dias: number }) => request<{ id: string }>('/pro-labore/cerebro/nucleo02/experimentos', { method: 'POST', body: JSON.stringify(dados) }),
+  concluirExperimento02: (id: string, decisao: 'DISTRIBUIR' | 'REVERTER') => request<unknown>(`/pro-labore/cerebro/nucleo02/experimentos/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
+  reverterPacote02: () => request<unknown>('/pro-labore/cerebro/nucleo02/pacotes/reverter', { method: 'POST', body: '{}' }),
   pesquisa: () => request<PesquisaCerebro>('/pro-labore/cerebro/pesquisa'),
   pesquisar: (chave: string) => request<AfirmacaoCerebro>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),

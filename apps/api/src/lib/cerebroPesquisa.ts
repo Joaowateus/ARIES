@@ -18,7 +18,7 @@ import { logger } from './logger'
 import { ferramentaBusca, modeloDa, saidaSimples } from './iaModelo'
 import { iaLigada } from './smIA'
 import { ErroCerebro, lerAfirmacao } from './cerebroMemoria'
-import { mascararSensivel } from '../routes/proLaboreCentral'
+import { mascararSensivel } from './mascarar'
 
 export const FONTE_PESQUISA = { chave: 'pesquisa-web', tipo: 'EXTERNA', nome: 'Agente pesquisador (web)', tabela: 'cerebro_pesquisa' } as const
 const LIMITE_SEMANA = 3
