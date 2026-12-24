@@ -375,6 +375,12 @@ export interface CopiaSeguranca {
   origem?: { copiaId: string; geradaEm: string; migracao: string | null; migracaoDestino: string | null }
 }
 export interface PontoConferencia { tipo: string; gravidade: 'alta' | 'media' | 'baixa'; texto: string; onde: 'auditoria' | 'vendas' | 'crm' }
+export interface ConferenciaNumeros {
+  mes: string; ate: string; divergencias: number
+  pares: Array<{ chave: string; nome: string; telas: Array<{ tela: string; valor: number | null }>; bate: boolean; explicacao: string }>
+  leituras: Array<{ chave: string; tela: string; valor: number | null; unidade: 'QTD' | 'PCT'; definicao: string; porQueDifere: string }>
+  historico: Array<{ dia: string; divergencias: number }>
+}
 export interface ConferenciaMensal { geradoEm: string; meses: Array<{ mes: string; fechado: boolean; vendas: number; receita: number; pontos: PontoConferencia[] }>; pendentes: Array<{ mes: string; pontos: number; fechado: boolean }> }
 export interface FechamentoMesVendas { mes: string; fechado: boolean; fechadoEm: string | null; historico: Array<{ acao: 'FECHAR' | 'REABRIR'; em: string; por: string | null }>; vendas: number; receita: number; semLead: number }
 export interface MotoParaVenda { id: string; modelo: string; marca: string | null; ano: number | null; cor: string | null; versao: string | null; placa: string | null; preco: number | null; situacao: 'DISPONIVEL' | 'RESERVADA' | 'VENDIDA' }
@@ -1001,6 +1007,7 @@ export const proLaboreApi = {
     liberarEspaco: (acao: 'eventos' | 'imagens' | 'midias' | 'compactar' | 'vercel') => request<EspacoBanco & { rodada: { feitos: number; restantes: number } }>('/pro-labore/sistema/espaco/liberar', { method: 'POST', body: JSON.stringify({ acao }) }),
     // Importação do histórico do banco antigo (Neon): simulação e rodadas.
     conferencia: () => request<ConferenciaMensal>('/pro-labore/sistema/conferencia'),
+    conferenciaNumeros: () => request<ConferenciaNumeros>('/pro-labore/sistema/conferencia-numeros'),
     auditoria: {
       ver: () => request<AuditoriaDados>('/pro-labore/sistema/auditoria'),
       vendasDoMes: (mes: string) => request<{ mes: string; vendas: VendaRevisao[]; fechadosCrm: number }>(`/pro-labore/sistema/auditoria/vendas?mes=${mes}`),

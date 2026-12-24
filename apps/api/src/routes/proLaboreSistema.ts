@@ -9,6 +9,7 @@ import { ErroEspaco, liberarEspaco, painelEspaco } from '../lib/espacoBanco'
 import { testarArmazenamento } from '../lib/armazenamento'
 import { ErroAuditoria, auditarDados, vendasDoMes, corrigirDados, desfazerCorrecao } from '../lib/auditoriaDados'
 import { conferirMeses } from '../lib/conferenciaMensal'
+import { conferirNumeros } from '../lib/conferenciaNumeros'
 import { ErroCopia, iniciarExportacao, iniciarRestauracao, linkDaCopia, listarCopias, manifestoDaCopia, restauracaoPermitida, rodadaExportacao, rodadaRestauracao } from '../lib/copiaSeguranca'
 import { ambienteDeTeste } from '../lib/ambiente'
 import { ErroMigracao, rodadaDesfazer, rodadaMigracao, simularMigracao, statusMigracao } from '../lib/migracaoJornada'
@@ -91,6 +92,11 @@ router.get('/sistema/conferencia', ...dono, async (req: Request, res: Response) 
 })
 
 // Auditoria dos dados: repetidos depois da importação, mês a mês (só lê).
+// Fase 0 · números oficiais (parte 2): Funil e conversão iguais entre as telas + histórico do teste diário.
+router.get('/sistema/conferencia-numeros', ...dono, async (req: Request, res: Response) => {
+  res.json(await conferirNumeros(req.proLaboreUser!.sub))
+})
+
 router.get('/sistema/auditoria', ...dono, async (req: Request, res: Response) => {
   res.json(await auditarDados(req.proLaboreUser!.sub))
 })

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { temAcesso, proLaboreApi, FunilMensal, GastoAnuncioMensal, type GastoDoMes } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { PageHeader } from '../../PageHeader'
+import { ConferenciaNumeros } from './ConferenciaNumeros'
 
 function mesAtualStr() {
   const d = new Date()
@@ -145,6 +146,8 @@ export default function ProLaboreIndicadoresPage() {
 
         <button type="submit" className="pl-btn pl-btn-primary" disabled={salvando || loading}>{salvando ? 'Salvando...' : 'Salvar indicadores do mês'}</button>
       </form>
+
+      {usuario?.papel === 'DONO' && <ConferenciaNumeros />}
     </div>
   )
 }

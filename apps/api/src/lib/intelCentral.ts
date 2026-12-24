@@ -96,8 +96,9 @@ export async function montarCentral(usuarioId: string, periodo: { inicio: string
 
   // ---------- Funil ----------
   // 1) Oficial do Dashboard (mês, mesma função do /painel).
-  const leadsDoMesUTC = leads.filter(l => l.criadoEm >= inicioMesUTC && l.criadoEm < fimMesUTC)
-  const oficial = funilDoMesDashboard(leadsDoMesUTC, vendasMes.length, funilManual)
+  // Leads têm hora: o mês fecha à meia-noite de Brasília (mesma janela do Painel e da ficha de Leads novos).
+  const leadsDoMes = leads.filter(l => l.criadoEm >= inicioMesBR && l.criadoEm < inicioDia(somaDias(`${mes}-01`, new Date(Date.UTC(ano, mesN, 0)).getUTCDate())))
+  const oficial = funilDoMesDashboard(leadsDoMes, vendasMes.length, funilManual)
   const contOficial: Record<Etapa, number> = { LEAD: oficial.leads, ABORDADO: oficial.abordados, NEGOCIACAO: oficial.negociacao, PROPOSTA: oficial.proposta, FECHADO: oficial.fechamento }
   // 2) Por data de avanço, no período escolhido.
   const porAvanco = funilPorDataDeAvanco(leads, d => d >= pInicio && d < pFim)
@@ -276,7 +277,7 @@ export async function montarCentral(usuarioId: string, periodo: { inicio: string
   if (vendasSemLead > 0) inconsistencias.push({ titulo: `${vendasSemLead} ${vendasSemLead === 1 ? 'venda sem lead vinculado' : 'vendas sem lead vinculado'} no mês`, detalhe: 'Sem o lead, a venda não entra na conversão da coorte nem na atribuição por canal.', validar: 'Vendas → vincular ao lead do CRM' })
   const fechadosSemVenda = leads.filter(l => l.estagio === 'FECHADO' && !l.vendaId && l.atualizadoEm >= inicioMesBR).length
   if (fechadosSemVenda > 0) inconsistencias.push({ titulo: `${fechadosSemVenda} ${fechadosSemVenda === 1 ? 'lead fechado sem venda registrada' : 'leads fechados sem venda registrada'}`, detalhe: 'O lead está como fechado no CRM, mas a venda não foi lançada: o faturamento e o "Fechamento" da Jornada ficam abaixo do real.', validar: 'CRM → converter o lead em venda' })
-  const vendasDaCoorteMes = leadsDoMesUTC.filter(l => l.estagio === 'FECHADO').length
+  const vendasDaCoorteMes = leadsDoMes.filter(l => l.estagio === 'FECHADO').length
   if (oficial.fonte === 'LEADS' && vendasDaCoorteMes !== oficial.fechamento) {
     inconsistencias.push({ titulo: 'O "Fechamento" da Jornada mistura coortes', detalhe: `No Dashboard, o Fechamento do mês (${oficial.fechamento}) conta todas as vendas do mês; só ${vendasDaCoorteMes} vieram de leads criados no próprio mês. Por isso a Central usa a coorte para conversões e projeções.`, validar: 'Nada a corrigir: é a regra do Dashboard. Leia as duas visões.' })
   }
