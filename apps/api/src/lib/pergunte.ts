@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { esforco, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, modeloDa } from './iaModelo'
 import { iaLigada } from './smIA'
 import { fichas, hojeBrt, ler, mesCorrente, metaDoMes, type Escopo, type Ficha, type Leitura, type Periodo } from './metricas'
 import type { PapelHoje } from './papelHoje'
@@ -102,8 +102,7 @@ function entenderPorRegra(pergunta: string, catalogo: Ficha[], nomesEquipe: stri
   }
 }
 
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
 
 const esquemaEntender = z.object({
   metricas: z.array(z.string()).max(3),

@@ -18,7 +18,7 @@ import { logger } from './logger'
 import { fichas } from './metricas'
 import { envioSeguro, perguntar, protegerParaIa, type Resposta } from './pergunte'
 import { iaLigada } from './smIA'
-import { modeloDa } from './iaModelo'
+import { clienteAnthropic, modeloDa, motivoIaDesligada } from './iaModelo'
 import type { CtxCentral } from './centralConhecimento/contexto'
 import { CONSULTAS, Reservas, executarConsulta } from './centralConhecimento/consultas'
 import { frescorDasFontes } from './centralConhecimento/indice'
@@ -37,8 +37,7 @@ export interface TrocaAnterior { pergunta: string; resposta: string }
 export interface OrigemResposta { fonte: string; nome: string; tipo: string; atualizadoEm: string | null; atrasada: boolean; tela: string | null }
 export interface RespostaAgente extends Resposta { fontes: Array<{ titulo: string; url: string }>; consultas: string[]; origens: OrigemResposta[]; semIa?: string | null }
 
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
 
 const TIPO_DADO: Record<string, string> = { INDICADOR: 'Indicador do dicionário', REGISTRO: 'Registro do sistema', CONHECIMENTO: 'Conhecimento comercial aprovado', INTEGRACAO: 'Dado de integração', HISTORICO: 'Histórico' }
 const ROTULO: Record<string, string> = { metricas: 'Métricas', buscar_leads: 'Leads', ver_lead: 'Lead', buscar_vendas: 'Vendas', estoque: 'Estoque', atividades: 'Atividades', equipe: 'Equipe', recomendacoes: 'Recomendações', mensagens: 'Conversas', pesquisar: 'Central de Conhecimento', web_search: 'Internet' }
@@ -113,7 +112,7 @@ export async function perguntarAgente(ctx: CtxCentral, pergunta: string, anterio
     return { ...r, fontes: [], consultas: r.numeros.length ? ['Métricas'] : [], origens: r.numeros.length ? [{ fonte: 'indicadores', nome: 'Dicionário de métricas', tipo: TIPO_DADO.INDICADOR, atualizadoEm: agora.toISOString(), atrasada: fr?.atrasada ?? false, tela: r.numeros[0]?.link ?? null }] : [] }
   }
   if (!iaLigada()) {
-    const motivo = 'a chave da IA (ANTHROPIC_API_KEY) não está configurada no servidor da API'
+    const motivo = motivoIaDesligada() ?? 'IA desligada'
     await registrarFalhaIa(usuarioId, motivo)
     return { ...(await semAgente()), semIa: motivo }
   }

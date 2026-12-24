@@ -15,7 +15,7 @@ import { createHash } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import { prisma } from './prisma'
 import { logger } from './logger'
-import { ferramentaBusca, modeloDa, saidaSimples } from './iaModelo'
+import { clienteAnthropic, ferramentaBusca, modeloDa, motivoIaDesligada, saidaSimples } from './iaModelo'
 import { iaLigada } from './smIA'
 import { ErroCerebro, lerAfirmacao } from './cerebroMemoria'
 import { mascararSensivel } from './mascarar'
@@ -102,7 +102,7 @@ export async function lerPesquisa(usuarioId: string, papel: string) {
   if (papel !== 'DONO' && papel !== 'SUPERVISOR') throw new ErroCerebro(403, 'A pesquisa é vista pela gestão.')
   const [pauta, meses, semana] = await Promise.all([lerLacunas(usuarioId), evolucao(usuarioId), pesquisasNaSemana(usuarioId)])
   return {
-    agente: { ligado: pesquisaLigada(), motivo: !iaLigada() ? 'Sem chave da IA: a pauta continua, a pesquisa espera a IA.' : (process.env.CEREBRO_PESQUISA ?? '').trim() === '0' ? 'Desligado por CEREBRO_PESQUISA=0.' : null, semana, limiteSemana: LIMITE_SEMANA },
+    agente: { ligado: pesquisaLigada(), motivo: !iaLigada() ? `Pesquisa automática parada: ${motivoIaDesligada()}. A pauta continua.` : (process.env.CEREBRO_PESQUISA ?? '').trim() === '0' ? 'Desligado por CEREBRO_PESQUISA=0.' : null, semana, limiteSemana: LIMITE_SEMANA },
     meses, pauta: pauta.slice(0, 15),
   }
 }
@@ -126,7 +126,7 @@ async function pesquisarLacuna(usuarioId: string, termo: string): Promise<{ ok: 
     'Responda só com JSON: {"enunciado":"uma frase com a ideia central","resumo":"até 3 frases","quandoUsar":"uma frase","limites":"uma frase","hipotese":"Hipótese: uma frase de como testar na loja","fontes":["url exata de um resultado da busca"]}.',
     'Use somente endereços que apareceram nos resultados da sua busca, exatamente como vieram. Se não achar nada confiável, responda {"enunciado":""}.',
   ].join('\n')
-  const cliente = new Anthropic({ timeout: 25_000, maxRetries: 0 })
+  const cliente = clienteAnthropic(25_000)
   const mensagens: Anthropic.MessageParam[] = [{ role: 'user', content: pedido }]
   const vistos = new Map<string, string>()
   try {

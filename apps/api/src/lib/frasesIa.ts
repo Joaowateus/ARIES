@@ -7,12 +7,11 @@ import { z } from 'zod'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { prisma } from './prisma'
 import { iaLigada } from './smIA'
-import { esforco, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, modeloDa } from './iaModelo'
 import { sugerirFrase, type Tema } from './frases'
 
 const MODELO = modeloDa('COPILOTO')
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
 
 const esquema = z.object({ frases: z.array(z.object({ texto: z.string(), autor: z.string(), fonte: z.string() })).max(3) })
 

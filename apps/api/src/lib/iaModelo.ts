@@ -5,7 +5,40 @@
 // Para trocar sem mexer no código: IA_MODELO na Vercel (ou SM_IA_MODELO /
 // COPILOTO_IA_MODELO para trocar só uma das partes), por exemplo
 // claude-sonnet-5-5 (melhor e mais caro) ou claude-opus-5-5.
-import type Anthropic from '@anthropic-ai/sdk'
+import Anthropic from '@anthropic-ai/sdk'
+
+// ---------- Trava da API paga (ordem do João: nada de API paga no sistema) ----------
+// A IA da Anthropic só liga com as DUAS coisas no ambiente: IA_MODO=API e a
+// ANTHROPIC_API_KEY. Sem IA_MODO=API (o padrão), nenhuma chamada sai, mesmo
+// que a chave continue na Vercel: cada tela segue com o texto por regra.
+// Toda conexão com a Anthropic nasce em clienteAnthropic(), que recusa com a
+// trava fechada — nenhum outro arquivo cria o cliente (o teste test:ia confere).
+
+export function iaLigada(): boolean {
+  return (process.env.IA_MODO ?? '').trim().toUpperCase() === 'API' && !!process.env.ANTHROPIC_API_KEY?.trim()
+}
+
+/** Por que a IA está desligada (null quando está ligada). */
+export function motivoIaDesligada(): string | null {
+  if ((process.env.IA_MODO ?? '').trim().toUpperCase() !== 'API') return 'a IA paga está desligada por ordem do João: falta IA_MODO=API no servidor (a ANTHROPIC_API_KEY sozinha não liga) e nenhuma chamada sai para a Anthropic'
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return 'a chave da IA (ANTHROPIC_API_KEY) não está configurada no servidor da API'
+  return null
+}
+
+export class IaDesligada extends Error {
+  constructor() { super(motivoIaDesligada() ?? 'IA desligada'); this.name = 'IaDesligada' }
+}
+
+const clientes = new Map<number, Anthropic>()
+/** O único jeito de falar com a Anthropic: com a trava fechada, lança IaDesligada antes de qualquer rede. */
+export function clienteAnthropic(timeout: number): Anthropic {
+  if (!iaLigada()) throw new IaDesligada()
+  let c = clientes.get(timeout)
+  // A chave (e o ANTHROPIC_BASE_URL dos testes locais) vem do ambiente. Sem nova tentativa:
+  // a função da Vercel tem 30 s no total e, sem resposta a tempo, o texto por regra assume.
+  if (!c) { c = new Anthropic({ timeout, maxRetries: 0 }); clientes.set(timeout, c) }
+  return c
+}
 
 export const MODELO_PADRAO = 'claude-haiku-4-5'
 
