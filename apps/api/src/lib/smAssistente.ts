@@ -38,7 +38,7 @@ function frase(aba: Aba, info: InfoAba, insights: Insight[], p: Awaited<ReturnTy
     case 'calendario': {
       const mes = typeof info.mes === 'string' ? MESES[Number(info.mes.slice(5, 7)) - 1] : 'o mês'
       const pl = typeof info.planejado === 'number' ? Math.round(info.planejado * 100) : null
-      const base = `${vocativo}${mes} está ${pl ?? 0}% planejado.`
+      const base = pl ? `${vocativo}${mes} está ${pl}% planejado.` : `${vocativo}${mes} ainda não tem nada planejado.`
       const k = Math.min(3, comAcao)
       return k ? `${base} ${k === 1 ? 'Um ajuste deixa' : `${NUMERO_EXTENSO[k]} ajustes deixam`} o mês sem buracos.` : `${base} Nada para ajustar agora.`
     }
@@ -52,12 +52,15 @@ function frase(aba: Aba, info: InfoAba, insights: Insight[], p: Awaited<ReturnTy
     }
     case 'atendimento': {
       const n = Number(info.esperando ?? 0)
-      if (!n) return 'Nenhum cliente esperando resposta agora.'
-      return `${plural(n, 'conversa esperando', 'conversas esperando')}. A mais antiga é de ${info.maisAntiga}, há ${info.espera}.`
+      const padrao = insights.find(i => i.rotulo === 'Padrão da semana')
+      if (!n) return padrao ? 'Nenhum cliente esperando resposta agora. Bom momento para transformar a dúvida da semana em resposta rápida.' : 'Nenhum cliente esperando resposta agora.'
+      const passo = n === 1 ? 'Responda essa primeiro' : 'Comece pela mais antiga'
+      return `${plural(n, 'conversa esperando', 'conversas esperando')}. A mais antiga é de ${info.maisAntiga}, há ${info.espera}. ${passo}: a resposta sugerida já vem com as respostas rápidas da loja.`
     }
     case 'desempenho': {
       const s = info.sinais as Record<string, { valor: number | null; status: string; meta: number | null }> | undefined
       if (!s) return 'Os sinais aparecem quando a conta do Instagram estiver conectada e sincronizada.'
+      if (insights.some(i => i.rotulo === 'Dados incompletos')) return 'Parte dos números do Instagram está incompleta: confira a sincronização antes de tirar conclusões.'
       if (s.pulo?.status === 'atencao') return `O gancho é o gargalo: ${num(s.pulo.valor!)}% das pessoas pulam nos 3 primeiros segundos.`
       if (s.envios?.status === 'atencao') return `Os envios estão abaixo da meta: ${num(s.envios.valor!, 2)} por mil alcançados.`
       if (s.retencao?.status === 'atencao') return `A retenção dos reels está em ${num(s.retencao.valor!)}%, abaixo da meta de ${s.retencao.meta}%.`

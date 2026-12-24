@@ -3771,7 +3771,8 @@ router.post('/assistente/conversas/:id/sugestao-ia', requireProLaboreAuth, requi
     }).catch(e => { logger.warn({ err: e }, 'assistente: sugestão por IA falhou'); return null })
     if (sugestao) origem = 'IA'
   }
-  sugestao ??= sugestaoModelo(ultimasDoCliente(mensagens, 1)[0] ?? '', cliente, null)
+  // Sem IA: o modelo usa as respostas aprovadas da loja e a situação real do estoque.
+  sugestao ??= sugestaoModelo(ultimasDoCliente(mensagens, 1)[0] ?? '', cliente, null, { respostasDaLoja: sugestoes, moto, motosCitadas: motos.map(m => ({ nome: nomeDaMoto(m), situacao: m.situacao })) })
   await prisma.copilotoSugestao.create({ data: { usuarioId, pessoa: conversa.assistente.vendedorId, conversaId: conversa.id, conteudo: sugestao as unknown as Prisma.InputJsonValue, origem, estagioNaHora: lead?.estagio ?? null } })
     .catch(e => logger.warn({ err: e }, 'assistente: falha ao guardar a sugestão'))
   res.json({ origem, leitura: sugestao.leitura, opcoes: sugestao.opcoes })

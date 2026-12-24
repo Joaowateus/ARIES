@@ -301,12 +301,13 @@ router.post('/copiloto/conversas/:id/sugestao', ...base, async (req: Request, re
   const cliente = primeiroNome(cv.nomeContato)
   let sugestao: SugestaoIA | null = null
   let origem = 'MODELO'
+  // As respostas aprovadas da loja valem com e sem IA (sem IA, viram as primeiras opções).
+  const daBase = sugestoesDaBase(await respostasAtivas(c.usuarioId), {
+    textosDoCliente: ultimasDoCliente(cv.mensagens), estagio: cv.lead?.estagio ?? null,
+    ctx: { nomeContato: cv.nomeContato, vendedor: cv.assistente.vendedor.nome, empresa: '', moto: cv.lead?.modeloInteresse ?? null },
+  })
   if (iaLigada()) {
     const memoria = (await memoriaParaIA(c.usuarioId, cv.assistente.vendedorId)).filter(m => ['ESTILO', 'PREFERENCIA', 'APRENDIZADO'].includes(m.tipo))
-    const daBase = sugestoesDaBase(await respostasAtivas(c.usuarioId), {
-      textosDoCliente: ultimasDoCliente(cv.mensagens), estagio: cv.lead?.estagio ?? null,
-      ctx: { nomeContato: cv.nomeContato, vendedor: cv.assistente.vendedor.nome, empresa: '', moto: cv.lead?.modeloInteresse ?? null },
-    })
     sugestao = await sugerirResposta(c.usuarioId, {
       respostasDaLoja: respostasDaLojaParaIA(daBase),
       cliente: { nome: cliente, estagioNoCrm: cv.lead?.estagio ?? null, motoDeInteresse: cv.lead?.modeloInteresse ?? null, respostasDoPreAtendimento: respostasParaIA(cv.respostas) },
@@ -315,7 +316,7 @@ router.post('/copiloto/conversas/:id/sugestao', ...base, async (req: Request, re
     })
     if (sugestao) origem = 'IA'
   }
-  sugestao ??= sugestaoModelo(ultimaDoCliente, cliente, conteudos[0]?.id ?? null)
+  sugestao ??= sugestaoModelo(ultimaDoCliente, cliente, conteudos[0]?.id ?? null, { respostasDaLoja: daBase, moto: cv.lead?.modeloInteresse ?? null })
   const registro = await prisma.copilotoSugestao.create({ data: { usuarioId: c.usuarioId, pessoa: cv.assistente.vendedorId, conversaId: cv.id, conteudo: sugestao as unknown as Prisma.InputJsonValue, origem, estagioNaHora: cv.lead?.estagio ?? null } })
   res.status(201).json({ ...registro, conteudos })
 })

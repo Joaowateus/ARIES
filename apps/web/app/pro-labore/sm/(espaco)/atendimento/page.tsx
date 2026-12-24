@@ -179,14 +179,14 @@ function Conversa({ c, dados, aoMudar, sugerirAoAbrir, aoSugerir }: { c: SmConve
   const toast = useToast()
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
-  // Resposta sugerida (seção 13.4 e 16.3): pela IA quando ligada, senão pelo tema da pergunta.
-  const [sugestao, setSugestao] = useState<{ carregando: boolean; ia: boolean | null }>(() => ({ carregando: sugerirAoAbrir, ia: null }))
+  // Resposta sugerida (seção 13.4 e 16.3): pela IA quando ligada; senão pelas respostas rápidas e pelo histórico da loja.
+  const [sugestao, setSugestao] = useState<{ carregando: boolean; ia: boolean | null; base?: string | null }>(() => ({ carregando: sugerirAoAbrir, ia: null }))
   const lista = useRef<HTMLDivElement>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { lista.current?.scrollTo({ top: lista.current.scrollHeight }) }, [c.mensagens.length])
 
   const pedirSugestao = useCallback(() => proLaboreApi.sm.atendimento.sugestao(c.id)
-    .then(r => { setTexto(r.texto); setSugestao({ carregando: false, ia: r.ia }); campo.current?.focus() })
+    .then(r => { setTexto(r.texto); setSugestao({ carregando: false, ia: r.ia, base: r.base ?? null }); campo.current?.focus() })
     .catch(err => { setSugestao({ carregando: false, ia: null }); toast({ mensagem: err instanceof Error ? err.message : 'Não foi possível sugerir agora', tom: 'bad' }) }), [c.id, toast])
   const podeSugerir = dados.podeResponder && c.janela.aberta && c.status !== 'ARQUIVADA' && c.mensagens.some(m => m.direcao === 'IN')
   useEffect(() => {
@@ -268,7 +268,7 @@ function Conversa({ c, dados, aoMudar, sugerirAoAbrir, aoSugerir }: { c: SmConve
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit() } }} />
               <Botao type="submit" variante="pri" disabled={enviando || !texto.trim()}>{enviando ? 'Enviando…' : 'Enviar'}</Botao>
             </form>
-            {sugestao.ia != null && texto && <span className="sm-legenda" role="status">{sugestao.ia ? 'Resposta sugerida pela IA' : 'Resposta sugerida pelo tema da pergunta'}: revise antes de enviar.</span>}
+            {sugestao.ia != null && texto && <span className="sm-legenda" role="status">{sugestao.ia ? 'Resposta sugerida pela IA' : sugestao.base ? `Montada com a ${sugestao.base}` : 'Resposta sugerida pelo jeito da loja'}: revise antes de enviar.</span>}
           </>
         )}
       </div>

@@ -64,21 +64,58 @@ export function fatosDoResumo(b: Bussola, papel: PapelHoje, primeiraDaFila: stri
   return fatos
 }
 
-/** Modelo de texto (sem IA): a ordem do PDF, um fato por frase. */
-export function modeloDeResumo(fatos: Fato[], pessoal: boolean): string {
-  const f = (t: TipoFato) => fatos.find(x => x.tipo === t)
+// Textos prontos (etapa 4 da IA sem custo novo): a ordem do PDF fica fixa, mas cada frase
+// tem algumas formas de dizer. A forma muda com o dia e com a pessoa (semente), para o
+// resumo não ler igual todo dia; no mesmo dia, fica a mesma. A primeira forma de cada
+// lista é a original. Números só entram pelos espaços reservados {{fN}}.
+type Forma = (area: string, id: string, pessoal: boolean) => string
+const FORMAS: Record<TipoFato, Forma[]> = {
+  COMO_ESTAMOS: [
+    (a, id, p) => a.includes('meta') ? `${p ? 'Você está' : 'O mês caminha'} com {{${id}}}.` : `Como estamos: {{${id}}}.`,
+    (a, id, p) => a.includes('meta') ? `${p ? 'Até aqui, você chegou a' : 'Até aqui, a loja chegou a'} {{${id}}}.` : `O retrato de agora: {{${id}}}.`,
+    (a, id, p) => a.includes('meta') ? `${p ? 'Sua meta do mês está em' : 'A meta do mês está em'} {{${id}}}.` : `Para começar, como estamos: {{${id}}}.`,
+  ],
+  BOM: [
+    (a, id) => `O que está indo bem em ${a}: {{${id}}}.`,
+    (a, id) => `Um ponto forte, em ${a}: {{${id}}}.`,
+    (a, id, p) => `${p ? 'Vale reconhecer o seu resultado' : 'Vale reconhecer o resultado'} em ${a}: {{${id}}}.`,
+  ],
+  ATENCAO: [
+    (a, id) => `O ponto que merece mais atenção hoje está em ${a}: {{${id}}}.`,
+    (a, id) => `Onde olhar primeiro: ${a}, {{${id}}}.`,
+    (a, id, p) => `${p ? 'O que pede o seu cuidado hoje' : 'O que pede cuidado hoje'} é ${a}: {{${id}}}.`,
+  ],
+  COMECAR: [
+    (_a, id) => `Por onde começar: {{${id}}}.`,
+    (_a, id, p) => `${p ? 'Seu primeiro passo' : 'O primeiro passo'}: {{${id}}}.`,
+    (_a, id) => `Para abrir o dia: {{${id}}}.`,
+  ],
+  INCENTIVO: [
+    (_a, id) => `E um bom motivo para seguir firme: {{${id}}}.`,
+    (_a, id, p) => `${p ? 'E isso mostra que você está no caminho' : 'E isso mostra que a equipe está no caminho'}: {{${id}}}.`,
+    (_a, id) => `Para lembrar do que já deu certo: {{${id}}}.`,
+  ],
+}
+const FECHO_CALMO = ['Nada fora do normal pede ação imediata; siga a fila na ordem.', 'O dia está sem alertas; a fila na ordem é o melhor caminho.', 'Sem urgências agora: vale seguir a fila do começo.']
+
+function indice(semente: string, chave: string, n: number): number {
+  if (!semente) return 0
+  let h = 2166136261
+  for (const c of `${semente}|${chave}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return (h >>> 0) % n
+}
+
+/** Modelo de texto (sem IA): a ordem do PDF, um fato por frase. Sem semente, as formas originais. */
+export function modeloDeResumo(fatos: Fato[], pessoal: boolean, semente = ''): string {
   const frases: string[] = []
-  const como = f('COMO_ESTAMOS')
-  if (como) frases.push(como.area.includes('meta') ? `${pessoal ? 'Você está' : 'O mês caminha'} com {{${como.id}}}.` : `Como estamos: {{${como.id}}}.`)
-  const bom = f('BOM')
-  if (bom) frases.push(`O que está indo bem em ${minusc(bom.area)}: {{${bom.id}}}.`)
-  const at = f('ATENCAO')
-  if (at) frases.push(`O ponto que merece mais atenção hoje está em ${minusc(at.area)}: {{${at.id}}}.`)
-  const com = f('COMECAR')
-  if (com) frases.push(`${com.hipotese ? 'Pode valer começar por aqui' : 'Por onde começar'}: {{${com.id}}}.`)
-  const inc = f('INCENTIVO')
-  if (inc) frases.push(`E um bom motivo para seguir firme: {{${inc.id}}}.`)
-  if (frases.length < 3) frases.push('Nada fora do normal pede ação imediata; siga a fila na ordem.')
+  for (const tipo of ['COMO_ESTAMOS', 'BOM', 'ATENCAO', 'COMECAR', 'INCENTIVO'] as TipoFato[]) {
+    const f = fatos.find(x => x.tipo === tipo)
+    if (!f) continue
+    if (tipo === 'COMECAR' && f.hipotese) { frases.push(`Pode valer começar por aqui: {{${f.id}}}.`); continue }
+    const formas = FORMAS[tipo]
+    frases.push(formas[indice(semente, tipo, formas.length)](minusc(f.area), f.id, pessoal))
+  }
+  if (frases.length < 3) frases.push(FECHO_CALMO[indice(semente, 'FECHO', FECHO_CALMO.length)])
   return frases.slice(0, 5).join(' ')
 }
 
@@ -147,7 +184,7 @@ export async function resumoDoHoje(p: { usuarioId: string; id: string; papel: Pa
   let modelo: string | null = guardado?.assinatura === ass && salvo?.origemTexto === 'IA' ? guardado.modelo ?? null : null
   let origem: 'IA' | 'MODELO' = modelo ? 'IA' : 'MODELO'
   if (!modelo) { modelo = await escreverComIa(p.usuarioId, p.papel, fatos); origem = modelo ? 'IA' : 'MODELO' }
-  if (!modelo) modelo = modeloDeResumo(fatos, p.papel === 'VENDEDOR' || p.papel === 'SDR')
+  if (!modelo) modelo = modeloDeResumo(fatos, p.papel === 'VENDEDOR' || p.papel === 'SDR', `${dia}:${p.id}`)
   const texto = preencherResumo(modelo, fatos)
   const f = await frase(bussola)
   const dados = { texto, origemTexto: origem, papel: p.papel, cartoes: { bussola, fatos, modelo, assinatura: ass } as unknown as Prisma.InputJsonValue, fraseId: f?.id ?? null, criadoEm: agora }
