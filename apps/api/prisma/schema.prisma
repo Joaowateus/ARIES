@@ -6252,3 +6252,37 @@ model CerebroExperimento {
   @@index([usuarioId, estado])
   @@map("pro_labore_cerebro_experimentos")
 }
+
+// Fila de pensamento (IA sem custo novo, etapa 2): o pedido que o sistema não responde pela regra
+// passa para o Ultron ou o Claude pensar, pelas assinaturas que o João já paga (sem API paga).
+// O pacote sai protegido (sem R$, CPF nem data de nascimento) e a resposta só entra se passar nas
+// checagens de proteção e de números iguais aos do pacote. Nada é apagado; nunca vai direto a cliente.
+model FilaPensamento {
+  id              String    @id @default(cuid())
+  usuarioId       String // conta da loja
+  pedidoPor       String // pessoa que pediu
+  papel           String
+  tipo            String // PERGUNTA | LEITURA | LACUNA
+  pedido          String // texto do pedido, já protegido
+  pacote          Json // fatos e números já protegidos
+  pacoteHash      String
+  numerosDe       DateTime // de quando são os números do pacote
+  origem          String? // tela ou rotina que pediu
+  situacao        String    @default("ABERTA") // ABERTA | EM_ANDAMENTO | RESPONDIDA | EXPIRADA
+  prazoEm         DateTime // prazo honesto por tipo; passou dele, é atraso (com alerta)
+  expiraEm        DateTime // passou disto sem resposta, expira (a regra continua valendo)
+  atrasoAvisadoEm DateTime?
+  assumidoPor     String? // ULTRON | CLAUDE
+  assumidoEm      DateTime?
+  respondidoPor   String?
+  respondidoEm    DateTime?
+  resposta        String?
+  recusas         Json      @default("[]") // respostas recusadas pelas checagens: { em, por, motivo }
+  expiradoEm      DateTime?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  @@index([situacao, prazoEm])
+  @@index([usuarioId, pedidoPor, criadoEm])
+  @@map("pro_labore_fila_pensamento")
+}
