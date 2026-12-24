@@ -4526,6 +4526,30 @@ export interface PesquisaCerebro {
   pauta: Array<{ termo: string; chave: string; peso: number; vezes: number; origens: string[]; tipo: 'PESQUISA_EXTERNA' | 'DADO_INTERNO'; pesquisadaEm: string | null; afirmacaoId: string | null; naFila?: PedidoPensamento | null }>
 }
 /** Fila de pensamento (IA sem custo novo): pedido que o Ultron ou o Claude respondem pelo canal. */
+// Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só o dono).
+export type SituacaoGargalo = 'OK' | 'PROBLEMA' | 'SEM_MEDIDA'
+export interface MetodologiaCerebro {
+  mes: string
+  faltando: Array<{ item: string; com: string }>
+  fichas: { total: number; porEstado: Record<string, number> }
+  conferencia: { divergencias: number } | null
+  inteligenciaRodou: boolean
+  ordem: {
+    respostas: Array<{ chave: string; pergunta: string; porque: string; motor: string | null; situacao: SituacaoGargalo; evidencia: string }>
+    gargalo: { chave: string; pergunta: string; situacao: SituacaoGargalo; evidencia: string } | null
+    primeiroProblema: { chave: string; pergunta: string; evidencia: string } | null
+  }
+  motores: Array<{
+    chave: string; numero: string; nome: string; pergunta: string; metricaPrincipal: string; dono: string[]; agente: string
+    metricas: Array<{ chave: string; nome: string; existe: boolean; definida: boolean; formula: string | null }>; medidas: number
+    alertas: Array<{ chave: string; severidade: string; problema: string }>; faltaMedir: string[]
+    ramificacao: { id: string; estado: string; enunciado: string } | null
+  }>
+  oportunidades: Array<{ principio: number; tipo: 'GARGALO' | 'TESTE' | 'FERRAMENTA' | 'APROVACAO' | 'CUIDADO'; motor: string | null; texto: string; prova: string }>
+  ramificacoes: { total: number; aprovadas: number }
+  comentado: PedidoPensamento | null
+  pedido: PedidoPensamento | null
+}
 export interface PedidoPensamento {
   id: string; tipo: 'PERGUNTA' | 'LEITURA' | 'LACUNA'; pedido: string; situacao: 'ABERTA' | 'EM_ANDAMENTO' | 'RESPONDIDA' | 'EXPIRADA'; origem: string | null
   criadoEm: string; numerosDe: string; prazoEm: string; expiraEm: string; prazoTexto: string | null; atrasada: boolean
@@ -4586,6 +4610,8 @@ export const cerebroApi = {
   concluirExperimento02: (id: string, decisao: 'DISTRIBUIR' | 'REVERTER') => request<unknown>(`/pro-labore/cerebro/nucleo02/experimentos/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   reverterPacote02: () => request<unknown>('/pro-labore/cerebro/nucleo02/pacotes/reverter', { method: 'POST', body: '{}' }),
   pesquisa: () => request<PesquisaCerebro>('/pro-labore/cerebro/pesquisa'),
+  metodologia: () => request<MetodologiaCerebro>('/pro-labore/cerebro/metodologia'),
+  pensarMetodologia: () => request<PedidoPensamento>('/pro-labore/cerebro/metodologia/pensar', { method: 'POST', body: '{}' }),
   pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
   gerarPacote: () => request<{ id: string }>('/pro-labore/cerebro/nucleo/pacotes', { method: 'POST', body: JSON.stringify({ criterio: 'SEM_BAIXO_DESEMPENHO' }) }),

@@ -6117,7 +6117,7 @@ model CerebroAfirmacao {
   criadoEm        DateTime  @default(now())
   atualizadoEm    DateTime  @updatedAt
 
-  @@unique([origemTabela, origemId])
+  @@unique([usuarioId, origemTabela, origemId])
   @@index([usuarioId, estado])
   @@index([usuarioId, tipo])
   @@map("pro_labore_cerebro_afirmacoes")

@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -326,6 +326,101 @@ function NucleoPiloto() {
  * Pesquisa permanente (Fase 6): a pauta sai das lacunas medidas; o agente pesquisa só o que é conceito ou
  * método (dado interno a web não resolve); o resultado entra "Investigado" na fila de aprovação do João.
  */
+const NOME_SITUACAO: Record<string, string> = { OK: 'ok', PROBLEMA: 'problema', SEM_MEDIDA: 'sem medida' }
+const dataHora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Metodologia USE (ordem do João, 24/12): o cérebro estuda a metodologia contra os números da loja, acha o
+ * gargalo pela ordem do Blueprint, lista oportunidades pelos cinco princípios e propõe uma ramificação por
+ * motor. Tudo espera a aprovação do João; aprovar não liga agente nenhum. Só o dono vê.
+ */
+function MetodologiaUse({ aoDecidir }: { aoDecidir: () => void }) {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [d, setD] = useState<MetodologiaCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO') return
+    let vivo = true
+    cerebroApi.metodologia().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO') return null
+  async function agir(chave: string, f: () => Promise<unknown>) {
+    setOcupado(chave); setErro(null)
+    try { await f(); setVersao(v => v + 1); aoDecidir() } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(null) }
+  }
+  const pendentes = d ? (d.fichas.porEstado.RECEBIDA ?? 0) + (d.fichas.porEstado.INVESTIGADA ?? 0) : 0
+  return (
+    <section aria-label="Metodologia USE" data-metodologia>
+      <h3>Metodologia USE <small>o cérebro estuda a metodologia contra os números da loja · nada vira verdade sem a sua aprovação</small></h3>
+      {d === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o estudo agora.' : 'Lendo…'}</p> : (
+        <>
+          <p className="ar-ck-vazio" data-metodologia-fichas>{d.fichas.total} fichas da metodologia na memória · {pendentes} esperando a sua aprovação na Memória · {d.ramificacoes.aprovadas} de {d.ramificacoes.total} ramificações aprovadas</p>
+          <p className="ar-ck-vazio" data-metodologia-falta><b>Ainda falta no cérebro:</b> {d.faltando.map(f => `${f.item} (com ${f.com})`).join(' · ')}</p>
+
+          <h4>Onde está o gargalo ({d.mes.split('-').reverse().join('/')})</h4>
+          <ul className="ar-ck-estados" aria-label="Ordem do gargalo" data-gargalo={d.ordem.gargalo?.chave ?? 'nenhum'}>
+            {d.ordem.respostas.map((r, i) => (
+              <li key={r.chave} data-situacao={r.situacao}>
+                <b>{i + 1}. {NOME_SITUACAO[r.situacao]}</b>
+                <span>{r.pergunta} {r.evidencia}{d.ordem.gargalo?.chave === r.chave ? ' · o diagnóstico para aqui' : ''}</span>
+              </li>
+            ))}
+          </ul>
+          {d.ordem.primeiroProblema && d.ordem.primeiroProblema.chave !== d.ordem.gargalo?.chave && (
+            <p className="ar-ck-vazio" data-primeiro-problema>Primeiro problema que o sistema já mede: {d.ordem.primeiroProblema.pergunta} {d.ordem.primeiroProblema.evidencia}</p>
+          )}
+
+          <h4>Oportunidades de melhoria</h4>
+          <ul className="ar-ck-memoria" aria-label="Oportunidades">
+            {d.oportunidades.map((o, i) => (
+              <li key={i} data-oportunidade={o.tipo}><i aria-hidden /><span><b>{o.texto}</b><small>Princípio {o.principio} · prova: {o.prova}</small></span></li>
+            ))}
+          </ul>
+
+          <h4>Motores e ramificações propostas</h4>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          <ul className="ar-ck-memoria" aria-label="Motores">
+            {d.motores.map(m => {
+              const ramo = m.ramificacao
+              const aguardando = ramo && (ramo.estado === 'RECEBIDA' || ramo.estado === 'INVESTIGADA')
+              return (
+                <li key={m.chave} data-motor={m.chave} data-dourado={ramo?.estado === 'APROVADA' || undefined}>
+                  <i aria-hidden />
+                  <span>
+                    <b>Motor {m.numero} · {m.nome}: {m.pergunta}</b>
+                    <small>Dono: {m.dono.length ? m.dono.join(' e ') : 'nenhum departamento ainda'} · {m.medidas} de {m.metricas.length} medidas no sistema{m.alertas.length ? ` · ${m.alertas.length} alerta(s) neste mês` : ''}{m.faltaMedir.length ? ` · falta medir: ${m.faltaMedir.join('; ')}` : ''}</small>
+                    {ramo && <small data-ramo-estado={ramo.estado}>{ramo.enunciado} · {ramo.estado === 'APROVADA' ? 'aprovada: pronta para virar ficha de agente no núcleo 03' : ramo.estado === 'ARQUIVADA' ? 'rejeitada' : 'esperando você'}</small>}
+                  </span>
+                  {aguardando && (
+                    <span className="ar-ck-ficha-acoes">
+                      <button type="button" disabled={ocupado !== null} onClick={() => agir(ramo.id, () => cerebroApi.decidir(ramo.id, 'APROVAR'))} data-aprovar-ramo>{ocupado === ramo.id ? 'Salvando…' : 'Aprovar'}</button>
+                      <button type="button" disabled={ocupado !== null} onClick={() => agir(ramo.id, () => cerebroApi.decidir(ramo.id, 'REJEITAR'))} data-rejeitar-ramo>Rejeitar</button>
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+
+          <h4>Estudo comentado</h4>
+          {d.comentado ? (
+            <p className="ar-ck-vazio" data-estudo-comentado>{d.comentado.resposta}<br /><small>Respondido por {d.comentado.respondidoPor === 'CLAUDE' ? 'Claude' : 'Ultron'} em {d.comentado.respondidoEm ? dataHora(d.comentado.respondidoEm) : '—'} · números de {dataHora(d.comentado.numerosDe)}</small></p>
+          ) : <p className="ar-ck-vazio">Ainda sem estudo comentado neste mês.</p>}
+          {d.pedido ? (
+            <p className="ar-ck-vazio" data-estudo-na-fila>Na fila do ARIES até {dataHora(d.pedido.prazoEm)}{d.pedido.atrasada ? ' (passou do prazo)' : ''}.</p>
+          ) : (
+            <span className="ar-ck-ficha-acoes"><button type="button" disabled={ocupado !== null} onClick={() => agir('pensar', () => cerebroApi.pensarMetodologia())} data-pensar-metodologia>{ocupado === 'pensar' ? 'Mandando…' : 'Mandar o estudo para o ARIES pensar'}</button></span>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function PesquisaPermanente({ aoPesquisar }: { aoPesquisar: () => void }) {
   const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
   const [d, setD] = useState<PesquisaCerebro | null>(null)
@@ -1021,6 +1116,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />
 
       <MemoriaUnica key={versaoMemoria} />
+
+      <MetodologiaUse aoDecidir={() => setVersaoMemoria(v => v + 1)} />
 
       <PesquisaPermanente aoPesquisar={() => setVersaoMemoria(v => v + 1)} />
 

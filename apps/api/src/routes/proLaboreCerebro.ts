@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
+import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -189,6 +190,16 @@ router.get('/cerebro/pesquisa', ...baseSessao, async (req: Request, res: Respons
 router.post('/cerebro/pesquisa/:chave/pesquisar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await pesquisarAgora(c.usuarioId, c.papel, c.pessoa, String(req.params.chave))) } catch (e) { falha(res, e) }
+})
+
+// Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só leitura; só o dono).
+router.get('/cerebro/metodologia', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerMetodologia(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/metodologia/pensar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.status(201).json(await pensarMetodologia(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
 })
 
 // Fase 4: episódios (atuações com resultado medido) e a cobertura; vendedor vê só as próprias conversas.

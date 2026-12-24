@@ -1,8 +1,9 @@
 // Segundo Cérebro · Fase 2 — conhecimento externo (autores e métodos citados na arquitetura aprovada em 23/12/2026).
 //
 // Cada ficha resume uma obra ou um método: a ideia central, quando usar, os limites, as tensões com outros
-// métodos e uma HIPÓTESE de aplicação na loja (nunca um fato sobre a MM). A metodologia é a do próprio ARIES;
-// não existe outra metodologia por cima destas fichas.
+// métodos e uma HIPÓTESE de aplicação na loja (nunca um fato sobre a MM). Desde 24/12/2026 a base metodológica
+// é a USE do João (lib/cerebroMetodologia.ts); estas fichas são a biblioteca de referências que ela usa, sem
+// limitar o ARIES a ela.
 //
 // PROVENIÊNCIA (honesta): as fichas foram redigidas pelo Claude a partir do conhecimento geral sobre cada
 // obra, sem conferência página a página. Por isso nascem no estado RECEBIDA, com confiança baixa, e só viram
