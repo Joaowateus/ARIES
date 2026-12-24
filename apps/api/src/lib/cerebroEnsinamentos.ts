@@ -90,7 +90,7 @@ export function estadoDoEnsino(tipo: TipoEnsino, pendente: string | null): { est
 
 const NOME_FONTE_ORIGEM: Record<string, string> = {
   pro_labore_assistente_conhecimento: 'Base do Assistente Comercial', pro_labore_ultron_aprendizados_agentes: 'Aprendizados da Central Ultron',
-  pro_labore_ultron_doutrina_versoes: 'Doutrina ARIES', pro_labore_notas: 'Anotações do dono', cerebro_conhecimento_externo: 'Conhecimento externo',
+  pro_labore_ultron_doutrina_versoes: 'Doutrina ARIES', pro_labore_notas: 'Anotações do dono', cerebro_conhecimento_externo: 'Conhecimento externo', cerebro_metodologia_use: 'Metodologia USE',
   [FONTE_ENSINAMENTOS.tabela]: FONTE_ENSINAMENTOS.nome,
 }
 
@@ -99,7 +99,7 @@ async function candidatosDaConta(usuarioId: string, excetoId?: string): Promise<
     where: { usuarioId, estado: { not: 'ARQUIVADA' }, ...(excetoId ? { id: { not: excetoId } } : {}) },
     select: { id: true, enunciado: true, origemTabela: true, autor: true }, take: 3000, orderBy: { atualizadoEm: 'desc' },
   })
-  return linhas.map(l => ({ id: l.id, enunciado: l.enunciado, fonteNome: l.origemTabela === 'cerebro_conhecimento_externo' && l.autor ? l.autor : NOME_FONTE_ORIGEM[l.origemTabela] ?? l.origemTabela }))
+  return linhas.map(l => ({ id: l.id, enunciado: l.enunciado, fonteNome: (l.origemTabela === 'cerebro_conhecimento_externo' || l.origemTabela === 'cerebro_metodologia_use') && l.autor ? l.autor : NOME_FONTE_ORIGEM[l.origemTabela] ?? l.origemTabela }))
 }
 
 const corta = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
@@ -192,7 +192,7 @@ export async function resolverEnsino(usuarioId: string, papel: string, pessoa: s
         const velha = await tx.cerebroAfirmacao.findUnique({ where: { id: r.paraId }, select: { id: true, origemTabela: true, versao: true, enunciado: true, explicacao: true, tipo: true, estado: true } })
         if (!velha || velha.estado === 'ARQUIVADA') continue
         // Só o que o próprio Cérebro origina é arquivado aqui; o que vem de outra memória se ajusta na origem.
-        if (velha.origemTabela === FONTE_ENSINAMENTOS.tabela || velha.origemTabela === 'cerebro_conhecimento_externo') {
+        if (velha.origemTabela === FONTE_ENSINAMENTOS.tabela || velha.origemTabela === 'cerebro_conhecimento_externo' || velha.origemTabela === 'cerebro_metodologia_use') {
           await tx.cerebroAfirmacao.update({ where: { id: velha.id }, data: { estado: 'ARQUIVADA', confianca: null, confiancaMotivo: 'Substituída por um ensinamento mais novo do João.', versao: velha.versao + 1 } })
           await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: velha.id, usuarioId, versao: velha.versao + 1, enunciado: velha.enunciado, explicacao: velha.explicacao, tipo: velha.tipo, estado: 'ARQUIVADA', confianca: null, motivo: 'Substituída por ensinamento do João' } })
         } else {

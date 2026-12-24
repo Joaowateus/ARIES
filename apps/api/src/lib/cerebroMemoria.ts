@@ -22,6 +22,7 @@ import { createHash } from 'crypto'
 import { prisma } from './prisma'
 import { logger } from './logger'
 import { FICHAS_EXTERNAS, RELACOES_EXTERNAS, type FichaExterna } from './cerebroExterno'
+import { TODAS_FICHAS_METODOLOGIA, type FichaMetodologia } from './cerebroMetodologia'
 
 export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
 export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
@@ -48,6 +49,9 @@ export const FONTES = {
   // Fase 2: fichas de autores e métodos (lib/cerebroExterno.ts). Aqui o próprio Cérebro é a origem, e a aprovação
   // do dono fica guardada na afirmação (a sincronia não a desfaz enquanto o texto da ficha não mudar).
   EXTERNO: { chave: 'conhecimento-externo', tipo: 'EXTERNA', nome: 'Conhecimento externo (fichas de autores e métodos)', tabela: 'cerebro_conhecimento_externo' },
+  // Metodologia USE (24/12): seções recebidas, Blueprint Mestre e ramificações propostas (lib/cerebroMetodologia.ts).
+  // Como nas fichas externas, a origem é o próprio Cérebro e a aprovação do João fica guardada na afirmação.
+  METODOLOGIA: { chave: 'metodologia-use', tipo: 'JOAO', nome: 'Metodologia USE', tabela: 'cerebro_metodologia_use' },
 } as const
 type ChaveFonte = keyof typeof FONTES
 
@@ -175,9 +179,28 @@ export function deExterna(f: FichaExterna): DadosAfirmacao {
     aprovadoPor: null, aprovadoEm: null, palavrasChave: f.palavrasChave,
   }
 }
+// ---------- 6. Metodologia USE ----------
+export function deMetodologia(f: FichaMetodologia): DadosAfirmacao {
+  const ramo = f.chave.startsWith('ramo-'), doJoao = f.chave.startsWith('use-')
+  return {
+    fonte: 'METODOLOGIA', origemId: f.chave, enunciado: f.enunciado, explicacao: f.explicacao,
+    // Texto do João é ensinamento dele; o Blueprint foi escrito por um Claude; a ramificação é hipótese.
+    tipo: ramo ? 'HIPOTESE' : doJoao ? 'ENSINAMENTO' : 'EXTERNO', escopo: 'METODOLOGIA', nucleo: f.nucleo,
+    estado: 'RECEBIDA', confianca: doJoao ? 0.3 : 0.2,
+    confiancaMotivo: ramo ? 'Proposta do Claude a partir do Blueprint Mestre; aguardando aprovação do João.'
+      : doJoao ? `Texto do João (${f.secao}) recebido em resumo pelo Ultron; aguardando aprovação do João.${f.decididoEm ? ` Decidido por ele em ${f.decididoEm}.` : ''}`
+      : 'Blueprint Mestre v1 escrito por um Claude sobre a estrutura original do João; aguardando aprovação do João.',
+    revisarEm: null, visibilidade: 'EQUIPE', papelAutor: null, pessoaAutor: null,
+    autor: ramo ? 'Proposta do Claude (ramificação)' : doJoao ? `USE · João Mateus (${f.secao})` : 'USE · Blueprint Mestre v1 (23/12)',
+    aprovadoPor: null, aprovadoEm: null, palavrasChave: f.palavrasChave,
+  }
+}
+/** Fontes cuja origem é o próprio Cérebro: a aprovação do dono vive na afirmação. */
+const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA']
+
 /** Na ficha externa só o conteúdo conta para a versão: a aprovação do dono vive na afirmação. */
 function hashConteudo(d: DadosAfirmacao): string {
-  return d.fonte === 'EXTERNO' ? hashDe({ ...d, estado: 'RECEBIDA', confianca: null, aprovadoPor: null }) : hashDe(d)
+  return FONTES_DO_CEREBRO.includes(d.fonte) ? hashDe({ ...d, estado: 'RECEBIDA', confianca: null, aprovadoPor: null }) : hashDe(d)
 }
 
 /** Impressão digital do que importa: muda → versão nova. */
@@ -212,7 +235,7 @@ async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
     prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true, titulo: true, regras: true, diretrizes: true, informacoes: true, ativa: true, criadoEm: true } }),
     prisma.nota.findMany({ where: { usuarioId, vendedorId: null, categoria: { in: ['IDEIA', 'APRENDIZADO'] } }, select: { id: true, titulo: true, conteudo: true, categoria: true, criadoEm: true } }),
   ])
-  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna)]
+  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna), ...TODAS_FICHAS_METODOLOGIA.map(deMetodologia)]
 }
 
 export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
@@ -258,7 +281,7 @@ export async function sincronizarConta(usuarioId: string): Promise<ResultadoSinc
       const versao = atual.versao + 1
       await prisma.$transaction([
         prisma.cerebroAfirmacao.update({ where: { id: atual.id }, data: { ...campos, versao } }),
-        prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: atual.id, usuarioId, versao, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: d.fonte === 'EXTERNO' ? (atual.estado !== 'RECEBIDA' ? 'Texto da ficha mudou; volta para aprovação do João' : 'Texto da ficha mudou') : atual.estado !== d.estado ? `Estado na origem: ${NOME_ESTADO[atual.estado as EstadoAfirmacao] ?? atual.estado} → ${NOME_ESTADO[d.estado]}` : 'Conteúdo mudou na origem' } }),
+        prisma.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: atual.id, usuarioId, versao, enunciado: d.enunciado, explicacao: d.explicacao, tipo: d.tipo, estado: d.estado, confianca: d.confianca, motivo: FONTES_DO_CEREBRO.includes(d.fonte) ? (atual.estado !== 'RECEBIDA' ? 'Texto da ficha mudou; volta para aprovação do João' : 'Texto da ficha mudou') : atual.estado !== d.estado ? `Estado na origem: ${NOME_ESTADO[atual.estado as EstadoAfirmacao] ?? atual.estado} → ${NOME_ESTADO[d.estado]}` : 'Conteúdo mudou na origem' } }),
       ])
       r.versionadas++
     } else r.iguais++
@@ -316,7 +339,7 @@ const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as st
 NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 // Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
 NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
-const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa']
+const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use']
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a
