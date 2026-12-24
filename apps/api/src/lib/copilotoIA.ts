@@ -12,7 +12,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { prisma } from './prisma'
-import { esforco, ferramentaBusca, saidaSimples, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, ferramentaBusca, saidaSimples, modeloDa } from './iaModelo'
 import { iaLigada, numerosConferem, numerosPermitidos, semDinheiro } from './smIA'
 import { COMPETENCIAS, COMPETENCIAS_LISTA, type Competencia } from './copilotoCompetencias'
 
@@ -21,11 +21,9 @@ const LIMITE_DIA = Number(process.env.COPILOTO_IA_LIMITE_DIA) || 400
 
 export { iaLigada }
 
-let cliente: Anthropic | null = null
-let clienteBusca: Anthropic | null = null
 // Uma tentativa por chamada: a função da API na Vercel tem 30 s no total.
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
-const anthropicBusca = () => (clienteBusca ??= new Anthropic({ timeout: 25_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
+const anthropicBusca = () => clienteAnthropic(25_000)
 
 const SISTEMA_BASE = [
   'Você é o ARIES, o mentor comercial de uma loja de motos no Brasil: um mentor de vendas que acompanha, todo dia, a produção de um vendedor (ou do gestor, olhando a equipe) e ajuda a pessoa a vender mais e melhor.',

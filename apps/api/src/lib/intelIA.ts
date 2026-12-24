@@ -8,7 +8,7 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { prisma } from './prisma'
 import { iaLigada, numerosConferem, numerosPermitidos, semDinheiro } from './smIA'
-import { esforco, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, modeloDa } from './iaModelo'
 import type { DadosCentral } from './intelCentral'
 import type { Diagnostico } from './intelDiagnostico'
 import { NOME_DEPARTAMENTO } from './intelDiagnostico'
@@ -16,8 +16,7 @@ import { blocoDecisoesLeitura } from './cerebroNucleo01'
 
 const MODELO = modeloDa('COPILOTO')
 const LIMITE_DIA = Number(process.env.INTEL_IA_LIMITE_DIA) || 100
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
 
 const esquema = z.object({
   resumo: z.string().describe('3 a 4 frases: onde a operação está frente à meta e o que mais ameaça o mês'),

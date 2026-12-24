@@ -9,7 +9,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { prisma } from './prisma'
-import { esforco, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, modeloDa } from './iaModelo'
 import { iaLigada, semDinheiro } from './smIA'
 import { normalizarPalavraChave } from './assistenteConhecimento'
 
@@ -18,8 +18,7 @@ const LIMITE_DIA = Number(process.env.ASSISTENTE_IA_LIMITE_DIA) || 60
 
 export { iaLigada }
 
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 20_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(20_000)
 
 function hoje(): string { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) }
 

@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { hojeBrt } from './metricas'
 import { iaLigada } from './smIA'
-import { esforco, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, modeloDa } from './iaModelo'
 import { envioSeguro, protegerParaIa } from './pergunte'
 import { montarBussola, type Bussola, type Cartao } from './bussola'
 import { fraseDoDia, temaDoMomento } from './frases'
@@ -20,8 +20,7 @@ import type { PapelHoje } from './papelHoje'
 
 const MODELO = modeloDa('COPILOTO')
 const VALIDADE_MS = 60 * 60_000 // a bússola guardada vale por 1 hora; depois, recalcula
-let cliente: Anthropic | null = null
-const anthropic = () => (cliente ??= new Anthropic({ timeout: 15_000, maxRetries: 0 }))
+const anthropic = () => clienteAnthropic(15_000)
 
 export type TipoFato = 'COMO_ESTAMOS' | 'BOM' | 'ATENCAO' | 'COMECAR' | 'INCENTIVO'
 export interface Fato { id: string; tipo: TipoFato; area: string; valor: string; hipotese: boolean }

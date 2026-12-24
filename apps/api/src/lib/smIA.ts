@@ -1,5 +1,6 @@
 // Integração de IA do Social Media (seção 16.3, decisão P5): API da
-// Anthropic, com a chave só no ambiente (ANTHROPIC_API_KEY, na Vercel).
+// Anthropic, com a chave só no ambiente (ANTHROPIC_API_KEY, na Vercel) e só
+// com IA_MODO=API (trava da API paga em iaModelo.ts; desligada por padrão).
 // Sem chave, com a cota do dia gasta ou se a chamada falhar, quem chama
 // segue com o texto por template: a IA nunca é obrigatória.
 // Regras que valem para toda chamada:
@@ -13,22 +14,16 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { prisma } from './prisma'
 import { blocoDiretrizesSM } from './cerebroNucleo02'
-import { esforco, saidaSimples, modeloDa } from './iaModelo'
+import { clienteAnthropic, esforco, iaLigada, saidaSimples, modeloDa } from './iaModelo'
 
 const MODELO = modeloDa('SM')
 const LIMITE_DIA = Number(process.env.SM_IA_LIMITE_DIA) || 300
 const FRASE_VALIDADE_MS = 12 * 3600e3
 
-export function iaLigada(): boolean { return !!process.env.ANTHROPIC_API_KEY?.trim() }
+export { iaLigada }
 
-let cliente: Anthropic | null = null
-function anthropic(): Anthropic {
-  // A chave (e o ANTHROPIC_BASE_URL dos testes locais) vem do ambiente.
-  // Uma tentativa de até 18 s: a função da API na Vercel tem 30 s no total, e
-  // quando a IA não responde a tempo o template assume.
-  cliente ??= new Anthropic({ timeout: 18_000, maxRetries: 0 })
-  return cliente
-}
+// Uma tentativa de até 18 s; com a trava da API paga fechada, nem conecta (iaModelo).
+const anthropic = () => clienteAnthropic(18_000)
 
 // ---------- Contexto sem dinheiro ----------
 
