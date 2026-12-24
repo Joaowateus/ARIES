@@ -134,7 +134,7 @@ async function prioridadeEsquecida(c: Ctx): Promise<Achado[]> {
 }
 
 /** Resgate: conversas de perdidos que receberam mensagens do fluxo de resgate, com o passo e se responderam/voltaram. */
-async function envioDoResgate(usuarioId: string, desde: Date, ate: Date) {
+export async function envioDoResgate(usuarioId: string, desde: Date, ate: Date) {
   return prisma.$queryRaw<Array<{ leadId: string; destino: string | null; passo: number; enviadaEm: Date; respondeu: boolean; voltou: boolean }>>`
     WITH f AS (
       SELECT m.id, m."conversaId", m."criadoEm", cv."leadId", row_number() OVER (PARTITION BY m."conversaId" ORDER BY m."criadoEm") passo,
@@ -151,7 +151,7 @@ async function envioDoResgate(usuarioId: string, desde: Date, ate: Date) {
     WHERE f."criadoEm" >= ${desde} AND f."criadoEm" < ${ate} AND coalesce(cl.bloqueado, false) = false`
 }
 /** Passos do fluxo de resgate da loja (os roteiros da Reativação). */
-async function passosDoResgate(usuarioId: string) {
+export async function passosDoResgate(usuarioId: string) {
   const loja = await prisma.assistenteLoja.findUnique({ where: { usuarioId }, select: { followConfig: true } })
   return fluxoDa(lerConfigFollow(loja?.followConfig), 'REATIVACAO').passos
 }

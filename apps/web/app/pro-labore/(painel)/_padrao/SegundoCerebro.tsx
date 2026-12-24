@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -459,6 +459,101 @@ function Nucleo02() {
   )
 }
 
+const LEITURA_PASSO: Record<string, string> = { FRACO: 'abaixo da média', FORTE: 'acima da média', NA_MEDIA: 'na média', POUCO_VOLUME: 'pouco volume' }
+/**
+ * Núcleo 04 · Operações & Experiência (Fase 7): o resgate de perdidos manda mensagens a clientes reais, então o
+ * Cérebro só diagnostica e propõe; o João aplica a mudança na Reativação e marca "aplicada"; o antes × depois mede.
+ */
+function Nucleo04() {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [n, setN] = useState<Nucleo04Cerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [oQueMudou, setOQueMudou] = useState('')
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.nucleo04().then(r => { if (vivo) setN(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  const dono = papel === 'DONO'
+  async function agir(f: () => Promise<unknown>) {
+    setOcupado(true); setErro(null)
+    try { await f(); setVersao(v => v + 1); setOQueMudou('') } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(false) }
+  }
+  const rascunho = n?.pacotes.find(p => p.estado === 'RASCUNHO')
+  const reprovado = n?.pacotes[0]?.estado === 'REPROVADO' ? n.pacotes[0] : null
+  const rodando = n?.experimentos.find(e => e.estado === 'RODANDO')
+  return (
+    <section aria-label="Núcleo 04 Operações e Experiência" data-nucleo04>
+      <h3>Núcleo 04 · Operações &amp; Experiência <small>o Cérebro diagnostica e propõe; mudar o que o resgate manda é sempre você, no Follow do WhatsApp</small></h3>
+      {n === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o núcleo agora.' : 'Lendo…'}</p> : (
+        <>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          <ul className="ar-ck-memoria" aria-label="Fichas dos agentes do núcleo 04">
+            {n.agentes.map(a => (
+              <li key={a.chave} data-agente={a.chave}>
+                <i aria-hidden />
+                <details>
+                  <summary><b>{a.nome}</b><small>{a.tipo === 'EXECUTOR' ? 'Executor' : 'Analista'} · {a.departamento} · autonomia {a.autonomia} · ficha v{a.versao}</small></summary>
+                  <p className="ar-ck-ficha-texto">{`Objetivo: ${a.ficha.objetivo}\nIndicadores: ${a.ficha.indicadores.join('; ')}\nLimites: ${a.ficha.limites.join('; ')}${a.ficha.notaAutonomia ? `\n${a.ficha.notaAutonomia}` : ''}`}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <h4>Resgate por passo · últimos 90 dias · média {n.diagnostico.media}% de {n.diagnostico.total} envios</h4>
+          {n.diagnostico.passos.length === 0 ? <p className="ar-ck-vazio">O resgate ainda não mandou mensagens nos últimos 90 dias.</p> : (
+            <ul className="ar-ck-memoria" aria-label="Diagnóstico por passo do resgate">
+              {n.diagnostico.passos.map(p => (
+                <li key={p.passo} data-leitura={p.leitura} data-dourado={p.leitura === 'FORTE' || undefined}>
+                  <i aria-hidden />
+                  <span><b>Passo {p.passo} · {p.taxa}% responderam ou voltaram</b><small>{LEITURA_PASSO[p.leitura]} · {p.recuperou} de {p.enviados}{p.texto ? ` · “${p.texto.slice(0, 90)}${p.texto.length > 90 ? '…' : ''}”` : ''}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="ar-ck-vazio">Conhecimento aprovado do núcleo 04 ({n.embasamento.length}): {n.embasamento.length ? n.embasamento.map(e => `“${e.enunciado}”`).join(' · ') : 'nenhum — ensine no "Ensinar o ARIES" (resgate, pós-venda, entrega, atendimento)'}</p>
+          {reprovado && <p className="ar-ck-vazio">Última proposta reprovada nos testes fixos: {reprovado.testes?.motivos.join('; ')}</p>}
+          {dono && !rascunho && !rodando && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.gerarProposta04())} data-gerar-proposta04>Gerar proposta</button>}
+          {rascunho && !rodando && (
+            <div className="ar-ck-ensino-resultado" data-proposta04>
+              <p><b>Proposta v{rascunho.versao} · testes fixos ok</b><small>{rascunho.criterio}</small></p>
+              <p className="ar-ck-vazio">Faça a mudança você mesmo em WhatsApp → Follow → “Resgate de perdido” e depois marque aqui o que mudou. O Cérebro não altera as mensagens.</p>
+              {dono && (
+                <div className="ar-ck-grupo">
+                  <label>O que você mudou <input type="text" maxLength={400} value={oQueMudou} onChange={e => setOQueMudou(e.target.value)} placeholder="Ex.: reescrevi o passo 2" data-o-que-mudou /></label>
+                  <button type="button" className="ar-ck-botao" disabled={ocupado || oQueMudou.trim().length < 5} onClick={() => agir(() => cerebroApi.marcarAplicada04(rascunho.id, { oQueMudou, dias: 30 }))} data-marcar-aplicada04>Marquei: mudança aplicada</button>
+                </div>
+              )}
+            </div>
+          )}
+          {rodando && (
+            <div className="ar-ck-ensino-resultado" data-medicao04>
+              <p><b>Medindo a mudança</b><small>{rodando.hipotese} · até {new Date(rodando.fimPrevisto).toLocaleDateString('pt-BR')}</small></p>
+              {rodando.resultado && <p className="ar-ck-vazio">Recuperação do resgate: antes {rodando.resultado.antes.taxa ?? '—'}% ({rodando.resultado.antes.envios} envios) × depois {rodando.resultado.depois.taxa ?? '—'}% ({rodando.resultado.depois.envios} envios) · {NOME_VEREDITO[rodando.resultado.veredito] ?? rodando.resultado.veredito}{rodando.resultado.veredito === 'INCONCLUSIVO' ? ` — precisa de ${rodando.resultado.minimos.dias} dias e ${rodando.resultado.minimos.envios} envios de cada lado` : ''}</p>}
+              {dono && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluir04(rodando.id, 'MANTER'))} data-aprovar data-manter04>Manter</button>
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluir04(rodando.id, 'DESFAZER'))} data-desfazer04>Desfazer</button>
+                </span>
+              )}
+            </div>
+          )}
+          {n.pacotes.length > 0 && (
+            <details className="ar-ck-historico">
+              <summary>Histórico das propostas ({n.pacotes.length})</summary>
+              <ul>{n.pacotes.map(p => <li key={p.id}><b>v{p.versao} · {NOME_PACOTE[p.estado] ?? p.estado}</b><small>{p.historico.map(h => h.estado.toLowerCase().replace(/_/g, ' ')).join(' → ')}</small></li>)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
@@ -743,6 +838,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <NucleoPiloto />
 
       <Nucleo02 />
+
+      <Nucleo04 />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>

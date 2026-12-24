@@ -4523,7 +4523,18 @@ export interface Nucleo02Cerebro {
   pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; itens: string[]; testes: { aprovado: boolean; motivos: string[]; tamanho: number } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; ativadoEm: string | null }>
   experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: { antes: { dias: number; leads: number; porDia: number | null }; depois: { dias: number; leads: number; porDia: number | null }; variacaoPct: number | null; minimos: { dias: number; leads: number }; veredito: string } | null }>
 }
+export interface Nucleo04Cerebro {
+  agentes: NucleoCerebro['agentes']
+  diagnostico: { passos: Array<{ passo: number; texto: string | null; enviados: number; recuperou: number; taxa: number; leitura: 'FRACO' | 'FORTE' | 'NA_MEDIA' | 'POUCO_VOLUME' }>; total: number; recuperou: number; media: number; volumeMinimo: number }
+  embasamento: Array<{ enunciado: string; tipo: string; fonte: string | null }>
+  pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; testes: { aprovado: boolean; motivos: string[] } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; ativadoEm: string | null }>
+  experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: { antes: { envios: number; recuperou: number; dias: number; taxa: number | null }; depois: { envios: number; recuperou: number; dias: number; taxa: number | null }; variacaoPp: number | null; minimos: { dias: number; envios: number }; veredito: string } | null }>
+}
 export const cerebroApi = {
+  nucleo04: () => request<Nucleo04Cerebro>('/pro-labore/cerebro/nucleo04'),
+  gerarProposta04: () => request<{ id: string }>('/pro-labore/cerebro/nucleo04/propostas', { method: 'POST', body: '{}' }),
+  marcarAplicada04: (id: string, dados: { oQueMudou: string; dias: number }) => request<{ id: string }>(`/pro-labore/cerebro/nucleo04/propostas/${encodeURIComponent(id)}/aplicada`, { method: 'POST', body: JSON.stringify(dados) }),
+  concluir04: (id: string, decisao: 'MANTER' | 'DESFAZER') => request<unknown>(`/pro-labore/cerebro/nucleo04/medicoes/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   nucleo02: () => request<Nucleo02Cerebro>('/pro-labore/cerebro/nucleo02'),
   gerarPacote02: () => request<{ id: string }>('/pro-labore/cerebro/nucleo02/pacotes', { method: 'POST', body: '{}' }),
   iniciarExperimento02: (dados: { pacoteId: string; dias: number }) => request<{ id: string }>('/pro-labore/cerebro/nucleo02/experimentos', { method: 'POST', body: JSON.stringify(dados) }),

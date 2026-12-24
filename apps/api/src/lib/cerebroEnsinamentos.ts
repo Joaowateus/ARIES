@@ -105,6 +105,20 @@ async function candidatosDaConta(usuarioId: string, excetoId?: string): Promise<
 const corta = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
 /** O dono ensina: vira afirmação na hora, com tipo, conflitos e pergunta quando houver dúvida. */
+/**
+ * Núcleo pelo assunto (Fase 7): leva o ensinamento ao núcleo que o usa (02 Marketing, 03 Vendas, 04 Operações).
+ * Sem palavra clara, fica sem núcleo (vale para todos e não entra em pacote de núcleo).
+ */
+const NUCLEO_POR_ASSUNTO: Array<[string, RegExp]> = [
+  ['04', /\b(resgate|reativa\w*|perdid[oa]s?|p[oó]s[- ]venda|entrega\w*|estoque|revis[aã]o|garantia|atendimento|documenta\w*|emplacamento)\b/i],
+  ['02', /\b(post\w*|instagram|reels?|stories|an[uú]ncio\w*|conte[uú]do|tr[aá]fego|campanha\w*|legenda\w*|criativo\w*|seguidor\w*)\b/i],
+  ['03', /\b(obje[cç][aã]o|obje[cç][oõ]es|negocia\w*|fechamento|fechar|proposta|abordagem|follow[- ]?up|vend[ae]\w*|lead\w*)\b/i],
+]
+export function nucleoDoTexto(texto: string): string | null {
+  for (const [n, re] of NUCLEO_POR_ASSUNTO) if (re.test(texto)) return n
+  return null
+}
+
 export async function ensinar(usuarioId: string, papel: string, pessoa: string, entrada: { texto: string; tipo: TipoEnsino | 'CLASSIFICAR'; privado?: boolean }) {
   if (papel !== 'DONO') throw new ErroCerebro(403, 'Só o dono ensina o ARIES por aqui.')
   const texto = entrada.texto.trim()
@@ -126,7 +140,7 @@ export async function ensinar(usuarioId: string, papel: string, pessoa: string, 
   const nova = await prisma.$transaction(async tx => {
     const a = await tx.cerebroAfirmacao.create({
       data: {
-        usuarioId, enunciado, explicacao, tipo: classificacao.tipo, escopo: 'EMPRESA', estado: e.estado, confianca: e.confianca, confiancaMotivo: e.motivo,
+        usuarioId, enunciado, explicacao, tipo: classificacao.tipo, escopo: 'EMPRESA', nucleo: nucleoDoTexto(texto), estado: e.estado, confianca: e.confianca, confiancaMotivo: e.motivo,
         fonteId: fonte.id, origemTabela: FONTE_ENSINAMENTOS.tabela, origemId, origemHash: origemId,
         visibilidade: entrada.privado ? 'PRIVADO' : 'EQUIPE', papelAutor: 'DONO', pessoaAutor: pessoa, autor: 'DONO',
         aprovadoPor: aprovada ? pessoa : null, aprovadoEm: aprovada ? agora : null, palavrasChave: palavras(texto).slice(0, 12), versao: 1,

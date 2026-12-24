@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
+import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
 import { concluirExperimento02, gerarPacote02, iniciarExperimento02, lerNucleo02, reverterPacote02 } from '../lib/cerebroNucleo02'
 import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
@@ -112,6 +113,26 @@ router.post('/cerebro/nucleo02/experimentos/:id/concluir', ...baseSessao, async 
 router.post('/cerebro/nucleo02/pacotes/reverter', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await reverterPacote02(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+
+// Fase 7: núcleo 04 Operações (o Cérebro propõe; a mudança no resgate é aplicada pelo João na Reativação).
+router.get('/cerebro/nucleo04', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerNucleo04(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo04/propostas', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await gerarProposta04(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo04/propostas/:id/aplicada', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await marcarAplicada04(c.usuarioId, c.papel, c.pessoa, { pacoteId: String(req.params.id), oQueMudou: String(req.body?.oQueMudou ?? ''), dias: Number(req.body?.dias) || 30 })) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo04/medicoes/:id/concluir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const decisao = req.body?.decisao
+  if (decisao !== 'MANTER' && decisao !== 'DESFAZER') { res.status(400).json({ error: 'Decisão deve ser MANTER ou DESFAZER' }); return }
+  try { res.json(await concluir04(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao)) } catch (e) { falha(res, e) }
 })
 
 // Fase 6: pesquisa permanente (pauta de lacunas medidas, agente pesquisador, evolução mês a mês).
