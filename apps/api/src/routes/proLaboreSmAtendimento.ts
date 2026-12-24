@@ -116,13 +116,13 @@ router.post('/sm/conversas/:id/responder', ...autenticado, requireModuloSM('aten
   }
 })
 
-// Resposta sugerida (seção 13.4 e 16.3): pela IA quando ligada, senão pelo tema
-// da pergunta. Vai para a caixa de texto; quem atende revisa e envia.
+// Resposta sugerida (seção 13.4 e 16.3): pela IA quando ligada; senão pelas respostas
+// rápidas e pelo histórico da loja, e por último pelo tema da pergunta. Vai para a caixa de texto; quem atende revisa e envia.
 router.post('/sm/conversas/:id/sugestao', ...autenticado, requireModuloSM('atendimento', 'COMPLETO'), async (req: Request, res: Response) => {
   const c = await fatosDaConversa(req.sm!.usuarioId, String(req.params.id))
   if (!c) { res.status(404).json({ error: 'Conversa não encontrada' }); return }
   const ia = iaLigada() ? await sugerirResposta(req.sm!.usuarioId, c.fatos) : null
-  res.json({ texto: ia ?? c.semIA, ia: !!ia })
+  res.json({ texto: ia ?? c.semIA, ia: !!ia, base: ia ? null : c.semIABase, origem: ia ? 'IA' : c.semIAOrigem })
 })
 
 router.post('/sm/conversas/:id/arquivar', ...autenticado, requireModuloSM('atendimento', 'COMPLETO'), async (req: Request, res: Response) => {

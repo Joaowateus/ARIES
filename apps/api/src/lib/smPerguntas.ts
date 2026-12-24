@@ -6,6 +6,7 @@
 //   a IA recebe;
 // - a resposta por template para cada pergunta, usada sem IA (decisão P5)
 //   ou quando a IA falha.
+import { sugestaoPelaLoja } from './respostaPelaLoja'
 import { prisma } from './prisma'
 import type { ContextoSM } from './smAcesso'
 import { calendarioDoMes, carregarConfig, diaLocal, type DiaCalendario } from './smCalendario'
@@ -296,9 +297,11 @@ async function producao(sm: ContextoSM, agora: Date, alvoId: string | null) {
 export async function fatosDaConversa(usuarioId: string, conversaId: string) {
   const c = await prisma.smConversa.findFirst({ where: { id: conversaId, usuarioId }, include: { mensagens: { orderBy: { enviadaEm: 'desc' }, take: 10 } } })
   if (!c) return null
-  const [config, rapidas] = await Promise.all([carregarConfig(usuarioId), prisma.smRespostaRapida.findMany({ where: { usuarioId }, orderBy: { ordem: 'asc' }, take: 8, select: { texto: true } })])
+  const [config, rapidas] = await Promise.all([carregarConfig(usuarioId), prisma.smRespostaRapida.findMany({ where: { usuarioId }, orderBy: { ordem: 'asc' }, take: 30, select: { titulo: true, texto: true } })])
   const primeiro = c.clienteNome?.split(' ')[0] ?? null
   const ultima = c.mensagens.find(m => m.direcao === 'IN')?.texto ?? ''
+  // Sem IA: a resposta sai das respostas rápidas e do histórico da própria loja (etapa 4).
+  const sugestao = await sugestaoPelaLoja({ usuarioId, conversaId: c.id, nome: primeiro, ultima, moto: c.motoInteresse, rapidas })
   return {
     conversa: c,
     nome: nomeCliente(c),
@@ -309,9 +312,11 @@ export async function fatosDaConversa(usuarioId: string, conversaId: string) {
       postDeOrigem: c.postTitulo,
       horarioDaLoja: textoExpediente(config),
       mensagens: [...c.mensagens].reverse().map(m => ({ de: m.direcao === 'IN' ? 'cliente' : 'loja', texto: curto(m.texto, 500) })),
-      jeitoDaLojaResponder: rapidas.map(r => r.texto),
+      jeitoDaLojaResponder: rapidas.slice(0, 8).map(r => r.texto),
     },
-    semIA: respostaPadrao(primeiro, ultima, c.motoInteresse),
+    semIA: sugestao.texto,
+    semIABase: sugestao.base,
+    semIAOrigem: sugestao.origem,
   }
 }
 

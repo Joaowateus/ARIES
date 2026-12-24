@@ -120,11 +120,55 @@ const PADRAO = {
   ],
 }
 
-export function sugestaoModelo(ultimaDoCliente: string, nomeCliente: string, conteudoId: string | null): SugestaoIA {
-  const r = REGRAS.find(x => x.teste.test(ultimaDoCliente)) ?? PADRAO
+/** O que a loja já tem e o modelo usa sem IA (etapa 4 da IA sem custo novo). */
+export interface ExtrasModelo {
+  /** Respostas aprovadas da base da loja que bateram com o que o cliente escreveu (sugestoesDaBase). */
+  respostasDaLoja?: Array<{ tipo: string; titulo: string; texto: string; motivo?: string; usos?: number; avancos?: number }>
+  moto?: string | null
+  /** Motos do estoque citadas na conversa, com a situação real. */
+  motosCitadas?: Array<{ nome: string; situacao: string }>
+}
+
+function disponibilidadeDoEstoque(m: { nome: string; situacao: string } | undefined): { texto: string; cuidado: string | null } | null {
+  if (!m) return null
+  if (m.situacao === 'DISPONIVEL') return { texto: `Tenho sim, a ${m.nome} está disponível!`, cuidado: null }
+  if (m.situacao === 'RESERVADA') return { texto: `A ${m.nome} está reservada no momento. Te aviso se liberar; enquanto isso, quer ver uma parecida?`, cuidado: `O estoque mostra a ${m.nome} como reservada: não confirme que está disponível.` }
+  if (m.situacao === 'VENDIDA') return { texto: `A ${m.nome} já foi vendida, mas tenho opções parecidas. Quer que eu te mande fotos?`, cuidado: `O estoque mostra a ${m.nome} como vendida: ofereça uma parecida.` }
+  return null
+}
+
+/** Troca os marcadores pelo que o sistema sabe; sem o dado, o texto fica natural (nada de "Oi, !"). */
+export function preencherModelo(texto: string, d: { nome: string; moto?: string | null; disponibilidade?: string | null }): string {
+  let t = texto
+  if (d.nome.trim()) t = t.replace(/\[nome\]/g, d.nome.trim())
+  else t = t.replace(/Oi, \[nome\]([!,])/g, 'Oi$1').replace(/^\[nome\],\s*/g, '').replace(/\s*\[nome\]/g, '')
+  t = t.replace(/\[moto\]/g, d.moto?.trim() || 'moto')
+  // Moto vendida ou reservada: a opção vira só o texto do estoque (o resto falaria "dela").
+  if (d.disponibilidade && t.startsWith('[confirmar disponibilidade]') && d.disponibilidade.endsWith('?')) return d.disponibilidade
+  if (d.disponibilidade) t = t.replace('[confirmar disponibilidade]', d.disponibilidade)
+  return t.replace(/\s{2,}/g, ' ').trim()
+}
+
+export function sugestaoModelo(ultimaDoCliente: string, nomeCliente: string, conteudoId: string | null, extras: ExtrasModelo = {}): SugestaoIA {
+  const regra = REGRAS.find(x => x.teste.test(ultimaDoCliente))
+  const r = regra ?? PADRAO
+  const disp = disponibilidadeDoEstoque(extras.motosCitadas?.[0])
+  const preencher = (t: string) => preencherModelo(t, { nome: nomeCliente, moto: extras.moto ?? extras.motosCitadas?.[0]?.nome ?? null, disponibilidade: disp?.texto ?? null })
+  // Primeiro, o jeito da loja: as respostas aprovadas que bateram com o que o cliente escreveu.
+  const daLoja = (extras.respostasDaLoja ?? [])
+    .filter(x => (x.tipo === 'DUVIDA' || x.tipo === 'OBJECAO') && (x.motivo ?? '').startsWith('Cliente:') && x.texto.trim())
+    .slice(0, 2)
+    .map(x => ({ texto: preencher(x.texto.trim()), quando: `Resposta aprovada da loja: "${x.titulo}"${x.usos ? ` (usada ${x.usos} ${x.usos === 1 ? 'vez' : 'vezes'}, ${x.avancos ?? 0} com avanço)` : ''}.` }))
+  const vistos = new Set(daLoja.map(o => o.texto))
+  const opcoes = [...daLoja, ...r.opcoes.map(o => ({ ...o, texto: preencher(o.texto) })).filter(o => !vistos.has(o.texto))].slice(0, 3)
+  const loja = daLoja.length > 0
+  const primeira = extras.respostasDaLoja?.find(x => (x.motivo ?? '').startsWith('Cliente:'))
   return {
-    leitura: r.leitura, etapa: r.etapa, tecnica: r.tecnica, cuidado: r.cuidado,
-    opcoes: r.opcoes.map(o => ({ ...o, texto: o.texto.replace(/\[nome\]/g, nomeCliente) })),
+    leitura: regra ? r.leitura : loja && primeira ? `O cliente perguntou sobre ${primeira.titulo.replace(/[.?!]+$/, '').toLowerCase()}.` : r.leitura,
+    etapa: regra ? r.etapa : loja && primeira?.tipo === 'OBJECAO' ? 'objeção' : r.etapa,
+    tecnica: loja ? `${r.tecnica} A primeira opção é a resposta aprovada da loja.` : r.tecnica,
+    cuidado: [disp?.cuidado, r.cuidado].filter(Boolean).join(' ') || null,
+    opcoes,
     conteudoId, conteudoPorque: conteudoId ? 'Conteúdo da loja sobre a moto de interesse, para mostrar em vez de só descrever.' : null,
   }
 }

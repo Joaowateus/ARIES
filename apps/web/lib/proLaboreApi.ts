@@ -1455,7 +1455,7 @@ export const proLaboreApi = {
       lista: () => request<SmAtendimento>('/pro-labore/sm/atendimento'),
       conversa: (id: string) => request<SmConversaDetalhe>(`/pro-labore/sm/conversas/${id}`),
       responder: (id: string, texto: string) => request<{ ok: boolean }>(`/pro-labore/sm/conversas/${id}/responder`, { method: 'POST', body: JSON.stringify({ texto }) }),
-      sugestao: (id: string) => request<{ texto: string; ia: boolean }>(`/pro-labore/sm/conversas/${id}/sugestao`, { method: 'POST' }),
+      sugestao: (id: string) => request<{ texto: string; ia: boolean; base?: string | null; origem?: 'IA' | 'RESPOSTA_RAPIDA' | 'HISTORICO' | 'PADRAO' }>(`/pro-labore/sm/conversas/${id}/sugestao`, { method: 'POST' }),
       arquivar: (id: string, arquivar = true) => request<{ ok: boolean }>(`/pro-labore/sm/conversas/${id}/arquivar`, { method: 'POST', body: JSON.stringify({ arquivar }) }),
       criarLead: (id: string, data: { nome: string; whatsapp: string | null; moto: string | null; pagamento: 'FINANCIAMENTO' | 'A_VISTA' | 'CONSORCIO' }) =>
         request<{ leadId: string; consultor: string | null }>(`/pro-labore/sm/conversas/${id}/lead`, { method: 'POST', body: JSON.stringify(data) }),

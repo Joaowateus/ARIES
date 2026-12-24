@@ -9,7 +9,6 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { proLaboreApi, type SmFoco, type SmFocoConclusao, type SmTarefaFoco } from '@/lib/proLaboreApi'
 import { Botao, Chip, EstadoVazio, Kbd, Rotulo, useToast } from '../../_ui'
-import { useEspacoSM } from '../EspacoSM'
 
 const PAGAMENTOS = [['FINANCIAMENTO', 'Financiamento'], ['A_VISTA', 'À vista'], ['CONSORCIO', 'Consórcio']] as const
 const RESOLVIDA: Record<string, string> = { 'da manhã': 'Manhã resolvida', 'da tarde': 'Tarde resolvida', 'da noite': 'Ritual feito' }
@@ -17,7 +16,6 @@ const RESOLVIDA: Record<string, string> = { 'da manhã': 'Manhã resolvida', 'da
 export default function FocoPage() {
   const router = useRouter()
   const toast = useToast()
-  const { eu } = useEspacoSM()
   const [fila, setFila] = useState<SmFoco | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [indice, setIndice] = useState(0)
@@ -87,15 +85,15 @@ export default function FocoPage() {
         {erro && <EstadoVazio titulo="Não foi possível montar a fila" acao={<Botao onClick={carregar}>Tentar de novo</Botao>}>{erro}</EstadoVazio>}
         {!erro && !fila && <p className="sm-legenda" role="status">Montando a fila…</p>}
         {fim && fila && <Conclusao fim={fim} vazia={total === 0 || feitas === 0 && fim.tarefas === 0} aoRever={carregar} />}
-        {!fim && tarefa && <Tarefa key={tarefa.id} t={tarefa} ia={eu.ia.ligada} ocupado={ocupado} somenteLeitura={fila!.somenteLeitura} aoExecutar={executar} aoAdiar={adiar} />}
+        {!fim && tarefa && <Tarefa key={tarefa.id} t={tarefa} ocupado={ocupado} somenteLeitura={fila!.somenteLeitura} aoExecutar={executar} aoAdiar={adiar} />}
       </main>
       <footer className="sm-foco-pe">Uma coisa por vez. O sistema ordena por urgência: cliente esperando, depois o que vai ao ar hoje, depois produção.</footer>
     </div>
   )
 }
 
-function Tarefa({ t, ia, ocupado, somenteLeitura, aoExecutar, aoAdiar }: {
-  t: SmTarefaFoco; ia: boolean; ocupado: boolean; somenteLeitura: boolean
+function Tarefa({ t, ocupado, somenteLeitura, aoExecutar, aoAdiar }: {
+  t: SmTarefaFoco; ocupado: boolean; somenteLeitura: boolean
   aoExecutar: (d: { texto?: string; virarLead?: boolean; lead?: SmTarefaFoco['lead']; capaTexto?: boolean }) => void
   aoAdiar: () => void
 }) {
@@ -109,11 +107,12 @@ function Tarefa({ t, ia, ocupado, somenteLeitura, aoExecutar, aoAdiar }: {
   const [capaOk, setCapaOk] = useState(!!capa?.ok)
   const botao = useRef<HTMLButtonElement>(null)
 
-  // Resposta do cliente: com a IA ligada, troca a sugestão do template pela dela (se ninguém editou).
+  // Resposta do cliente: troca o texto-base pela sugestão do servidor (IA, se ligada; senão as
+  // respostas rápidas e o histórico da loja), se ninguém editou.
   useEffect(() => {
-    if (t.tipo !== 'CLIENTE' || !ia || !t.caixa.editavel) return
-    proLaboreApi.sm.atendimento.sugestao(t.ref).then(r => { if (!editado.current && r.ia) { setTexto(r.texto); setDaIA(true) } }).catch(() => undefined)
-  }, [t, ia])
+    if (t.tipo !== 'CLIENTE' || !t.caixa.editavel) return
+    proLaboreApi.sm.atendimento.sugestao(t.ref).then(r => { if (!editado.current) { setTexto(r.texto); setDaIA(r.ia) } }).catch(() => undefined)
+  }, [t])
   useEffect(() => { botao.current?.focus() }, [])
 
   function primario() {
