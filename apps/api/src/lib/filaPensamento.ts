@@ -73,6 +73,30 @@ export function conferirResposta(texto: string, pacote: unknown, pedido: string)
   return { ok: true }
 }
 
+export interface AchadoPesquisa { enunciado: string; resumo: string; quandoUsar: string; limites: string; hipotese: string; fontes: string[] }
+/** Formato que a resposta de uma LACUNA precisa seguir (vai no pacote para o agente). */
+export const FORMATO_ACHADO = 'Responda só com JSON: {"enunciado":"uma frase com a ideia central","resumo":"até três frases","quandoUsar":"uma frase","limites":"uma frase","hipotese":"Hipótese: como testar na loja","fontes":["https://endereço exato consultado"]}'
+
+/** Pesquisa de lacuna: JSON com a ideia central e ao menos uma fonte https; tudo passa pela proteção (P1). */
+export function conferirAchado(texto: string): { ok: true; achado: AchadoPesquisa } | { ok: false; motivo: string } {
+  const t = texto.trim()
+  const ini = t.indexOf('{'), fim = t.lastIndexOf('}')
+  let j: Record<string, unknown>
+  try { j = ini >= 0 && fim > ini ? JSON.parse(t.slice(ini, fim + 1)) : {} } catch { return { ok: false, motivo: 'a pesquisa precisa vir no formato JSON pedido no pacote' } }
+  const campo = (k: string, n: number) => String(j[k] ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const achado: AchadoPesquisa = { enunciado: campo('enunciado', 240), resumo: campo('resumo', 600), quandoUsar: campo('quandoUsar', 300), limites: campo('limites', 300), hipotese: campo('hipotese', 300), fontes: [] }
+  if (!achado.enunciado) return { ok: false, motivo: 'a pesquisa precisa do enunciado (a ideia central)' }
+  for (const u of Array.isArray(j.fontes) ? j.fontes.map(String) : []) {
+    try { const url = new URL(u.trim()); if (url.protocol === 'https:' && !achado.fontes.includes(url.href)) achado.fontes.push(url.href) } catch { /* endereço inválido fica fora */ }
+  }
+  achado.fontes = achado.fontes.slice(0, 4)
+  if (!achado.fontes.length) return { ok: false, motivo: 'a pesquisa precisa de ao menos uma fonte https' }
+  const textos = [achado.enunciado, achado.resumo, achado.quandoUsar, achado.limites, achado.hipotese].join('\n')
+  if (DINHEIRO_NA_RESPOSTA.test(textos)) return { ok: false, motivo: 'a pesquisa tem valor em dinheiro aberto (R$ ou reais)' }
+  if (semDadosPessoais(textos) !== textos || mascararSensivel(textos) !== textos) return { ok: false, motivo: 'a pesquisa tem CPF, data de nascimento ou valor sensível' }
+  return { ok: true, achado }
+}
+
 // ---------- Vista ----------
 
 const atrasada = (f: Pick<FilaPensamento, 'situacao' | 'prazoEm' | 'respondidoEm'>, agora: Date) =>
@@ -192,11 +216,17 @@ export async function responderPedido(id: string, agente: Agente, texto: unknown
   if (!EM_ABERTO.includes(f.situacao)) throw new ErroFila(409, `Pedido ${f.situacao.toLowerCase()}: não recebe mais resposta`)
   if (f.situacao === 'EM_ANDAMENTO' && f.assumidoPor && f.assumidoPor !== agente) throw new ErroFila(409, `Pedido assumido por ${f.assumidoPor}`)
   const resposta = typeof texto === 'string' ? texto.trim() : ''
-  const conferida = conferirResposta(resposta, f.pacote, f.pedido)
+  const achado = f.tipo === 'LACUNA' ? conferirAchado(resposta) : null
+  const conferida = achado ?? conferirResposta(resposta, f.pacote, f.pedido)
   if (!conferida.ok) {
     const recusas = [...(Array.isArray(f.recusas) ? f.recusas : []), { em: agora.toISOString(), por: agente, motivo: conferida.motivo }]
     await prisma.filaPensamento.update({ where: { id }, data: { recusas: recusas as Prisma.InputJsonValue } })
     throw new ErroFila(422, `Resposta recusada: ${conferida.motivo}`)
+  }
+  // Pesquisa de lacuna: vira ficha "Investigada" na fila de aprovação do João antes de fechar o pedido.
+  if (achado?.ok) {
+    const { registrarAchadoDaFila } = await import('./cerebroPesquisa')
+    await registrarAchadoDaFila(f, agente, achado.achado)
   }
   const r = await prisma.filaPensamento.updateMany({
     where: { id, situacao: { in: EM_ABERTO } },
@@ -235,4 +265,26 @@ export async function medirFila(usuarioId: string | null, agora = new Date(), di
     recusas: itens.reduce((n, i) => n + (Array.isArray(i.recusas) ? i.recusas.length : 0), 0),
     respondidasPor: Object.fromEntries(AGENTES.map(a => [a.toLowerCase(), itens.filter(i => i.respondidoPor === a).length])),
   }
+}
+
+// ---------- Por origem (telas) ----------
+
+/** Última resposta aceita de uma origem da conta (ex.: a leitura comentada do mês). */
+export async function ultimaRespondida(usuarioId: string, origem: string, agora = new Date()) {
+  const f = await prisma.filaPensamento.findFirst({ where: { usuarioId, origem, situacao: 'RESPONDIDA' }, orderBy: { respondidoEm: 'desc' } })
+  return f ? vistaPedido(f, agora) : null
+}
+
+/** Pedido em aberto de uma origem da conta (ou null). */
+export async function pedidoEmAberto(usuarioId: string, origem: string, agora = new Date()) {
+  await atualizarPrazos(agora)
+  const f = await prisma.filaPensamento.findFirst({ where: { usuarioId, origem, situacao: { in: EM_ABERTO } }, orderBy: { criadoEm: 'desc' } })
+  return f ? vistaPedido(f, agora) : null
+}
+
+/** Pedidos em aberto da conta cujas origens começam com o prefixo, por origem. */
+export async function abertosPorOrigem(usuarioId: string, prefixo: string, agora = new Date()) {
+  await atualizarPrazos(agora)
+  const itens = await prisma.filaPensamento.findMany({ where: { usuarioId, origem: { startsWith: prefixo }, situacao: { in: EM_ABERTO } } })
+  return new Map(itens.map(f => [f.origem!, vistaPedido(f, agora)]))
 }

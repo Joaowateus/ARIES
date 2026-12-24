@@ -13,7 +13,9 @@ import { montarCentral, planejamentoDe, type Acesso, type DadosCentral } from '.
 import { gerarDiagnosticos, scorecards, valorDoIndicador, atingiuMeta, INDICADORES_ACAO, NOME_DEPARTAMENTO, PRAZO_DIAS, type Diagnostico } from '../lib/intelDiagnostico'
 import { MODULOS_RELATORIO, previaRelatorio, confirmarRelatorio, diferencas, type ModuloRelatorio } from '../lib/intelRelatorios'
 import { pautaDaReuniao, retratoParaAta, type TipoReuniao } from '../lib/intelReuniao'
-import { lerCentral } from '../lib/intelIA'
+import { fatosDe, lerCentral } from '../lib/intelIA'
+import { ErroFila, PRAZOS, pedidoEmAberto, pedirPensamento, ultimaRespondida } from '../lib/filaPensamento'
+import { pessoaDaSessaoMuse } from '../lib/musePessoal'
 
 const router = Router()
 const DIA = 24 * 3600e3
@@ -379,6 +381,29 @@ router.post('/intel/leitura', ...base, async (req: Request, res: Response) => {
   const c = req.intel!
   const { dados, diags } = await dadosEDiagnosticos(c, periodoDe(req))
   res.json(await lerCentral(c.usuarioId, dados as DadosCentral, diags))
+})
+
+// Leitura comentada (IA sem custo novo, etapa 3): a leitura pelas regras vale sempre; a gestão pode pedir
+// que o ARIES (Ultron ou Claude, pela fila) comente os mesmos números. A comentada aparece datada.
+const origemLeitura = (mes: string) => `intel:leitura:${mes}`
+router.get('/intel/leitura/comentada', ...base, async (req: Request, res: Response) => {
+  const c = req.intel!
+  const { dados } = await dadosEDiagnosticos(c, periodoDe(req))
+  const mes = (dados as DadosCentral).periodo.mes
+  res.json({ mes, prazoTexto: PRAZOS.LEITURA.texto, comentada: await ultimaRespondida(c.usuarioId, origemLeitura(mes)), pedido: await pedidoEmAberto(c.usuarioId, origemLeitura(mes)) })
+})
+router.post('/intel/leitura/pensar', ...base, async (req: Request, res: Response) => {
+  const c = req.intel!
+  const u = req.proLaboreUser!
+  const { dados, diags } = await dadosEDiagnosticos(c, periodoDe(req))
+  const d = dados as DadosCentral
+  try {
+    res.status(201).json(await pedirPensamento({
+      usuarioId: c.usuarioId, pedidoPor: pessoaDaSessaoMuse(u) ?? c.autor.id, papel: u.papel, tipo: 'LEITURA', origem: origemLeitura(d.periodo.mes),
+      pedido: `Leitura executiva comentada de ${d.periodo.mes.split('-').reverse().join('/')}`,
+      fatos: fatosDe(d, diags),
+    }))
+  } catch (e) { if (e instanceof ErroFila) { res.status(e.status).json({ error: e.message }); return } throw e }
 })
 
 export default router
