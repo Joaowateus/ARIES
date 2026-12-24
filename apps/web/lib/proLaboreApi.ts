@@ -4530,7 +4530,19 @@ export interface Nucleo04Cerebro {
   pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; testes: { aprovado: boolean; motivos: string[] } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; ativadoEm: string | null }>
   experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: { antes: { envios: number; recuperou: number; dias: number; taxa: number | null }; depois: { envios: number; recuperou: number; dias: number; taxa: number | null }; variacaoPp: number | null; minimos: { dias: number; envios: number }; veredito: string } | null }>
 }
+type AntesDepois05 = { antes: { geradas: number; fechadas: number; aproveitadas: number; dias: number; taxa: number | null }; depois: { geradas: number; fechadas: number; aproveitadas: number; dias: number; taxa: number | null }; variacaoPp: number | null; minimos: { dias: number; recomendacoes: number }; veredito: string }
+export interface Nucleo05Cerebro {
+  agentes: NucleoCerebro['agentes']
+  qualidade: Array<{ chave: string; nome: string; geradas: number; aproveitadas: number; descartadas: number; naoPertinentes: number; reverter: number; aproveitamento: number | null; leitura: 'RUIDOSO' | 'VALIOSO' | 'NORMAL' | 'POUCO_VOLUME'; volumeMinimo: number | null; ajusteMensalPendente: boolean }>
+  pacotes: Array<{ id: string; versao: number; criterio: string; estado: string; itens: Array<{ chave: string; nome: string; volumeAtual: number; volumeNovo: number; motivo: string }>; testes: { aprovado: boolean; motivos: string[]; foraDoLimite: number } | null; historico: Array<{ estado: string; em: string; por: string; motivo: string }>; ativadoEm: string | null }>
+  experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: AntesDepois05 | null }>
+  efeitoAjustesMensais: Array<{ chave: string; nome: string; mes: string; de: unknown; para: unknown; aprovadoEm: string; resultado: AntesDepois05 }>
+}
 export const cerebroApi = {
+  nucleo05: () => request<Nucleo05Cerebro>('/pro-labore/cerebro/nucleo05'),
+  gerarCalibragem05: () => request<{ id: string }>('/pro-labore/cerebro/nucleo05/calibragens', { method: 'POST', body: '{}' }),
+  aplicarCalibragem05: (id: string, dias: number) => request<{ id: string }>(`/pro-labore/cerebro/nucleo05/calibragens/${encodeURIComponent(id)}/aplicar`, { method: 'POST', body: JSON.stringify({ dias }) }),
+  concluir05: (id: string, decisao: 'MANTER' | 'REVERTER') => request<unknown>(`/pro-labore/cerebro/nucleo05/medicoes/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   nucleo04: () => request<Nucleo04Cerebro>('/pro-labore/cerebro/nucleo04'),
   gerarProposta04: () => request<{ id: string }>('/pro-labore/cerebro/nucleo04/propostas', { method: 'POST', body: '{}' }),
   marcarAplicada04: (id: string, dados: { oQueMudou: string; dias: number }) => request<{ id: string }>(`/pro-labore/cerebro/nucleo04/propostas/${encodeURIComponent(id)}/aplicada`, { method: 'POST', body: JSON.stringify(dados) }),

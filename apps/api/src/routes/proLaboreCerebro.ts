@@ -5,6 +5,7 @@ import { Router, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
+import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
 import { concluirExperimento02, gerarPacote02, iniciarExperimento02, lerNucleo02, reverterPacote02 } from '../lib/cerebroNucleo02'
 import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
@@ -133,6 +134,26 @@ router.post('/cerebro/nucleo04/medicoes/:id/concluir', ...baseSessao, async (req
   const decisao = req.body?.decisao
   if (decisao !== 'MANTER' && decisao !== 'DESFAZER') { res.status(400).json({ error: 'Decisão deve ser MANTER ou DESFAZER' }); return }
   try { res.json(await concluir04(c.usuarioId, c.papel, c.pessoa, String(req.params.id), decisao)) } catch (e) { falha(res, e) }
+})
+
+// Fase 7: núcleo 05 Gestão (calibragem do motor de recomendações, aplicada e revertida só pelo dono).
+router.get('/cerebro/nucleo05', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerNucleo05(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo05/calibragens', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await gerarCalibragem05(c.usuarioId, c.papel, c.pessoa)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo05/calibragens/:id/aplicar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await aplicarCalibragem05(c.usuarioId, c.papel, c.pessoa, req.proLaboreUser!.sub, { pacoteId: String(req.params.id), dias: Number(req.body?.dias) || 30 })) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/nucleo05/medicoes/:id/concluir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const decisao = req.body?.decisao
+  if (decisao !== 'MANTER' && decisao !== 'REVERTER') { res.status(400).json({ error: 'Decisão deve ser MANTER ou REVERTER' }); return }
+  try { res.json(await concluir05(c.usuarioId, c.papel, c.pessoa, req.proLaboreUser!.sub, String(req.params.id), decisao)) } catch (e) { falha(res, e) }
 })
 
 // Fase 6: pesquisa permanente (pauta de lacunas medidas, agente pesquisador, evolução mês a mês).

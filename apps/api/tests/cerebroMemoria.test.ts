@@ -298,3 +298,33 @@ test('ensinamento vai ao núcleo pelo assunto', () => {
   assert.equal(nucleoDoTexto('Na objeção de preço, mostre o valor antes do desconto'), '03')
   assert.equal(nucleoDoTexto('Sempre chegar no horário'), null)
 })
+
+// ---------- Fase 7: núcleo 05 Gestão ----------
+import { FICHAS_NUCLEO_05, compararAproveitamento, proporCalibragem, qualidadePorDetector } from '../src/lib/cerebroNucleo05'
+
+const rec = (detector: string, status: string, pertinencias: boolean[] = []) => ({ detector, status, resultado: null, pertinencias, criadoEm: new Date() })
+const varias = (d: string, status: string, n: number, p: boolean[] = []) => Array.from({ length: n }, () => rec(d, status, p))
+test('núcleo 05: qualidade separa ruidoso, valioso e pouco volume', () => {
+  const q = qualidadePorDetector([...varias('a', 'DESCARTADA', 6), ...varias('a', 'ACEITA', 3), ...varias('b', 'EXECUTADA', 7), ...varias('b', 'DESCARTADA', 2), ...varias('c', 'ACEITA', 3), ...varias('d', 'ACEITA', 4, [false]), ...varias('d', 'ACEITA', 4)], {})
+  const l = Object.fromEntries(q.map(x => [x.chave, x.leitura]))
+  assert.equal(l.a, 'RUIDOSO'); assert.equal(l.b, 'VALIOSO'); assert.equal(l.c, 'POUCO_VOLUME'); assert.equal(l.d, 'NORMAL')
+})
+test('núcleo 05: calibragem só sobe o volume, até 3, sem desligado e sem brigar com o ajuste mensal', () => {
+  const q = qualidadePorDetector(['a', 'b', 'c', 'd', 'e'].flatMap(k => varias(k, 'DESCARTADA', 9)), {})
+  const atuais = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map(k => [k, { volumeMinimo: 10, ativo: k !== 'e' }]))
+  const r = proporCalibragem(q, atuais, new Set(['d']), { a: null, b: 12, c: null })
+  assert.equal(r.aprovado, true); assert.equal(r.itens.length, 3)
+  assert.ok(r.itens.every(i => i.volumeNovo === 15 && i.chave !== 'd' && i.chave !== 'e'))
+  assert.equal(r.itens.find(i => i.chave === 'b')!.linhaAnterior, 12, 'guarda o valor gravado para a volta exata')
+  assert.equal(proporCalibragem(q, atuais, new Set(['a', 'b', 'c', 'd']), {}).aprovado, false, 'pendentes no mensal e desligado ficam fora')
+  assert.equal(proporCalibragem(q, Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map(k => [k, { volumeMinimo: 10, ativo: true }])), new Set(['a', 'b', 'c', 'd', 'e']), {}).aprovado, false)
+})
+test('núcleo 05: antes × depois do aproveitamento com mínimos', () => {
+  assert.equal(compararAproveitamento({ geradas: 20, fechadas: 20, aproveitadas: 5, dias: 7 }, { geradas: 20, fechadas: 20, aproveitadas: 15, dias: 7 }).veredito, 'INCONCLUSIVO')
+  const g = compararAproveitamento({ geradas: 20, fechadas: 20, aproveitadas: 5, dias: 30 }, { geradas: 12, fechadas: 12, aproveitadas: 9, dias: 30 })
+  assert.equal(g.veredito, 'GANHO'); assert.equal(g.variacaoPp, 50)
+})
+test('núcleo 05: três fichas; motor e ajuste mensal nível 0; resumo nível 1', () => {
+  assert.equal(FICHAS_NUCLEO_05.length, 3)
+  assert.deepEqual(FICHAS_NUCLEO_05.map(f => f.autonomia), [0, 0, 1])
+})
