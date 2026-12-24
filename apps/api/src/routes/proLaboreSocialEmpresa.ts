@@ -47,6 +47,7 @@ import { publicarPautasVencidas } from '../lib/smPublicacao'
 import { gerarPautasDeVendas } from '../lib/smPautasAuto'
 import { processarEventosPendentes } from '../lib/smAtendimento'
 import { rodarJobSocialMedia, sincronizarContaSocialMedia } from '../lib/socialMediaSync'
+import { atualizarPrazos as atualizarPrazosFila } from '../lib/filaPensamento'
 import { rodarCentral } from '../lib/smCentral'
 import { rodarCopiloto } from '../lib/copiloto'
 import { rodarPlaybooksSabado } from '../lib/copilotoPlaybook'
@@ -350,6 +351,7 @@ router.post('/sm/cron/hora', async (req: Request, res: Response) => {
   const episodios = await o.rodar('cérebro: episódios', lim => sincronizarEpisodiosTodas(Math.min(4000, lim)), { episodiosContas: 0, episodiosCriados: 0 })
   // Placar da base: a resposta usada fez o lead andar no funil?
   const avancos = await o.rodar('avanços', () => verificarAvancos(), { usosVerificados: 0, usosComAvanco: 0 })
+  const fila = await o.rodar('fila de pensamento: prazos', () => atualizarPrazosFila(agora), { filaAtrasadas: 0, filaExpiradas: 0 })
   // Etiquetas que mudam com o tempo ("sumiu há 24h") e as dos leads abertos (as mais antigas primeiro).
   const etiquetas = await o.rodar('etiquetas', () => atualizarEtiquetasRecentes(300, agora), { etiquetasConversas: 0 })
   const abertas = await o.rodar('etiquetas abertas', () => recalcularEtiquetasAbertas(200, agora), { etiquetasAbertas: 0 })
@@ -357,7 +359,7 @@ router.post('/sm/cron/hora', async (req: Request, res: Response) => {
   const higiene = await o.rodar('higiene', () => higienizarObservacoes(300), { observacoesLimpas: 0 })
   // PDF 07: a Central também processa a fila e continua a carga inicial no job da hora (com o tempo que sobrar).
   const centralHora = await o.rodar('central: fila e carga', async lim => ({ ...(await processarEventosCentral(Math.min(6000, lim))), ...(await cargaInicialCentral(Math.max(2000, Math.min(10_000, lim - 6500)))) }), { centralProcessados: 0, centralFalhas: 0, centralCarga: 0 }, 4000)
-  res.json({ ...centralHora, ...cerebro, ...episodios, ...sincronizacao, ...retros, ...meta, ...central, ...copiloto, ...aprendizado, ...avancos, ...etiquetas, ...abertas, ...higiene, ...manha, ...faltas, metaEmRisco: metaRisco.recsCriadas, metaEmRiscoEncerradas: metaRevista.encerradas, adiadas: o.adiadas, tempos: o.tempos })
+  res.json({ ...centralHora, ...cerebro, ...episodios, ...sincronizacao, ...retros, ...meta, ...central, ...copiloto, ...aprendizado, ...avancos, ...fila, ...etiquetas, ...abertas, ...higiene, ...manha, ...faltas, metaEmRisco: metaRisco.recsCriadas, metaEmRiscoEncerradas: metaRevista.encerradas, adiadas: o.adiadas, tempos: o.tempos })
 })
 // Segundo Cérebro · Fase 6: o agente pesquisador roda uma vez por semana (cota de 3 pesquisas por conta).
 router.post('/sm/cron/cerebro-pesquisa', async (req: Request, res: Response) => {
