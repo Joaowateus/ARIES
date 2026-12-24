@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -652,6 +652,99 @@ function Nucleo05() {
   )
 }
 
+/**
+ * Núcleo 01 · Inteligência & Estratégia (Fase 7): diário de decisões (cada decisão vira hipótese com métrica e
+ * revisão; antes × depois; manter ou rever) e as decisões vigentes como contexto da leitura executiva (liga/desliga).
+ */
+function Nucleo01() {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [n, setN] = useState<Nucleo01Cerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [escolha, setEscolha] = useState<Record<string, string>>({})
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.nucleo01().then(r => { if (vivo) setN(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  const dono = papel === 'DONO'
+  async function agir(f: () => Promise<unknown>) {
+    setOcupado(true); setErro(null)
+    try { await f(); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(false) }
+  }
+  const abertos = n?.acompanhamentos.filter(a => a.estado === 'RODANDO') ?? []
+  const fechados = n?.acompanhamentos.filter(a => a.estado !== 'RODANDO') ?? []
+  return (
+    <section aria-label="Núcleo 01 Inteligência e Estratégia" data-nucleo01>
+      <h3>Núcleo 01 · Inteligência &amp; Estratégia <small>cada decisão vira hipótese com métrica e data de revisão · decisões vigentes na leitura executiva só se você ligar</small></h3>
+      {n === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o núcleo agora.' : 'Lendo…'}</p> : (
+        <>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          <ul className="ar-ck-memoria" aria-label="Fichas dos agentes do núcleo 01">
+            {n.agentes.map(a => (
+              <li key={a.chave} data-agente={a.chave}>
+                <i aria-hidden />
+                <details>
+                  <summary><b>{a.nome}</b><small>{a.tipo === 'EXECUTOR' ? 'Executor' : 'Analista'} · {a.departamento} · autonomia {a.autonomia} · ficha v{a.versao}</small></summary>
+                  <p className="ar-ck-ficha-texto">{`Objetivo: ${a.ficha.objetivo}\nIndicadores: ${a.ficha.indicadores.join('; ')}\nLimites: ${a.ficha.limites.join('; ')}${a.ficha.notaAutonomia ? `\n${a.ficha.notaAutonomia}` : ''}`}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <h4>Diário de decisões</h4>
+          {n.decisoes.length === 0 ? <p className="ar-ck-vazio">Nenhuma decisão aprovada ainda — ensine no &quot;Ensinar o ARIES&quot; escolhendo o tipo Decisão.</p> : (
+            <ul className="ar-ck-memoria" aria-label="Decisões aprovadas">
+              {n.decisoes.map(d => (
+                <li key={d.id} data-decisao={d.id} data-dourado={d.acompanhada || undefined}>
+                  <i aria-hidden />
+                  <span><b>{d.enunciado}</b><small>{d.tipo === 'DECISAO' ? 'Decisão' : 'Estratégia'}{d.aprovadoEm ? ` · desde ${new Date(d.aprovadoEm).toLocaleDateString('pt-BR')}` : ''}{d.acompanhada ? ' · acompanhada' : ''}</small></span>
+                  {dono && !d.acompanhada && (
+                    <span className="ar-ck-ficha-acoes">
+                      <select aria-label="Métrica para acompanhar" value={escolha[d.id] ?? ''} onChange={e => setEscolha(x => ({ ...x, [d.id]: e.target.value }))} data-metrica>
+                        <option value="">Métrica…</option>
+                        {n.metricas.map(m => <option key={m.chave} value={m.chave}>{m.nome}</option>)}
+                      </select>
+                      <button type="button" disabled={ocupado || !escolha[d.id]} onClick={() => agir(() => cerebroApi.acompanharDecisao01(d.id, { metrica: escolha[d.id], diasRevisao: 60 }))} data-acompanhar>Acompanhar 60 dias</button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {abertos.map(a => (
+            <div key={a.id} className="ar-ck-ensino-resultado" data-acompanhamento01>
+              <p><b>{a.enunciado}</b><small>{a.resultado?.nome ?? a.metrica} · revisão em {new Date(a.revisao).toLocaleDateString('pt-BR')}{a.vencida ? ' · revisão vencida' : ''}</small></p>
+              {a.resultado && <p className="ar-ck-vazio">Antes {a.resultado.antes ?? '—'} × depois {a.resultado.depois ?? '—'} ({a.resultado.dias} dias) · {NOME_VEREDITO[a.resultado.veredito] ?? a.resultado.veredito}{a.resultado.veredito === 'INCONCLUSIVO' ? ` — precisa de ${a.resultado.minimoDias} dias e dos dois valores` : ''}</p>}
+              {dono && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.reverDecisao01(a.id, 'MANTER', ''))} data-aprovar data-manter01>Manter a decisão</button>
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.reverDecisao01(a.id, 'REVER', ''))} data-rever01>Rever a decisão</button>
+                </span>
+              )}
+            </div>
+          ))}
+          {fechados.length > 0 && (
+            <details className="ar-ck-historico">
+              <summary>Decisões revistas ({fechados.length})</summary>
+              <ul>{fechados.map(a => <li key={a.id}><b>{a.enunciado} · {a.decisao === 'MANTER' ? 'mantida' : 'em revisão'}</b><small>{a.resultado ? `${a.resultado.nome}: antes ${a.resultado.antes ?? '—'} × depois ${a.resultado.depois ?? '—'} · ${NOME_VEREDITO[a.resultado.veredito] ?? a.resultado.veredito}` : ''}</small></li>)}</ul>
+            </details>
+          )}
+          <h4>Decisões na leitura executiva da Inteligência</h4>
+          <p className="ar-ck-vazio">{n.leituraExecutiva.ligada ? `Ligado (v${n.leituraExecutiva.versao}): ${n.leituraExecutiva.itens.map(t => `“${t}”`).join(' · ')}` : `Desligado. Entrariam ${n.leituraExecutiva.candidatas.length}: ${n.leituraExecutiva.candidatas.map(t => `“${t}”`).join(' · ') || 'nenhuma'} (decisões com números ficam de fora: a leitura só cita números dos fatos).`}</p>
+          {!n.leituraExecutiva.ligada && !n.leituraExecutiva.testes.aprovado && <p className="ar-ck-vazio">Testes fixos: {n.leituraExecutiva.testes.motivos.join('; ')}</p>}
+          {dono && (n.leituraExecutiva.ligada
+            ? <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.desligarLeitura01())} data-desligar01>Desligar da leitura executiva</button>
+            : n.leituraExecutiva.testes.aprovado && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.ligarLeitura01())} data-ligar01>Ligar na leitura executiva</button>)}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
@@ -940,6 +1033,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <Nucleo04 />
 
       <Nucleo05 />
+
+      <Nucleo01 />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>

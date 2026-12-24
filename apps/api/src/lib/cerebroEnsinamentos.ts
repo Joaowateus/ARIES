@@ -110,6 +110,7 @@ const corta = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).tri
  * Sem palavra clara, fica sem núcleo (vale para todos e não entra em pacote de núcleo).
  */
 const NUCLEO_POR_ASSUNTO: Array<[string, RegExp]> = [
+  ['01', /\b(estrat[eé]gi\w*|posicionamento|concorr\w*|mercado|p[uú]blico[- ]alvo|modelo de neg[oó]cio|mix de produtos|nova loja|expans[aã]o|oferta da loja)\b/i],
   ['04', /\b(resgate|reativa\w*|perdid[oa]s?|p[oó]s[- ]venda|entrega\w*|estoque|revis[aã]o|garantia|atendimento|documenta\w*|emplacamento)\b/i],
   ['02', /\b(post\w*|instagram|reels?|stories|an[uú]ncio\w*|conte[uú]do|tr[aá]fego|campanha\w*|legenda\w*|criativo\w*|seguidor\w*)\b/i],
   ['03', /\b(obje[cç][aã]o|obje[cç][oõ]es|negocia\w*|fechamento|fechar|proposta|abordagem|follow[- ]?up|vend[ae]\w*|lead\w*)\b/i],

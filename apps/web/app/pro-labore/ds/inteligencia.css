@@ -482,3 +482,7 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-historico small { opacity: .7; }
 .ar-ck-memoria li > .ar-ck-ficha-acoes { flex: 0 0 auto; margin-left: auto; }
 .ar-ck-diretrizes { list-style: decimal; margin: 4px 0 8px; padding-left: 22px; font-size: 13px; display: grid; gap: 2px; }
+/* Segundo Cérebro · Fase 7 (núcleo 01): métrica + acompanhar na mesma linha, no visual do painel. */
+.ar-ck-memoria li > .ar-ck-ficha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ar-ck-ficha-acoes select { min-height: 34px; max-width: 220px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(236,236,239,.2); background: rgba(10,10,12,.6); color: inherit; font: inherit; font-size: 12.5px; }
+.ar-ck-ficha-acoes select option { background: #0c0c0e; color: #ececef; }

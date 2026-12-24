@@ -4538,7 +4538,21 @@ export interface Nucleo05Cerebro {
   experimentos: Array<{ id: string; pacoteId: string; hipotese: string; inicio: string; fimPrevisto: string; estado: string; decisao: string | null; resultado: AntesDepois05 | null }>
   efeitoAjustesMensais: Array<{ chave: string; nome: string; mes: string; de: unknown; para: unknown; aprovadoEm: string; resultado: AntesDepois05 }>
 }
+type MedicaoDecisao = { antes: number | null; depois: number | null; variacaoPct: number | null; dias: number; minimoDias: number; veredito: string; metrica: string; nome: string; unidade: string }
+export interface Nucleo01Cerebro {
+  agentes: NucleoCerebro['agentes']
+  metricas: Array<{ chave: string; nome: string }>
+  decisoes: Array<{ id: string; tipo: string; enunciado: string; aprovadoEm: string | null; acompanhada: boolean }>
+  acompanhamentos: Array<{ id: string; enunciado: string; metrica: string; inicio: string; revisao: string; estado: string; decisao: string | null; vencida: boolean; resultado: MedicaoDecisao | null }>
+  leituraExecutiva: { ligada: boolean; versao: number | null; itens: string[]; candidatas: string[]; testes: { aprovado: boolean; motivos: string[] } }
+  chaveGeral: 'LIGADA' | 'DESLIGADA'
+}
 export const cerebroApi = {
+  nucleo01: () => request<Nucleo01Cerebro>('/pro-labore/cerebro/nucleo01'),
+  acompanharDecisao01: (id: string, dados: { metrica: string; diasRevisao: number }) => request<unknown>(`/pro-labore/cerebro/nucleo01/decisoes/${encodeURIComponent(id)}/acompanhar`, { method: 'POST', body: JSON.stringify(dados) }),
+  reverDecisao01: (id: string, decisao: 'MANTER' | 'REVER', nota: string) => request<unknown>(`/pro-labore/cerebro/nucleo01/acompanhamentos/${encodeURIComponent(id)}/rever`, { method: 'POST', body: JSON.stringify({ decisao, nota }) }),
+  ligarLeitura01: () => request<unknown>('/pro-labore/cerebro/nucleo01/leitura/ligar', { method: 'POST', body: '{}' }),
+  desligarLeitura01: () => request<unknown>('/pro-labore/cerebro/nucleo01/leitura/desligar', { method: 'POST', body: '{}' }),
   nucleo05: () => request<Nucleo05Cerebro>('/pro-labore/cerebro/nucleo05'),
   gerarCalibragem05: () => request<{ id: string }>('/pro-labore/cerebro/nucleo05/calibragens', { method: 'POST', body: '{}' }),
   aplicarCalibragem05: (id: string, dias: number) => request<{ id: string }>(`/pro-labore/cerebro/nucleo05/calibragens/${encodeURIComponent(id)}/aplicar`, { method: 'POST', body: JSON.stringify({ dias }) }),

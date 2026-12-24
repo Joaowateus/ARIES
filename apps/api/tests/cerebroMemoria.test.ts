@@ -328,3 +328,26 @@ test('núcleo 05: três fichas; motor e ajuste mensal nível 0; resumo nível 1'
   assert.equal(FICHAS_NUCLEO_05.length, 3)
   assert.deepEqual(FICHAS_NUCLEO_05.map(f => f.autonomia), [0, 0, 1])
 })
+
+// ---------- Fase 7: núcleo 01 Estratégia ----------
+import { FICHAS_NUCLEO_01, METRICAS_ACOMPANHAVEIS, blocoContexto, compararMetrica, testarContexto } from '../src/lib/cerebroNucleo01'
+
+test('núcleo 01: contexto da leitura só com decisões aprovadas, sem número e sem dinheiro', () => {
+  assert.equal(testarContexto([{ enunciado: 'Focar em motos de baixa cilindrada para primeiro veículo', estado: 'APROVADA' }]).aprovado, true)
+  const r = testarContexto([{ enunciado: 'Vender 40 motos por mês', estado: 'APROVADA' }, { enunciado: 'Cortar custo de anúncio', estado: 'APROVADA' }, { enunciado: 'Ideia', estado: 'HIPOTESE' }])
+  assert.equal(r.aprovado, false); assert.equal(r.motivos.length, 3)
+  assert.match(blocoContexto(['Focar em primeira moto']), /1\. Focar em primeira moto/); assert.equal(blocoContexto([]), '')
+})
+test('núcleo 01: métrica respeita a direção (maior/menor é melhor) e o mínimo de dias', () => {
+  assert.equal(compararMetrica(10, 12, 'MAIOR', 30).veredito, 'GANHO')
+  assert.equal(compararMetrica(10, 12, 'MENOR', 30).veredito, 'PERDA')
+  assert.equal(compararMetrica(10, 12, 'MAIOR', 7).veredito, 'INCONCLUSIVO')
+  assert.equal(compararMetrica(null, 12, 'MAIOR', 30).veredito, 'INCONCLUSIVO')
+})
+test('núcleo 01: sem métricas em R$ para acompanhar; três fichas', () => {
+  assert.ok(METRICAS_ACOMPANHAVEIS.length > 5); assert.ok(METRICAS_ACOMPANHAVEIS.every(m => m.unidade !== 'BRL'))
+  assert.equal(FICHAS_NUCLEO_01.length, 3)
+})
+test('ensinamento estratégico vai ao núcleo 01', () => {
+  assert.equal(nucleoDoTexto('Nosso posicionamento é ser a loja da primeira moto'), '01')
+})
