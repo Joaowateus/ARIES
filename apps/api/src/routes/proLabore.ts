@@ -59,7 +59,7 @@ import { faixaNota } from '../lib/assistenteNota'
 import { iaLigada as copilotoIaLigada, sugerirResposta, type SugestaoIA } from '../lib/copilotoIA'
 import { sugestaoModelo } from '../lib/copilotoModelos'
 import { memoriaParaIA } from '../lib/copiloto'
-import { estagioAtingiu, funilDoMesDashboard } from '../lib/jornada'
+import { estagioAtingiu, funilDoMesDashboard, inicioMesBrasilia, mesBrasilia } from '../lib/jornada'
 import { gastoDoMes, gastosDoPeriodo, type GastoDoMes } from '../lib/gastoAnuncios'
 import { MOTIVOS_PERDA, TEMPERATURAS, leadWhereBase, leadsPassadosDoSdr } from '../lib/escopoLead'
 import { SITUACOES_VISIVEIS } from '../lib/vendaConfirmada'
@@ -1582,10 +1582,11 @@ router.get('/painel', requireProLaboreAuth, requireModulo('painel', 'VER'), asyn
       ? gastosDoPeriodo(usuarioId, `${anoNum}-01`, `${anoNum}-12`)
       : Promise.resolve(new Map<string, GastoDoMes>()),
     vejaEquipe ? prisma.vendedor.findMany({ where: { usuarioId, vende: true } }) : Promise.resolve([]),
-    prisma.lead.findMany({ where: { ...leadWhereBase(req), criadoEm: { gte: inicioAno, lte: fimAno } }, include: { historico: { select: { estagioNovo: true } } } }),
+    // Leads têm hora: o ano e o mês fecham à meia-noite de Brasília (a mesma janela da ficha oficial de Leads novos).
+    prisma.lead.findMany({ where: { ...leadWhereBase(req), criadoEm: { gte: inicioMesBrasilia(anoNum, 0), lt: inicioMesBrasilia(anoNum, 12) } }, include: { historico: { select: { estagioNovo: true } } } }),
   ])
   // Perdas do ano pela data em que o lead foi perdido: em que etapa estava e por quê.
-  const perdidosAno = await prisma.lead.findMany({ where: { ...leadWhereBase(req), perdidoEm: { gte: inicioAno, lte: fimAno } }, select: { perdidoEm: true, motivoPerda: true, estagioPerda: true, vendedorId: true } })
+  const perdidosAno = await prisma.lead.findMany({ where: { ...leadWhereBase(req), perdidoEm: { gte: inicioMesBrasilia(anoNum, 0), lt: inicioMesBrasilia(anoNum, 12) } }, select: { perdidoEm: true, motivoPerda: true, estagioPerda: true, vendedorId: true } })
 
   // `vendasTodas`/`leadsTodos` já vêm restritos ao próprio vendedor quando
   // quem pede é um VENDEDOR (vendaWhereBase/leadWhereBase cuidam disso). O
@@ -1622,7 +1623,7 @@ router.get('/painel', requireProLaboreAuth, requireModulo('painel', 'VER'), asyn
     // cadastro manual (FunilMensal) só em meses anteriores à funcionalidade
     // de Leads, e só pro dono, sem filtro de vendedor ativo — o cadastro
     // manual não guarda o vendedor, então não dá pra atribuir a um só.
-    const leadsDoMes = leads.filter(l => l.criadoEm.getUTCMonth() === mes)
+    const leadsDoMes = leads.filter(l => mesBrasilia(l.criadoEm) === mes)
     const funilRegistro = vendedorIdFiltro ? undefined : funilRegistros.find(f => f.mesReferencia.getUTCMonth() === mes)
     // Regra oficial da Jornada de compra (lib/jornada.ts), a mesma que o Assistente Comercial usa.
     const { fonte: _fonte, ...funil } = funilDoMesDashboard(leadsDoMes, quantidadeVendas, funilRegistro)
@@ -1635,7 +1636,7 @@ router.get('/painel', requireProLaboreAuth, requireModulo('painel', 'VER'), asyn
     const leadsQualificados = leadsDoMes.filter(l => !!l.vendaId || estagioAtingiu(l.estagio, 'NEGOCIACAO') || l.historico.some(h => ['NEGOCIACAO', 'PROPOSTA', 'FECHADO'].includes(h.estagioNovo))).length
     const perdasDoMes = new Map<string, { etapa: string; motivo: string; n: number }>()
     for (const l of perdidosAno) {
-      if (l.perdidoEm!.getUTCMonth() !== mes || (vendedorIdFiltro && l.vendedorId !== vendedorIdFiltro)) continue
+      if (mesBrasilia(l.perdidoEm!) !== mes || (vendedorIdFiltro && l.vendedorId !== vendedorIdFiltro)) continue
       const k = `${l.estagioPerda ?? 'DESCONHECIDA'}|${l.motivoPerda ?? 'SEM_MOTIVO'}`
       const atual = perdasDoMes.get(k) ?? { etapa: l.estagioPerda ?? 'DESCONHECIDA', motivo: l.motivoPerda ?? 'SEM_MOTIVO', n: 0 }
       atual.n++; perdasDoMes.set(k, atual)

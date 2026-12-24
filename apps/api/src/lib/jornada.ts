@@ -14,6 +14,11 @@
 //    estágio do histórico). É a leitura usada nas conversões entre etapas e
 //    nas projeções, porque não mistura coortes.
 
+/** Mês (0–11) de um instante no horário de Brasília: o mês da loja fecha à meia-noite de Brasília, não às 21h (UTC). */
+export const mesBrasilia = (d: Date) => new Date(d.getTime() - 3 * 3_600_000).getUTCMonth()
+/** Primeiro instante do mês (mes0 = 0–11; 12 = janeiro do ano seguinte) no horário de Brasília. */
+export const inicioMesBrasilia = (ano: number, mes0: number) => new Date(Date.UTC(ano, mes0, 1, 3))
+
 export const ORDEM_ESTAGIO_LEAD = ['LEAD', 'ABORDADO', 'NEGOCIACAO', 'PROPOSTA', 'FECHADO'] as const
 export type EstagioFunil = (typeof ORDEM_ESTAGIO_LEAD)[number]
 

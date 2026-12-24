@@ -7,6 +7,7 @@
 // `dono:<id>`), com `tipoConexao = EMPRESA`: converter uma conta pessoal
 // mantém todo o histórico sincronizado.
 import { registrarScoresDoDia } from '../lib/homeProducao/historico'
+import { conferirNumerosTodas } from '../lib/conferenciaNumeros'
 import { disparoAtivo, rodarDisparo } from '../lib/disparo/motor'
 import { arquivarStories } from '../lib/disparo/midias'
 import { orcamento } from '../lib/cronOrcamento'
@@ -409,8 +410,10 @@ router.post('/sm/cron/dia', async (req: Request, res: Response) => {
   // PDF 07 · conferência diária da Central (fontes x índice); o que diverge vai à Saúde e é corrigido sozinho.
   // Home de produção: o retrato do fechamento de ontem (tendência e mudança na semana).
   const homeScores = await o.rodar('home: score do dia', () => registrarScoresDoDia(agora), { homeScores: 0 })
+  // Fase 0 · teste diário de divergência: Funil e conversão iguais entre ficha oficial, Painel e Inteligência.
+  const numeros = await o.rodar('conferência dos números', () => conferirNumerosTodas(agora), { numerosConferidos: 0, numerosDivergentes: 0 })
   const centralConferencia = await o.rodar('central: conferência', lim => conferirCentral(Math.min(15_000, lim), agora), { centralConferidas: 0, centralDivergencias: 0 })
-  res.json({ ...homeScores, ...centralConferencia, ...qualidade, ...detectores, ...ajuste, ...sincronizacao, pautasDeEntrega, testesConcluidos, ...concorrentes, ...planejamento, ...lembretes, ...referencias, ...eventosLimpos, ...retratos, adiadas: o.adiadas, tempos: o.tempos })
+  res.json({ ...homeScores, ...numeros, ...centralConferencia, ...qualidade, ...detectores, ...ajuste, ...sincronizacao, pautasDeEntrega, testesConcluidos, ...concorrentes, ...planejamento, ...lembretes, ...referencias, ...eventosLimpos, ...retratos, adiadas: o.adiadas, tempos: o.tempos })
 })
 // Chamado a cada 5 min: novas tentativas vencidas, a publicação das pautas
 // agendadas que já chegaram no horário, a fila do webhook e o Pulso. Em

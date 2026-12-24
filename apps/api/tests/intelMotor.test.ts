@@ -137,3 +137,16 @@ test('severidade segue os critérios configurados', () => {
   assert.equal(custom.amostraMinima, 30) // negativo ignorado
   assert.equal(severidadeDeConversao(18.5, 25, 308, 1, 25, custom), 'MONITORAMENTO')
 })
+
+// Fase 0 · números oficiais (parte 2): o mês da loja fecha à meia-noite de Brasília em todas as telas.
+test('mês de Brasília: lead das 22h de 30/11 (01h UTC de 1º/12) é de novembro', async () => {
+  const { mesBrasilia, inicioMesBrasilia, funilDoMesDashboard } = await import('../src/lib/jornada')
+  assert.equal(mesBrasilia(new Date('2026-12-01T01:00:00Z')), 10)
+  assert.equal(mesBrasilia(new Date('2026-12-01T03:00:00Z')), 11)
+  assert.equal(inicioMesBrasilia(2026, 11).toISOString(), '2026-12-01T03:00:00.000Z')
+  assert.equal(inicioMesBrasilia(2026, 12).toISOString(), '2027-01-01T03:00:00.000Z')
+  // Painel e Inteligência: o topo do funil é a contagem de leads do mês (a mesma da ficha de Leads novos).
+  const leads = [{ estagio: 'LEAD' }, { estagio: 'ABORDADO' }, { estagio: 'FECHADO' }]
+  const f = funilDoMesDashboard(leads, 1, { leads: 999, abordados: 9, negociacao: 9, proposta: 9 })
+  assert.equal(f.fonte, 'LEADS'); assert.equal(f.leads, 3); assert.equal(f.fechamento, 1)
+})
