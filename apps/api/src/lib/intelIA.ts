@@ -27,7 +27,7 @@ export interface Leitura { origem: 'IA' | 'MODELO'; resumo: string; prioridades:
 
 const p1 = (v: number | null | undefined) => (v == null ? null : Math.round(v * 1000) / 10)
 
-function fatosDe(d: DadosCentral, diags: Diagnostico[]) {
+export function fatosDe(d: DadosCentral, diags: Diagnostico[]) {
   return {
     mes: d.periodo.mes, diasUteis: d.metas.calendario,
     vendas: { meta: d.resumo.vendas.meta, realizado: d.resumo.vendas.realizado, projecaoBase: d.metas.projecao.base, conservador: d.metas.projecao.conservador, otimista: d.metas.projecao.otimista, propostasAbertas: d.metas.pipeline.propostasAbertas },

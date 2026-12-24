@@ -6,6 +6,8 @@
 import crypto from 'crypto'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
+import { pessoaDe } from './proLaboreHoje'
+import { prisma } from '../lib/prisma'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
 const router = Router()
@@ -26,6 +28,26 @@ router.post('/fila-pensamento', ...baseSessao, async (req: Request, res: Respons
   // Os fatos do pacote vêm sempre do servidor (etapa 3); a tela manda só o texto do pedido.
   try { res.status(201).json(await pedirPensamento({ usuarioId: c.usuarioId, pedidoPor: c.pessoa, papel: c.papel, tipo: tipo as TipoPedido, pedido: String(req.body?.pedido ?? ''), origem: typeof req.body?.origem === 'string' ? req.body.origem : 'tela' })) }
   catch (e) { falha(res, e) }
+})
+
+// Pergunte ao ARIES: a resposta saiu pela regra e a pessoa pede que o ARIES pense (Ultron ou Claude, pela fila).
+// O pacote vem da própria conversa guardada no servidor: a pergunta, a resposta pela regra e os números
+// que ela mostrou (sem os de dinheiro).
+interface NumeroGuardado { nome?: string; unidade?: string; valor?: number | null; periodoTexto?: string; escopo?: string; faixa?: string | null; comparacao?: { valor?: number | null; variacao?: number | null } | null }
+router.post('/fila-pensamento/pergunte/:id', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  const conversa = await prisma.pergunteConversa.findFirst({ where: { id: String(req.params.id), usuarioId: c.usuarioId, pessoaId: pessoaDe(req).id } })
+  if (!conversa) { res.status(404).json({ error: 'Pergunta não encontrada' }); return }
+  const numeros = (Array.isArray(conversa.valores) ? conversa.valores as NumeroGuardado[] : [])
+    .filter(n => n && n.unidade !== 'BRL')
+    .map(n => ({ metrica: n.nome, unidade: n.unidade, numero: n.valor ?? null, anterior: n.comparacao?.valor ?? null, variacaoPct: n.comparacao?.variacao ?? null, periodo: n.periodoTexto, sobre: n.escopo, situacao: n.faixa ?? null }))
+  try {
+    res.status(201).json(await pedirPensamento({
+      usuarioId: c.usuarioId, pedidoPor: c.pessoa, papel: c.papel, tipo: 'PERGUNTA', origem: `pergunte:${conversa.id}`,
+      pedido: conversa.pergunta, numerosDe: conversa.criadoEm,
+      fatos: { pergunta: conversa.pergunta, respostaPelaRegra: conversa.resposta, naoSoube: conversa.naoSabe, numeros, consultas: conversa.consultas ?? [] },
+    }))
+  } catch (e) { falha(res, e) }
 })
 
 router.get('/fila-pensamento/minhas', ...baseSessao, async (req: Request, res: Response) => {

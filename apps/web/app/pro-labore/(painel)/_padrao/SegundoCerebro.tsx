@@ -352,16 +352,16 @@ function PesquisaPermanente({ aoPesquisar }: { aoPesquisar: () => void }) {
           <ul className="ar-ck-estados" aria-label="Evolução mês a mês">
             {d.meses.map(m => <li key={m.mes}><b>{m.taxaNaoSei === null ? '—' : `${m.taxaNaoSei}%`}</b><span>“não sei” em {m.mes.split('-').reverse().join('/')} · {m.erradas} errada(s) · {m.buscasVazias}/{m.buscas} buscas vazias</span></li>)}
           </ul>
-          <p className="ar-ck-vazio">Agente pesquisador: {d.agente.ligado ? `ligado · ${d.agente.semana} de ${d.agente.limiteSemana} pesquisas nesta semana` : d.agente.motivo}</p>
+          <p className="ar-ck-vazio" data-pesquisa-modo={d.agente.modo ?? 'IA'}>Agente pesquisador: {d.agente.modo === 'FILA' ? d.agente.motivo : d.agente.ligado ? `ligado · ${d.agente.semana} de ${d.agente.limiteSemana} pesquisas nesta semana` : d.agente.motivo}</p>
           {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
           {d.pauta.length === 0 ? <p className="ar-ck-vazio">Nenhuma lacuna medida nos últimos 30 dias.</p> : (
             <ul className="ar-ck-memoria" aria-label="Pauta de lacunas">
               {d.pauta.map(l => (
                 <li key={l.chave} data-lacuna={l.tipo} data-dourado={!!l.afirmacaoId || undefined}>
                   <i aria-hidden />
-                  <span><b>{l.termo}</b><small>{l.tipo === 'PESQUISA_EXTERNA' ? 'Pesquisa externa' : 'Dado interno (falta a fonte no sistema)'} · peso {l.peso} · {l.origens.join(', ')}{l.pesquisadaEm ? ' · já pesquisada' : ''}</small></span>
-                  {papel === 'DONO' && l.tipo === 'PESQUISA_EXTERNA' && !l.afirmacaoId && d.agente.ligado && (
-                    <span className="ar-ck-ficha-acoes"><button type="button" disabled={ocupado !== null} onClick={() => pesquisar(l.chave)} data-pesquisar>{ocupado === l.chave ? 'Pesquisando…' : 'Pesquisar agora'}</button></span>
+                  <span><b>{l.termo}</b><small>{l.tipo === 'PESQUISA_EXTERNA' ? 'Pesquisa externa' : 'Dado interno (falta a fonte no sistema)'} · peso {l.peso} · {l.origens.join(', ')}{l.pesquisadaEm ? ' · já pesquisada: a ficha espera a sua aprovação na memória' : ''}{l.naFila ? ` · na fila do ARIES até ${new Date(l.naFila.prazoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${l.naFila.atrasada ? ' (passou do prazo)' : ''}` : ''}</small></span>
+                  {papel === 'DONO' && l.tipo === 'PESQUISA_EXTERNA' && !l.afirmacaoId && !l.naFila && d.agente.ligado && (
+                    <span className="ar-ck-ficha-acoes"><button type="button" disabled={ocupado !== null} onClick={() => pesquisar(l.chave)} data-pesquisar>{ocupado === l.chave ? (d.agente.modo === 'FILA' ? 'Mandando…' : 'Pesquisando…') : d.agente.modo === 'FILA' ? 'Mandar para o ARIES pesquisar' : 'Pesquisar agora'}</button></span>
                   )}
                 </li>
               ))}

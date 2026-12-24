@@ -1042,6 +1042,8 @@ export const proLaboreApi = {
     reunioes: () => request<IntelReuniaoRegistro[]>('/pro-labore/intel/reunioes'),
     registrarReuniao: (data: { tipo: IntelTipoReuniao; titulo: string; notas?: string; acoesIds?: string[] }) => request<IntelReuniaoRegistro>('/pro-labore/intel/reunioes', { method: 'POST', body: JSON.stringify(data) }),
     leitura: (inicio?: string, fim?: string) => request<IntelLeitura>(`/pro-labore/intel/leitura${qpPeriodo(inicio, fim)}`, { method: 'POST' }),
+    leituraComentada: (inicio?: string, fim?: string) => request<{ mes: string; prazoTexto: string; comentada: PedidoPensamento | null; pedido: PedidoPensamento | null }>(`/pro-labore/intel/leitura/comentada${qpPeriodo(inicio, fim)}`),
+    pensarLeitura: (inicio?: string, fim?: string) => request<PedidoPensamento>(`/pro-labore/intel/leitura/pensar${qpPeriodo(inicio, fim)}`, { method: 'POST' }),
   },
   // Copiloto Comercial: `pessoa` só vale para o dono (EQUIPE ou um vendedor).
   // Selos do menu lateral numa chamada só (ao vivo, pedidos, follows do dia, avisos do Instagram).
@@ -4519,9 +4521,19 @@ export interface NucleoCerebro {
   vendedores: Array<{ id: string; nome: string }>
 }
 export interface PesquisaCerebro {
-  agente: { ligado: boolean; motivo: string | null; semana: number; limiteSemana: number }
+  agente: { ligado: boolean; modo?: 'IA' | 'FILA' | 'DESLIGADA'; motivo: string | null; semana: number; limiteSemana: number; iaPaga?: string | null }
   meses: Array<{ mes: string; perguntas: number; naoSei: number; taxaNaoSei: number | null; erradas: number; buscas: number; buscasVazias: number }>
-  pauta: Array<{ termo: string; chave: string; peso: number; vezes: number; origens: string[]; tipo: 'PESQUISA_EXTERNA' | 'DADO_INTERNO'; pesquisadaEm: string | null; afirmacaoId: string | null }>
+  pauta: Array<{ termo: string; chave: string; peso: number; vezes: number; origens: string[]; tipo: 'PESQUISA_EXTERNA' | 'DADO_INTERNO'; pesquisadaEm: string | null; afirmacaoId: string | null; naFila?: PedidoPensamento | null }>
+}
+/** Fila de pensamento (IA sem custo novo): pedido que o Ultron ou o Claude respondem pelo canal. */
+export interface PedidoPensamento {
+  id: string; tipo: 'PERGUNTA' | 'LEITURA' | 'LACUNA'; pedido: string; situacao: 'ABERTA' | 'EM_ANDAMENTO' | 'RESPONDIDA' | 'EXPIRADA'; origem: string | null
+  criadoEm: string; numerosDe: string; prazoEm: string; expiraEm: string; prazoTexto: string | null; atrasada: boolean
+  resposta: string | null; respondidoPor: 'ULTRON' | 'CLAUDE' | null; respondidoEm: string | null; repetido?: boolean
+}
+export const filaPensamentoApi = {
+  pensarPergunta: (id: string) => request<PedidoPensamento>(`/pro-labore/fila-pensamento/pergunte/${encodeURIComponent(id)}`, { method: 'POST', body: '{}' }),
+  minhas: () => request<{ itens: PedidoPensamento[] }>('/pro-labore/fila-pensamento/minhas'),
 }
 export interface Nucleo02Cerebro {
   chaveGeral: 'LIGADA' | 'DESLIGADA'
@@ -4574,7 +4586,7 @@ export const cerebroApi = {
   concluirExperimento02: (id: string, decisao: 'DISTRIBUIR' | 'REVERTER') => request<unknown>(`/pro-labore/cerebro/nucleo02/experimentos/${encodeURIComponent(id)}/concluir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   reverterPacote02: () => request<unknown>('/pro-labore/cerebro/nucleo02/pacotes/reverter', { method: 'POST', body: '{}' }),
   pesquisa: () => request<PesquisaCerebro>('/pro-labore/cerebro/pesquisa'),
-  pesquisar: (chave: string) => request<AfirmacaoCerebro>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
+  pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
   gerarPacote: () => request<{ id: string }>('/pro-labore/cerebro/nucleo/pacotes', { method: 'POST', body: JSON.stringify({ criterio: 'SEM_BAIXO_DESEMPENHO' }) }),
   iniciarExperimento: (dados: { pacoteId: string; grupo: string[]; dias: number }) => request<{ id: string }>('/pro-labore/cerebro/nucleo/experimentos', { method: 'POST', body: JSON.stringify(dados) }),

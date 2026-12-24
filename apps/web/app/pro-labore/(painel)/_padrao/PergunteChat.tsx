@@ -8,7 +8,7 @@
 // (números do dicionário com período, comparação e link para a tela).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { telasApi, type RespostaAries } from '@/lib/proLaboreApi'
+import { filaPensamentoApi, telasApi, type PedidoPensamento, type RespostaAries } from '@/lib/proLaboreApi'
 import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { StatusChip, useTelas } from './Padrao'
 import { EsferaAries } from './EsferaAries'
@@ -45,6 +45,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
     <div data-pergunte>
       <CockpitAries saudacao={`${ola}${primeiroNome ? `, ${primeiroNome}` : ''}`} perguntar={q => void perguntar(q)} carregando={carregando} />
       {erro && <p className="pl-hint" role="alert" style={{ textAlign: 'center' }}>{erro}</p>}
+      <PedidosAoAries />
     </div>
   )
   return (
@@ -62,6 +63,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
           ))}
         </div>
       )}
+      <PedidosAoAries />
       {conversa.map(r => <Resposta key={r.id} r={r} compacto={compacto} />)}
       {carregando && <div className="ar-pg-pensando" data-pensando><EsferaAries tamanho={56} pensando /><p className="pl-hint" style={{ margin: 0 }}>O ARIES está pensando e consultando o que precisa…</p></div>}
       {erro && <p className="pl-hint" role="alert">{erro}</p>}
@@ -93,7 +95,8 @@ function Resposta({ r, compacto }: { r: RespostaAries; compacto?: boolean }) {
       <div className="ar-pergunte-bolha" data-resposta={r.naoSabe ? 'nao-sabe' : 'numeros'}>
         <div style={{ fontSize: '.72rem', color: 'var(--pl-ink-muted)', marginBottom: 4 }}>ARIES</div>
         <TextoAries texto={r.resposta} />
-        {r.semIa && <div className="pl-hint" style={{ marginTop: 6 }} data-sem-ia>Respondido sem a IA: {r.semIa}. Os detalhes ficam na Saúde da Central.</div>}
+        {r.semIa && <div className="pl-hint" style={{ marginTop: 6 }} data-sem-ia>Respondido pelas regras, sem a IA paga. Os detalhes ficam na Saúde da Central.</div>}
+        {!r.usouIa && <PensarAries id={r.id} />}
         {!!r.origens?.length && (
           <div className="ar-pergunte-origens" data-origens>
             {r.origens.map(o => (
@@ -138,6 +141,70 @@ function Resposta({ r, compacto }: { r: RespostaAries; compacto?: boolean }) {
         </div>
       </div>
     </>
+  )
+}
+
+const QUEM: Record<string, string> = { ULTRON: 'Ultron', CLAUDE: 'Claude' }
+const dataHora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+function situacaoTexto(p: PedidoPensamento): string {
+  if (p.situacao === 'RESPONDIDA') return `Respondido por ${QUEM[p.respondidoPor ?? ''] ?? 'ARIES'} em ${dataHora(p.respondidoEm!)} · números de ${dataHora(p.numerosDe)}`
+  if (p.situacao === 'EXPIRADA') return 'Ninguém conseguiu pensar a tempo. Vale a resposta pelas regras; se quiser, pergunte de novo.'
+  return `${p.situacao === 'EM_ANDAMENTO' ? `${QUEM[p.respondidoPor ?? ''] ?? 'O ARIES'} está pensando` : 'Na fila do ARIES'} · resposta ${p.prazoTexto ?? 'em breve'}${p.atrasada ? ' · passou do prazo, ainda na fila' : ''}`
+}
+
+/**
+ * IA sem custo novo: a resposta saiu pelas regras na hora; a pessoa pode mandar a pergunta para o ARIES
+ * pensar (Ultron ou Claude, pela fila, sem API paga). O prazo é dito antes; a resposta chega nesta tela.
+ */
+function PensarAries({ id }: { id: string }) {
+  const { registrarAcao } = useTelas()
+  const [pedido, setPedido] = useState<PedidoPensamento | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  async function pensar() {
+    setOcupado(true); setMsg(null)
+    try { setPedido(await filaPensamentoApi.pensarPergunta(id)); registrarAcao('pergunte:mandar-pensar') } catch (e) { setMsg(e instanceof Error ? e.message : 'Não foi possível mandar agora') } finally { setOcupado(false) }
+  }
+  async function atualizar() {
+    try { const r = await filaPensamentoApi.minhas(); const p = r.itens.find(i => i.id === pedido?.id); if (p) setPedido(p) } catch { /* segue com o que tem */ }
+  }
+  if (!pedido) return (
+    <div style={{ marginTop: 8 }} data-pensar>
+      <button type="button" className="pl-btn" onClick={() => void pensar()} disabled={ocupado} data-mandar-pensar>{ocupado ? 'Mandando…' : 'Mandar para o ARIES pensar'}</button>
+      <span className="pl-hint" style={{ marginLeft: 8 }}>Uma resposta mais pensada, em até 4 horas (fora do horário pode passar disso).</span>
+      {msg && <p className="pl-hint" role="alert">{msg}</p>}
+    </div>
+  )
+  return (
+    <div className="pl-hint" style={{ marginTop: 8 }} data-pedido-pensar={pedido.situacao} role="status">
+      {situacaoTexto(pedido)}
+      {pedido.situacao === 'RESPONDIDA' && pedido.resposta && <div style={{ marginTop: 6, color: 'var(--pl-ink)' }}><TextoAries texto={pedido.resposta} /></div>}
+      {(pedido.situacao === 'ABERTA' || pedido.situacao === 'EM_ANDAMENTO') && <> · <button type="button" className="pl-link-action" onClick={() => void atualizar()} data-atualizar-pedido>Ver se já respondeu</button></>}
+    </div>
+  )
+}
+
+/** Pedidos de pergunta que a pessoa mandou para o ARIES pensar (as respostas chegam aqui depois). */
+function PedidosAoAries() {
+  const [itens, setItens] = useState<PedidoPensamento[] | null>(null)
+  useEffect(() => {
+    let vivo = true
+    filaPensamentoApi.minhas().then(r => { if (vivo) setItens(r.itens.filter(i => i.tipo === 'PERGUNTA').slice(0, 5)) }).catch(() => { if (vivo) setItens([]) })
+    return () => { vivo = false }
+  }, [])
+  if (!itens?.length) return null
+  const respondidas = itens.filter(i => i.situacao === 'RESPONDIDA').length
+  return (
+    <details className="ar-pergunte-bolha" style={{ marginBottom: 10 }} data-pedidos-aries>
+      <summary style={{ cursor: 'pointer' }}>Perguntas que você mandou o ARIES pensar · {respondidas} respondida(s)</summary>
+      {itens.map(p => (
+        <div key={p.id} style={{ marginTop: 8, borderTop: '1px solid var(--pl-border)', paddingTop: 8 }} data-pedido-aries={p.situacao}>
+          <b>{p.pedido}</b>
+          <div className="pl-hint">{situacaoTexto(p)}</div>
+          {p.situacao === 'RESPONDIDA' && p.resposta && <TextoAries texto={p.resposta} />}
+        </div>
+      ))}
+    </details>
   )
 }
 

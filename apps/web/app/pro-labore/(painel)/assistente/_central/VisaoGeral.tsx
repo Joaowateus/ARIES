@@ -2,8 +2,8 @@
 
 // Bloco 1 — Resumo executivo: onde a operação está frente à meta, o que mais
 // ameaça o mês, de onde vem cada número e o que está em andamento.
-import { useState } from 'react'
-import { proLaboreApi, type IntelCentral, type IntelFonte, type IntelLeitura } from '@/lib/proLaboreApi'
+import { useEffect, useState } from 'react'
+import { proLaboreApi, type IntelCentral, type IntelFonte, type IntelLeitura, type PedidoPensamento } from '@/lib/proLaboreApi'
 import type { AbaCentral } from './Central'
 import { LeadsPorDia, VendasAcumuladas } from './Graficos'
 import { DEPARTAMENTO, SEVERIDADE, STATUS_ACAO, brl, dataBR, dataHoraBR, num, pct, periodoDoMes } from './fmt'
@@ -51,7 +51,7 @@ export function VisaoGeral({ d, mes, irPara }: { d: IntelCentral; mes: string; i
         <div className="ic-cab">
           <div>
             <h2>Leitura executiva</h2>
-            <p className="ic-sub">A IA só interpreta os números já calculados abaixo: cada número que ela escreve é conferido com os dados e ela nunca recebe valores em reais. Se algo não bater, vale a leitura montada pelas regras.</p>
+            <p className="ic-sub">A leitura do dia sai pelas regras, na hora, com os números calculados abaixo. A leitura comentada é o ARIES (Ultron ou Claude, sem IA paga) comentando os mesmos números: cada número dela é conferido com os dados e nenhum valor em reais sai do sistema.</p>
           </div>
           <button type="button" className="pl-btn pl-btn-primary ic-btn-p" onClick={ler} disabled={lendo}>{lendo ? 'Lendo os números…' : leituraAtual ? 'Gerar de novo' : 'Gerar leitura do dia'}</button>
         </div>
@@ -66,6 +66,7 @@ export function VisaoGeral({ d, mes, irPara }: { d: IntelCentral; mes: string; i
             </div>
           </div>
         ) : <p className="ic-legenda">Clique para gerar a leitura do mês selecionado.</p>}
+        <LeituraComentada mes={mes} />
       </section>
 
       <div className="ic-kpis">
@@ -162,5 +163,43 @@ export function VisaoGeral({ d, mes, irPara }: { d: IntelCentral; mes: string; i
         </section>
       )}
     </>
+  )
+}
+
+const QUEM: Record<string, string> = { ULTRON: 'Ultron', CLAUDE: 'Claude' }
+
+/** Leitura comentada pelo ARIES (fila de pensamento): datada, com de quando são os números, e o pedido em aberto. */
+function LeituraComentada({ mes }: { mes: string }) {
+  const [d, setD] = useState<{ mes: string; prazoTexto: string; comentada: PedidoPensamento | null; pedido: PedidoPensamento | null } | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    const { inicio, fim } = periodoDoMes(mes)
+    proLaboreApi.intel.leituraComentada(inicio, fim).then(r => { if (vivo) setD(r) }).catch(e => { if (vivo) setErro((e as Error).message) })
+    return () => { vivo = false }
+  }, [mes, versao])
+  async function pedir() {
+    setOcupado(true); setErro('')
+    try { const { inicio, fim } = periodoDoMes(mes); await proLaboreApi.intel.pensarLeitura(inicio, fim); setVersao(v => v + 1) } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
+  }
+  const c = d?.comentada ?? null
+  const p = d?.pedido ?? null
+  return (
+    <div style={{ marginTop: 14, borderTop: '1px solid var(--pl-border)', paddingTop: 12 }} data-leitura-comentada>
+      <div className="ic-cab">
+        <div><h3>Leitura comentada pelo ARIES</h3><p className="ic-sub">Pedido na fila de pensamento: resposta {d?.prazoTexto ?? 'até 1 dia'}. Enquanto isso, vale a leitura pelas regras.</p></div>
+        {!p && <button type="button" className="pl-btn ic-btn-p" onClick={() => void pedir()} disabled={ocupado || d === null} data-pedir-leitura>{ocupado ? 'Pedindo…' : c ? 'Pedir comentário novo' : 'Pedir leitura comentada'}</button>}
+      </div>
+      {erro && <div className="pl-alert pl-alert-error">{erro}</div>}
+      {p && <p className="ic-legenda" role="status" data-leitura-pedido={p.situacao}>{p.situacao === 'EM_ANDAMENTO' ? 'O ARIES está comentando os números' : 'Na fila do ARIES'} · pedido em {dataHoraBR(p.criadoEm)} · prazo {dataHoraBR(p.prazoEm)}{p.atrasada ? ' · passou do prazo, ainda na fila' : ''}</p>}
+      {c ? (
+        <div data-leitura-respondida>
+          <p className="ic-legenda" style={{ margin: '0 0 6px', fontWeight: 600 }}>Comentada por {QUEM[c.respondidoPor ?? ''] ?? 'ARIES'} em {dataHoraBR(c.respondidoEm!)} · números de {dataHoraBR(c.numerosDe)}</p>
+          <p className="ic-bloco-texto" style={{ fontSize: 14.5, whiteSpace: 'pre-line' }}>{c.resposta}</p>
+        </div>
+      ) : !p && d !== null && <p className="ic-legenda">Nenhuma leitura comentada deste mês ainda.</p>}
+    </div>
   )
 }
