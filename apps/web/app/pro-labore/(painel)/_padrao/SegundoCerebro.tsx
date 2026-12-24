@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -554,6 +554,104 @@ function Nucleo04() {
   )
 }
 
+const LEITURA_DETECTOR: Record<string, string> = { RUIDOSO: 'ruidoso (muito alarme fraco)', VALIOSO: 'valioso', NORMAL: 'normal', POUCO_VOLUME: 'pouco volume' }
+/**
+ * Núcleo 05 · Gestão & Performance (Fase 7): qualidade das recomendações por detector; calibragem dos ruidosos
+ * (volume mínimo × 1,5) aplicada só pelo dono, com histórico de parâmetro, antes × depois e reversão exata.
+ */
+function Nucleo05() {
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const [n, setN] = useState<Nucleo05Cerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    if (papel !== 'DONO' && papel !== 'SUPERVISOR') return
+    let vivo = true
+    cerebroApi.nucleo05().then(r => { if (vivo) setN(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [papel, versao])
+  if (papel !== 'DONO' && papel !== 'SUPERVISOR') return null
+  const dono = papel === 'DONO'
+  async function agir(f: () => Promise<unknown>) {
+    setOcupado(true); setErro(null)
+    try { await f(); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(false) }
+  }
+  const rascunho = n?.pacotes.find(p => p.estado === 'RASCUNHO')
+  const reprovado = n?.pacotes[0]?.estado === 'REPROVADO' ? n.pacotes[0] : null
+  const rodando = n?.experimentos.find(e => e.estado === 'RODANDO')
+  const taxa = (v: number | null) => (v === null ? '—' : `${v}%`)
+  return (
+    <section aria-label="Núcleo 05 Gestão e Performance" data-nucleo05>
+      <h3>Núcleo 05 · Gestão &amp; Performance <small>qualidade das recomendações por detector · calibrar só com a sua decisão, com histórico e volta exata</small></h3>
+      {n === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o núcleo agora.' : 'Lendo…'}</p> : (
+        <>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          <ul className="ar-ck-memoria" aria-label="Fichas dos agentes do núcleo 05">
+            {n.agentes.map(a => (
+              <li key={a.chave} data-agente={a.chave}>
+                <i aria-hidden />
+                <details>
+                  <summary><b>{a.nome}</b><small>{a.tipo === 'EXECUTOR' ? 'Executor' : 'Analista'} · {a.departamento} · autonomia {a.autonomia} · ficha v{a.versao}</small></summary>
+                  <p className="ar-ck-ficha-texto">{`Objetivo: ${a.ficha.objetivo}\nIndicadores: ${a.ficha.indicadores.join('; ')}\nLimites: ${a.ficha.limites.join('; ')}${a.ficha.notaAutonomia ? `\n${a.ficha.notaAutonomia}` : ''}`}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <h4>Recomendações por detector · últimos 90 dias</h4>
+          {n.qualidade.length === 0 ? <p className="ar-ck-vazio">Nenhuma recomendação nos últimos 90 dias.</p> : (
+            <ul className="ar-ck-memoria" aria-label="Qualidade por detector">
+              {n.qualidade.map(q => (
+                <li key={q.chave} data-leitura={q.leitura} data-dourado={q.leitura === 'VALIOSO' || undefined}>
+                  <i aria-hidden />
+                  <span><b>{q.nome} · {taxa(q.aproveitamento)} aproveitadas</b><small>{LEITURA_DETECTOR[q.leitura]} · {q.geradas} geradas · {q.descartadas} descartadas · {q.naoPertinentes} não pertinentes · exige {q.volumeMinimo ?? '—'} casos{q.ajusteMensalPendente ? ' · ajuste mensal pendente' : ''}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {n.efeitoAjustesMensais.length > 0 && (
+            <>
+              <h4>Efeito dos ajustes mensais que você aprovou</h4>
+              <ul className="ar-ck-memoria" aria-label="Efeito dos ajustes mensais">
+                {n.efeitoAjustesMensais.map(a => <li key={`${a.chave}-${a.mes}`}><i aria-hidden /><span><b>{a.nome} · {String(a.de)} → {String(a.para)} casos ({a.mes})</b><small>aproveitamento antes {taxa(a.resultado.antes.taxa)} × depois {taxa(a.resultado.depois.taxa)} · {NOME_VEREDITO[a.resultado.veredito] ?? a.resultado.veredito}</small></span></li>)}
+              </ul>
+            </>
+          )}
+          {reprovado && <p className="ar-ck-vazio">Última calibragem reprovada nos testes fixos: {reprovado.testes?.motivos.join('; ')}</p>}
+          {dono && !rascunho && !rodando && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.gerarCalibragem05())} data-gerar-calibragem05>Gerar calibragem</button>}
+          {rascunho && !rodando && (
+            <div className="ar-ck-ensino-resultado" data-calibragem05>
+              <p><b>Calibragem v{rascunho.versao} · testes fixos ok</b><small>{rascunho.criterio}</small></p>
+              <ol className="ar-ck-diretrizes">{rascunho.itens.map(i => <li key={i.chave}>{i.nome}: exigir {i.volumeNovo} casos (hoje {i.volumeAtual}) — {i.motivo}</li>)}</ol>
+              {(rascunho.testes?.foraDoLimite ?? 0) > 0 && <p className="ar-ck-vazio">Mais {rascunho.testes!.foraDoLimite} detector(es) ruidoso(s) ficam para a próxima (até 3 por vez).</p>}
+              {dono && <button type="button" className="ar-ck-botao" disabled={ocupado} onClick={() => agir(() => cerebroApi.aplicarCalibragem05(rascunho.id, 30))} data-aplicar05>Aplicar e medir por 30 dias</button>}
+            </div>
+          )}
+          {rodando && (
+            <div className="ar-ck-ensino-resultado" data-medicao05>
+              <p><b>Medindo a calibragem</b><small>{rodando.hipotese} · até {new Date(rodando.fimPrevisto).toLocaleDateString('pt-BR')}</small></p>
+              {rodando.resultado && <p className="ar-ck-vazio">Aproveitamento: antes {taxa(rodando.resultado.antes.taxa)} ({rodando.resultado.antes.fechadas}) × depois {taxa(rodando.resultado.depois.taxa)} ({rodando.resultado.depois.fechadas}) · {NOME_VEREDITO[rodando.resultado.veredito] ?? rodando.resultado.veredito}{rodando.resultado.veredito === 'INCONCLUSIVO' ? ` — precisa de ${rodando.resultado.minimos.dias} dias e ${rodando.resultado.minimos.recomendacoes} recomendações tratadas de cada lado` : ''}</p>}
+              {dono && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluir05(rodando.id, 'MANTER'))} data-aprovar data-manter05>Manter</button>
+                  <button type="button" disabled={ocupado} onClick={() => agir(() => cerebroApi.concluir05(rodando.id, 'REVERTER'))} data-reverter05>Reverter (volta exata)</button>
+                </span>
+              )}
+            </div>
+          )}
+          {n.pacotes.length > 0 && (
+            <details className="ar-ck-historico">
+              <summary>Histórico das calibragens ({n.pacotes.length})</summary>
+              <ul>{n.pacotes.map(p => <li key={p.id}><b>v{p.versao} · {NOME_PACOTE[p.estado] ?? p.estado}</b><small>{p.historico.map(h => h.estado.toLowerCase().replace(/_/g, ' ')).join(' → ')}</small></li>)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Memória única no painel do centro: quantas afirmações em cada estado e as mais recentes, com tipo e confiança. */
 function MemoriaUnica() {
   const [m, setM] = useState<MemoriaCerebro | null>(null)
@@ -840,6 +938,8 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
       <Nucleo02 />
 
       <Nucleo04 />
+
+      <Nucleo05 />
 
       <section aria-label="Memória compartilhada">
         <h3>Memória compartilhada <small>branco aguarda aprovação · dourado é verdade aprovada</small></h3>
