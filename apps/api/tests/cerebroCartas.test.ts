@@ -129,7 +129,8 @@ test('se o norte deixa de ser verdade no meio da conversa, a melhoria não entra
   const ramo = await prisma.cerebroAfirmacao.findFirstOrThrow({ where: { usuarioId: loja.id, origemId: { startsWith: 'ramo-m04' } } })
   const p = await agente('POST', '/consensos', { agente: 'CLAUDE', acao: 'ENTRAR_RAMIFICACAO', afirmacaoId: ramo.id, ...BASE, norte: 'carta-dep-oferta', comoServe: 'A ramificação de ofertas responde ao aceite por oferta da carta.' })
   assert.equal(p.status, 201)
-  assert.equal((await agente('POST', `/consensos/${pd.corpo.id}/reverter`, { agente: 'ULTRON', motivo: 'A carta da Oferta precisa de revisão com o João.' })).status, 200)
+  // Etapa 5: logo depois de aplicar, só o João reverte (o agente não tem cálculo ainda).
+  assert.equal((await pessoa('POST', `/cerebro/autonomia/${pd.corpo.id}/reverter`, { motivo: 'A carta da Oferta precisa de revisão com o João.' })).status, 200)
   const r = await sim(p.corpo.id, 'ULTRON')
   assert.equal(r.status, 409); assert.match(r.corpo.error, /ainda não é verdade/)
   assert.equal((await prisma.cerebroConsenso.findUniqueOrThrow({ where: { id: p.corpo.id } })).estado, 'ABERTO', 'nada mudou')

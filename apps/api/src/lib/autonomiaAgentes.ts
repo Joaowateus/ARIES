@@ -10,10 +10,12 @@
 // A regra é do servidor: ação que não está no catálogo cai na faixa do João (fecha por padrão). Nenhuma rota de
 // agente apaga, gasta, manda mensagem ou fala por alguém; o consenso só muda o estado de uma ficha do cérebro,
 // sempre com versão, e a reversão volta exatamente ao estado anterior.
+import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro, FONTES } from './cerebroMemoria'
 import type { Agente } from './filaPensamento'
 import { cartas, ehCarta, norteSugerido } from './cerebroCartas'
+import { calcularCompensou, exigirMetricaDeEfeito, metricasDeEfeito, type Calculo } from './cerebroCompensou'
 
 export const FAIXAS = ['LIVRE', 'CONSENSO', 'JOAO'] as const
 export type Faixa = (typeof FAIXAS)[number]
@@ -96,9 +98,11 @@ export async function proporConsenso(agente: Agente, corpo: Record<string, unkno
     comoServe = texto(corpo.comoServe, 'comoServe', 'O "como serve" (como a melhoria serve a carta)')
   }
   if (norte) await exigirNorteVerdade(a.usuarioId, norte)
+  // Etapa 5: a métrica que vai dizer se a melhoria compensou (opcional na proposta; sem ela, a reversão pede uma).
+  const metricaEfeito = typeof corpo.metricaEfeito === 'string' && corpo.metricaEfeito.trim() ? exigirMetricaDeEfeito(corpo.metricaEfeito).chave : null
   const c = await prisma.cerebroConsenso.create({
     data: {
-      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente, norte, comoServe,
+      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente, norte, comoServe, metricaEfeito,
       proposta: texto(corpo.proposta, 'proposta', 'A proposta'), prova: texto(corpo.prova, 'prova', 'A prova'),
       teste: texto(corpo.teste, 'teste', 'O teste'), reversao: texto(corpo.reversao, 'reversao', 'A reversão'),
       [campoPos(agente)]: 'CONCORDA', [campoMot(agente)]: 'Proposto por este agente.',
@@ -162,18 +166,49 @@ async function aplicar(id: string, extra: Record<string, unknown>, por: 'CONSENS
 }
 
 /** Reverter: volta a ficha exatamente ao estado anterior, com versão. O João pode sempre; os agentes, com motivo. */
-export async function reverterConsenso(id: string, quem: string, usuarioId: string | null, motivoTxt: unknown, agora = new Date()) {
-  const motivo = texto(motivoTxt, 'motivo', 'O motivo da reversão')
+/**
+ * Reversão de um consenso aplicado (Etapa 5): só com cálculo de que valeu a pena.
+ * - Agente: precisa da métrica de efeito (a declarada na proposta ou uma no corpo) e de um cálculo antes × depois
+ *   que diga que NÃO compensou (piorou ou ficou igual). Se compensou, se é cedo ou se falta número: 409, só o João.
+ * - Dono (João): palavra final, reverte sempre; se houver métrica, o cálculo fica registrado junto.
+ */
+export async function reverterConsenso(id: string, quem: { tipo: 'AGENTE' | 'DONO'; nome: string }, usuarioId: string | null, corpo: { motivo?: unknown; metrica?: unknown }, agora = new Date()) {
+  const motivo = texto(corpo.motivo, 'motivo', 'O motivo da reversão')
+  const atual = await prisma.cerebroConsenso.findUnique({ where: { id } })
+  if (!atual || (usuarioId && atual.usuarioId !== usuarioId)) throw new ErroCerebro(404, 'Consenso não encontrado')
+  if (atual.estado !== 'APLICADO') throw new ErroCerebro(409, 'Só o que foi aplicado pode ser revertido.')
+  const metrica = (typeof corpo.metrica === 'string' && corpo.metrica.trim()) ? corpo.metrica.trim() : atual.metricaEfeito
+  let calculo: Calculo | null = null
+  if (quem.tipo === 'AGENTE') {
+    if (atual.metricaEfeito && typeof corpo.metrica === 'string' && corpo.metrica.trim() && corpo.metrica.trim() !== atual.metricaEfeito) {
+      throw new ErroCerebro(409, `A métrica de efeito declarada na proposta é ${atual.metricaEfeito}: o agente não troca de métrica para reverter. Outra métrica, só o João.`)
+    }
+    if (!metrica) throw new ErroCerebro(400, 'Reversão só com cálculo: diga a métrica de efeito (metrica) para comparar antes × depois.')
+    calculo = await calcularCompensou(atual.usuarioId, metrica, atual.aplicadoEm ?? atual.atualizadoEm, agora)
+    if (!calculo.agentePodeReverter) throw new ErroCerebro(409, calculo.explicacao)
+  } else if (metrica) {
+    calculo = await calcularCompensou(atual.usuarioId, metrica, atual.aplicadoEm ?? atual.atualizadoEm, agora)
+  }
   return prisma.$transaction(async tx => {
     const c = await tx.cerebroConsenso.findUnique({ where: { id } })
-    if (!c || (usuarioId && c.usuarioId !== usuarioId)) throw new ErroCerebro(404, 'Consenso não encontrado')
-    if (c.estado !== 'APLICADO') throw new ErroCerebro(409, 'Só o que foi aplicado pode ser revertido.')
+    if (!c || c.estado !== 'APLICADO') throw new ErroCerebro(409, 'Só o que foi aplicado pode ser revertido.')
     const a = (await tx.cerebroAfirmacao.findUnique({ where: { id: c.afirmacaoId } }))!
     const versao = a.versao + 1, estado = c.estadoAnterior ?? 'RECEBIDA'
-    await tx.cerebroAfirmacao.update({ where: { id: a.id }, data: { estado, confianca: 0.4, confiancaMotivo: `Revertida por ${quem} em ${dataBR(agora)}: ${motivo.slice(0, 300)}`, aprovadoPor: null, aprovadoEm: null, versao } })
-    await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: a.id, usuarioId: a.usuarioId, versao, enunciado: a.enunciado, explicacao: a.explicacao, tipo: a.tipo, estado, confianca: 0.4, motivo: `Reversão do consenso ${c.id} por ${quem}: ${motivo.slice(0, 400)}` } })
-    return vistaConsenso(await tx.cerebroConsenso.update({ where: { id }, data: { estado: 'REVERTIDO', revertidoEm: agora, revertidoPor: quem, motivoReversao: motivo, relatorioLidoEm: null } }))
+    const nota = `${motivo}${calculo ? ` · Cálculo: ${calculo.explicacao}` : ''}`
+    await tx.cerebroAfirmacao.update({ where: { id: a.id }, data: { estado, confianca: 0.4, confiancaMotivo: `Revertida por ${quem.nome} em ${dataBR(agora)}: ${nota.slice(0, 300)}`, aprovadoPor: null, aprovadoEm: null, versao } })
+    await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: a.id, usuarioId: a.usuarioId, versao, enunciado: a.enunciado, explicacao: a.explicacao, tipo: a.tipo, estado, confianca: 0.4, motivo: `Reversão do consenso ${c.id} por ${quem.nome}: ${nota.slice(0, 600)}` } })
+    return vistaConsenso(await tx.cerebroConsenso.update({ where: { id }, data: { estado: 'REVERTIDO', revertidoEm: agora, revertidoPor: quem.nome, motivoReversao: motivo, relatorioLidoEm: null, calculoReversao: calculo ? (calculo as unknown as Prisma.InputJsonValue) : Prisma.DbNull } }))
   })
+}
+
+/** Para os agentes: o cálculo antes × depois de um consenso aplicado, sem reverter (cruzar número é livre). */
+export async function previaCompensou(id: string, metrica: unknown, agora = new Date()) {
+  const c = await prisma.cerebroConsenso.findUnique({ where: { id } })
+  if (!c) throw new ErroCerebro(404, 'Consenso não encontrado')
+  if (!c.aplicadoEm) throw new ErroCerebro(409, 'Este consenso não foi aplicado: não há antes × depois.')
+  const m = (typeof metrica === 'string' && metrica.trim()) ? metrica.trim() : c.metricaEfeito
+  if (!m) throw new ErroCerebro(400, 'Diga a métrica de efeito (metrica).')
+  return calcularCompensou(c.usuarioId, m, c.aplicadoEm, agora)
 }
 
 /** Palavra final do João numa divergência. */
@@ -189,12 +224,15 @@ export async function desempatar(usuarioId: string, papel: string, _pessoa: stri
   throw new ErroCerebro(400, 'decisao deve ser APROVAR ou REJEITAR')
 }
 
+/** Reversões do dono gravadas antes de 25/12 traziam o código da sessão ("EQUIPE (dono)"): na leitura, é o João. O dado gravado não muda. */
+export const quemReverteu = (r: string | null) => (r && /\(dono\)$/.test(r) ? 'João' : r)
+
 type LinhaConsenso = Awaited<ReturnType<typeof prisma.cerebroConsenso.findUnique>> & {}
 export function vistaConsenso(c: LinhaConsenso) {
   const { usuarioId: _u, ...resto } = c
   const falta = c.estado === 'ABERTO' ? ([['ULTRON', c.posicaoUltron], ['CLAUDE', c.posicaoClaude]] as const).filter(([, p]) => !p).map(([a]) => a) : []
   const carta = c.norte ? cartas().find(x => x.chave === c.norte) : null
-  return { ...resto, faixa: faixaDaAcao(c.acao), faltaPosicaoDe: falta, norteNome: carta?.nome ?? c.norte ?? null }
+  return { ...resto, revertidoPor: quemReverteu(c.revertidoPor), faixa: faixaDaAcao(c.acao), faltaPosicaoDe: falta, norteNome: carta?.nome ?? c.norte ?? null }
 }
 
 /** Para os agentes (chave de serviço): consensos em aberto de todas as contas, com a ficha. */
@@ -213,6 +251,8 @@ export async function relatorioAutonomia(usuarioId: string, papel: string) {
   const conta = (e: string) => itens.filter(i => i.estado === e).length
   return {
     faixas: FAIXAS.map(f => ({ faixa: f, acoes: ACOES_AGENTE.filter(a => a.faixa === f) })),
+    // Etapa 5: métricas que o João pode usar para registrar o cálculo de uma reversão.
+    metricasEfeito: metricasDeEfeito(),
     resumo: { aplicados: conta('APLICADO'), divergentes: conta('DIVERGENTE'), abertos: conta('ABERTO'), revertidos: conta('REVERTIDO'), rejeitados: conta('REJEITADO'), naoLidos: itens.filter(i => !i.relatorioLidoEm && ['APLICADO', 'REVERTIDO'].includes(i.estado)).length },
     itens: vistos,
   }

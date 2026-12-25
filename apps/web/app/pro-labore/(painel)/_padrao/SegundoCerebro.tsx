@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type MetasCerebro, type MetaCerebro, type QuestionamentosCerebro, type QuestionamentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type RelatoriosUltron, type MetasCerebro, type MetaCerebro, type QuestionamentosCerebro, type QuestionamentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -438,12 +438,65 @@ const nomeAgente = (a: string | null) => (a === 'ULTRON' ? 'Ultron' : a === 'CLA
 
 // Autonomia dos agentes (Etapa 1): o que Ultron e Claude fizeram por consenso chega aqui como relatório.
 // Você dá a palavra final quando eles divergem e pode reverter qualquer consenso (volta ao estado anterior).
+const NOME_TIPO_ITEM: Record<string, string> = {
+  CONSENSO_APLICADO: 'Melhoria aplicada', CONSENSO_REVERTIDO: 'Melhoria revertida', META_ATIVA: 'Meta que entrou', META_NAO_FECHA: 'Meta que não fechou',
+  QUESTIONAMENTO_ACORDO: 'Acordo entre departamentos', QUESTIONAMENTO_NAO_FECHA: 'Número que não fechou', QUESTIONAMENTO_DECIDIDO: 'Você decidiu',
+}
+const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
+
+// Relatório dos agentes que passa pelo Ultron (Etapa 5): o servidor junta o que os agentes fizeram, o Ultron explica
+// cada item e envia; aqui o João lê o relatório já explicado.
+function RelatorioDoUltron() {
+  const [d, setD] = useState<RelatoriosUltron | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
+  const [aberto, setAberto] = useState<boolean | null>(null)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.relatoriosUltron().then(r => { if (vivo) { setD(r); setAberto(a => a ?? r.naoLidos > 0) } }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [versao])
+  if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo o relatório do Ultron…</p>
+  async function lido(id: string) {
+    setOcupado(id)
+    try { await cerebroApi.relatorioUltronLido(id); setVersao(v => v + 1) } catch { /* fica como estava */ } finally { setOcupado(null) }
+  }
+  return (
+    <details className="ar-ck-ferramentas" data-relatorio-ultron open={aberto || undefined} onToggle={e => setAberto(e.currentTarget.open)}>
+      <summary>
+        <b>Relatório do Ultron{d.naoLidos ? ` · ${d.naoLidos} novo${d.naoLidos === 1 ? '' : 's'}` : ''}</b>
+        <span>{d.esperandoUltron ? `${d.esperandoUltron} melhoria${d.esperandoUltron === 1 ? '' : 's'} esperando o Ultron explicar` : 'nada esperando explicação'} · {d.relatorios.length} relatório{d.relatorios.length === 1 ? '' : 's'}</span>
+      </summary>
+      {d.relatorios.length === 0 ? <p className="ar-ck-vazio">Nenhum relatório ainda. O que os agentes fazem chega aqui depois que o Ultron explica cada melhoria; reversão só com o cálculo de que valeu a pena.</p> : d.relatorios.map(r => (
+        <div key={r.id} data-relatorio={r.estado}>
+          <h4>{`De ${dataCurta(r.desde)} a ${dataCurta(r.ate)}${r.estado === 'ENVIADO' ? ' · novo' : ''}`}</h4>
+          {r.resumo && <p className="ar-ck-explica" data-resumo-ultron>{`Ultron: ${r.resumo}`}</p>}
+          <ul className="ar-ck-memoria">
+            {r.itens.map(i => (
+              <li key={i.ref} data-item-relatorio={i.tipo} data-dourado={i.tipo === 'CONSENSO_APLICADO' || i.tipo === 'META_ATIVA' || i.tipo === 'QUESTIONAMENTO_ACORDO' || undefined}>
+                <i aria-hidden />
+                <span>
+                  <b>{`${NOME_TIPO_ITEM[i.tipo] ?? i.tipo}: ${i.titulo}`}</b>
+                  <small className="ar-ck-explica">{[i.detalhe, i.explicacao ? `Ultron explica: ${i.explicacao}` : null].filter(Boolean).join('\n')}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {r.estado === 'ENVIADO' && <p className="ar-ck-vazio"><button type="button" disabled={ocupado !== null} onClick={() => lido(r.id)} data-relatorio-ultron-lido>{ocupado === r.id ? 'Salvando…' : 'Marcar como lido'}</button></p>}
+        </div>
+      ))}
+    </details>
+  )
+}
+
 function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
   const [d, setD] = useState<RelatorioAutonomia | null>(null)
   const [falhou, setFalhou] = useState(false)
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [motivo, setMotivo] = useState<Record<string, string>>({})
+  const [metrica, setMetrica] = useState<Record<string, string>>({})
   const [versao, setVersao] = useState(0)
   useEffect(() => {
     let vivo = true
@@ -480,7 +533,7 @@ function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
               <i aria-hidden />
               <span>
                 <b>{c.ficha?.enunciado ?? 'Ficha'}</b>
-                <small className="ar-ck-explica">{`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} · proposto por ${nomeAgente(c.propostoPor)}${c.norteNome ? `\nNorte: ${c.norteNome}${c.comoServe ? ` · ${c.comoServe}` : ''}` : ''}\nProva: ${c.prova}\nTeste: ${c.teste}\nReversão: ${c.reversao}\nUltron: ${c.posicaoUltron?.toLowerCase() ?? 'sem posição'}${c.motivoUltron ? ` (${c.motivoUltron})` : ''} · Claude: ${c.posicaoClaude?.toLowerCase() ?? 'sem posição'}${c.motivoClaude ? ` (${c.motivoClaude})` : ''}${c.motivoReversao ? `\nRevertido por ${c.revertidoPor}: ${c.motivoReversao}` : ''}`}</small>
+                <small className="ar-ck-explica">{`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} · proposto por ${nomeAgente(c.propostoPor)}${c.norteNome ? `\nNorte: ${c.norteNome}${c.comoServe ? ` · ${c.comoServe}` : ''}` : ''}\nProva: ${c.prova}\nTeste: ${c.teste}\nReversão: ${c.reversao}\nUltron: ${c.posicaoUltron?.toLowerCase() ?? 'sem posição'}${c.motivoUltron ? ` (${c.motivoUltron})` : ''} · Claude: ${c.posicaoClaude?.toLowerCase() ?? 'sem posição'}${c.motivoClaude ? ` (${c.motivoClaude})` : ''}${c.motivoReversao ? `\nRevertido por ${c.revertidoPor}: ${c.motivoReversao}` : ''}${c.calculoReversao ? `\nCálculo: ${c.calculoReversao.explicacao}` : ''}${c.estado === 'APLICADO' && c.metricaEfeito ? `\nMétrica de efeito: ${d.metricasEfeito.find(m => m.chave === c.metricaEfeito)?.nome ?? c.metricaEfeito}` : ''}`}</small>
                 <small>{NOME_ESTADO_CONSENSO[c.estado] ?? c.estado.toLowerCase()}{c.decididoPor === 'JOAO' ? ' · decidido por você' : ''}{!c.relatorioLidoEm && c.estado !== 'ABERTO' ? ' · novo' : ''}</small>
               </span>
               {(c.estado === 'DIVERGENTE' || c.estado === 'APLICADO') && (
@@ -490,8 +543,12 @@ function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
                     <button type="button" disabled={ocupado !== null} onClick={() => agir(c.id, () => cerebroApi.desempatar(c.id, 'REJEITAR'))} data-desempatar="REJEITAR">Rejeitar</button>
                   </>}
                   {c.estado === 'APLICADO' && <>
+                    <select aria-label="Métrica para o cálculo (antes × depois)" value={metrica[c.id] ?? c.metricaEfeito ?? ''} onChange={e => setMetrica(m => ({ ...m, [c.id]: e.target.value }))} data-metrica-reversao>
+                      <option value="">Sem cálculo</option>
+                      {d.metricasEfeito.map(m => <option key={m.chave} value={m.chave}>{m.nome}</option>)}
+                    </select>
                     <input aria-label="Motivo para reverter" placeholder="Motivo para reverter" value={motivo[c.id] ?? ''} onChange={e => setMotivo(m => ({ ...m, [c.id]: e.target.value }))} />
-                    <button type="button" disabled={ocupado !== null || (motivo[c.id] ?? '').trim().length < 10} onClick={() => agir(c.id, () => cerebroApi.reverterConsenso(c.id, motivo[c.id] ?? ''))} data-reverter-consenso>{ocupado === c.id ? 'Revertendo…' : 'Reverter'}</button>
+                    <button type="button" disabled={ocupado !== null || (motivo[c.id] ?? '').trim().length < 10} onClick={() => agir(c.id, () => cerebroApi.reverterConsenso(c.id, motivo[c.id] ?? '', metrica[c.id] ?? c.metricaEfeito ?? undefined))} data-reverter-consenso>{ocupado === c.id ? 'Revertendo…' : 'Reverter'}</button>
                   </>}
                 </span>
               )}
@@ -1400,6 +1457,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false,
         <button type="button" onClick={aoFechar} aria-label="Fechar painel do centro">Fechar</button>
       </header>
 
+      {soCerebro && <RelatorioDoUltron />}
       {soCerebro && <RelatorioAgentes aoMudar={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <MetasDoCerebro />}
       {soCerebro && <QuestionamentosDoCerebro />}

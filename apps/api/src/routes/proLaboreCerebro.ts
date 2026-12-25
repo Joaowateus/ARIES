@@ -10,6 +10,7 @@ import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
 import { desempatar, marcarRelatorioLido, relatorioAutonomia, reverterConsenso } from '../lib/autonomiaAgentes'
 import { lerMetas, rejeitarMeta } from '../lib/cerebroMetas'
 import { decidirQuestionamento, lerQuestionamentos } from '../lib/cerebroQuestionamento'
+import { marcarRelatorioDoUltronLido, relatoriosDoUltron } from '../lib/cerebroRelatorio'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -224,7 +225,7 @@ router.post('/cerebro/autonomia/:id/desempatar', ...baseSessao, async (req: Requ
 router.post('/cerebro/autonomia/:id/reverter', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono reverte pela tela.' }); return }
-  try { res.json(await reverterConsenso(String(req.params.id), `${c.pessoa} (dono)`, c.usuarioId, req.body?.motivo)) } catch (e) { falha(res, e) }
+  try { res.json(await reverterConsenso(String(req.params.id), { tipo: 'DONO', nome: 'João' }, c.usuarioId, { motivo: req.body?.motivo, metrica: req.body?.metrica })) } catch (e) { falha(res, e) }
 })
 
 // Big Meta e micrometas (Etapa 3, 25/12): a gestão lê a árvore do mês com o número real de cada etapa e onde a
@@ -237,6 +238,16 @@ router.get('/cerebro/metas', ...baseSessao, async (req: Request, res: Response) 
 router.post('/cerebro/metas/:id/rejeitar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await rejeitarMeta(c.usuarioId, c.papel, c.pessoa, String(req.params.id), req.body?.motivo)) } catch (e) { falha(res, e) }
+})
+
+// Relatório dos agentes explicado pelo Ultron (Etapa 5, 25/12): o dono lê o que o Ultron já explicou.
+router.get('/cerebro/relatorios-ultron', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await relatoriosDoUltron(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await marcarRelatorioDoUltronLido(c.usuarioId, c.papel, String(req.params.id))) } catch (e) { falha(res, e) }
 })
 
 // Questionamento entre departamentos (Etapa 4, 25/12): a gestão lê as falas com número e onde o número não fechou;

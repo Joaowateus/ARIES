@@ -8,10 +8,12 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { pessoaDe } from './proLaboreHoje'
 import { prisma } from '../lib/prisma'
-import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso } from '../lib/autonomiaAgentes'
+import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso, previaCompensou } from '../lib/autonomiaAgentes'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
+import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
+import { metricasDeEfeito } from '../lib/cerebroCompensou'
 import { abrirQuestionamento, aceitarAcordo, falarQuestionamento, lerQuestionamentos, metricasDaMesa } from '../lib/cerebroQuestionamento'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
@@ -134,12 +136,30 @@ router.post('/fila-pensamento/servico/consensos/:id/posicao', servico, async (re
   try { res.json(await registrarPosicao(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
-// Reverter é livre (melhoria reversível): volta a ficha ao estado anterior, com versão e motivo. O João vê no relatório.
+// Reverter só com cálculo (Etapa 5): o agente reverte só o que o antes × depois da métrica de efeito diz que não
+// compensou; o que compensou, ou sem número, é do João. Volta a ficha ao estado anterior, com versão, motivo e cálculo.
 router.post('/fila-pensamento/servico/consensos/:id/reverter', servico, async (req: Request, res: Response) => {
   try {
     const agente = agenteValido(req.body?.agente)
-    res.json(await reverterConsenso(String(req.params.id), agente === 'ULTRON' ? 'Ultron' : 'Claude', null, req.body?.motivo))
+    res.json(await reverterConsenso(String(req.params.id), { tipo: 'AGENTE', nome: agente === 'ULTRON' ? 'Ultron' : 'Claude' }, null, { motivo: req.body?.motivo, metrica: req.body?.metrica }))
   } catch (e) { falha(res, e) }
+})
+
+// Etapa 5: as métricas de efeito e a prévia do cálculo antes × depois (cruzar número é livre).
+router.get('/fila-pensamento/servico/consensos/metricas-efeito', servico, (_req: Request, res: Response) => {
+  res.json({ metricas: metricasDeEfeito() })
+})
+router.get('/fila-pensamento/servico/consensos/:id/compensou', servico, async (req: Request, res: Response) => {
+  try { res.json(await previaCompensou(String(req.params.id), req.query.metrica)) } catch (e) { falha(res, e) }
+})
+
+// ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------
+// O servidor junta o que os agentes fizeram desde o último relatório; o Ultron explica cada item e envia ao João.
+router.get('/fila-pensamento/servico/relatorios/rascunho', servico, async (req: Request, res: Response) => {
+  try { res.json(await rascunhoDoRelatorio(String(req.query.usuarioId ?? ''))) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/relatorios/:id/enviar', servico, async (req: Request, res: Response) => {
+  try { res.json(await enviarRelatorio(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
 // ---------- Big Meta e micrometas (Etapa 3, 25/12) ----------
