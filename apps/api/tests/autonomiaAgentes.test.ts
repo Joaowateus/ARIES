@@ -145,9 +145,12 @@ test('divergência: teto de 2 rodadas, trava e a palavra final é do João; quem
   assert.equal(d.status, 200); assert.equal(d.corpo.estado, 'APLICADO'); assert.equal(d.corpo.decididoPor, 'JOAO')
   const ramoDepois = await prisma.cerebroAfirmacao.findUniqueOrThrow({ where: { id: ramo.id } })
   assert.equal(ramoDepois.estado, 'APROVADA'); assert.match(ramoDepois.aprovadoPor ?? '', /desempate/)
-  // Agente também pode reverter (melhoria reversível), com motivo; o João vê no relatório.
-  const rv = await agente('POST', `/consensos/${p.corpo.id}/reverter`, { agente: 'ULTRON', motivo: 'Teste do agente falhou na primeira semana.' })
-  assert.equal(rv.status, 200); assert.equal(rv.corpo.revertidoPor, 'Ultron')
+  // Etapa 5: o agente só reverte com cálculo. Sem métrica: 400. Logo depois de aplicar é cedo para calcular: 409, só o João.
+  assert.equal((await agente('POST', `/consensos/${p.corpo.id}/reverter`, { agente: 'ULTRON', motivo: 'Teste do agente falhou na primeira semana.' })).status, 400)
+  const cedo = await agente('POST', `/consensos/${p.corpo.id}/reverter`, { agente: 'ULTRON', motivo: 'Teste do agente falhou na primeira semana.', metrica: 'leads_novos' })
+  assert.equal(cedo.status, 409); assert.match(cedo.corpo.error, /Cedo para calcular/)
+  const rv = await pessoa('POST', `/cerebro/autonomia/${p.corpo.id}/reverter`, null, { motivo: 'O nível 1 volta para revisão com a equipe.', metrica: 'leads_novos' })
+  assert.equal(rv.status, 200); assert.equal(rv.corpo.revertidoPor, 'João'); assert.equal(rv.corpo.calculoReversao.resultado, 'CEDO', 'o cálculo fica registrado junto')
   assert.equal((await prisma.cerebroAfirmacao.findUniqueOrThrow({ where: { id: ramo.id } })).estado, 'RECEBIDA')
   // Quem propôs aceita a objeção: retira, nada muda.
   const outro = await prisma.cerebroAfirmacao.findFirstOrThrow({ where: { usuarioId: loja.id, origemId: 'credito-bancos' } })

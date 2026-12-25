@@ -6320,6 +6320,10 @@ model CerebroConsenso {
   revertidoPor    String?
   motivoReversao  String?
   relatorioLidoEm DateTime?
+  // Etapa 5 (25/12): a métrica que diz se a melhoria compensou (declarada na proposta) e o cálculo antes × depois
+  // feito na reversão. Agente só reverte o que o cálculo diz que não compensou; o resto é do João.
+  metricaEfeito   String?
+  calculoReversao Json?
   criadoEm        DateTime  @default(now())
   atualizadoEm    DateTime  @updatedAt
 
@@ -6385,4 +6389,27 @@ model CerebroQuestionamento {
 
   @@index([usuarioId, estado])
   @@map("pro_labore_cerebro_questionamentos")
+}
+
+// Relatório dos agentes que passa pelo Ultron (Etapa 5 do pacote de 25/12). O servidor junta o que os agentes fizeram
+// desde o último relatório (consensos aplicados e revertidos com o cálculo, metas, questionamentos); o Ultron explica
+// cada item e envia; o João lê o relatório já explicado. Nada é apagado.
+model CerebroRelatorioAgentes {
+  id           String    @id @default(cuid())
+  usuarioId    String
+  desde        DateTime
+  ate          DateTime
+  // RASCUNHO (esperando o Ultron) | ENVIADO | LIDO
+  estado       String    @default("RASCUNHO")
+  itens        Json
+  explicacoes  Json?
+  resumo       String?
+  enviadoPor   String?
+  enviadoEm    DateTime?
+  lidoEm       DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  @@index([usuarioId, estado])
+  @@map("pro_labore_cerebro_relatorios_agentes")
 }
