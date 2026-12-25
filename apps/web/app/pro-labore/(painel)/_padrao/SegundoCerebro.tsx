@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -355,7 +355,7 @@ function MetodologiaUse({ aoDecidir }: { aoDecidir: () => void }) {
   const pendentes = d ? (d.fichas.porEstado.RECEBIDA ?? 0) + (d.fichas.porEstado.INVESTIGADA ?? 0) : 0
   return (
     <section aria-label="Metodologia USE" data-metodologia>
-      <h3>Metodologia USE <small>o cérebro estuda a metodologia contra os números da loja · nada vira verdade sem a sua aprovação</small></h3>
+      <h3>Metodologia USE <small>o cérebro estuda a metodologia contra os números da loja · vira verdade com a sua aprovação ou o consenso dos agentes, com prova e reversão</small></h3>
       {d === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o estudo agora.' : 'Lendo…'}</p> : (
         <>
           <p className="ar-ck-vazio" data-metodologia-fichas>{d.fichas.total} fichas da metodologia na memória · {pendentes} esperando a sua aprovação na Memória · {d.ramificacoes.aprovadas} de {d.ramificacoes.total} ramificações aprovadas</p>
@@ -428,6 +428,82 @@ const NOME_ESTADO_FICHA: Record<string, string> = {
 
 
 /** Centro só com o cérebro (João, 25/12): todo o conhecimento num lugar, agrupado, com a aprovação do dono. */
+const NOME_FAIXA: Record<string, { nome: string; texto: string }> = {
+  LIVRE: { nome: 'Livre', texto: 'os agentes fazem sem chamar você' },
+  CONSENSO: { nome: 'Com prova e consenso', texto: 'Ultron e Claude de acordo, com teste e reversão pronta; você recebe o relatório' },
+  JOAO: { nome: 'Só sua', texto: 'nenhum agente faz' },
+}
+const NOME_ESTADO_CONSENSO: Record<string, string> = { ABERTO: 'esperando o outro agente', APLICADO: 'aplicado por consenso', DIVERGENTE: 'divergiram · a palavra final é sua', REJEITADO: 'retirado', REVERTIDO: 'revertido' }
+const nomeAgente = (a: string | null) => (a === 'ULTRON' ? 'Ultron' : a === 'CLAUDE' ? 'Claude' : '—')
+
+// Autonomia dos agentes (Etapa 1): o que Ultron e Claude fizeram por consenso chega aqui como relatório.
+// Você dá a palavra final quando eles divergem e pode reverter qualquer consenso (volta ao estado anterior).
+function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
+  const [d, setD] = useState<RelatorioAutonomia | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [motivo, setMotivo] = useState<Record<string, string>>({})
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.autonomia().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [versao])
+  async function agir(chave: string, f: () => Promise<unknown>) {
+    setOcupado(chave); setErro(null)
+    try { await f(); setVersao(v => v + 1); aoMudar() } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(null) }
+  }
+  if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo o relatório dos agentes…</p>
+  const r = d.resumo
+  const atencao = r.naoLidos + r.divergentes
+  return (
+    <details className="ar-ck-ferramentas" data-relatorio-agentes open={atencao > 0 || undefined}>
+      <summary>
+        <b>Relatório dos agentes{atencao ? ` · ${atencao} para você ver` : ''}</b>
+        <span>{r.aplicados} aplicado{r.aplicados === 1 ? '' : 's'} por consenso · {r.divergentes} divergência{r.divergentes === 1 ? '' : 's'} · {r.abertos} em conversa · {r.revertidos} revertido{r.revertidos === 1 ? '' : 's'}</span>
+      </summary>
+      <ul className="ar-ck-faixas" aria-label="Autonomia em três faixas" data-faixas>
+        {d.faixas.map(f => (
+          <li key={f.faixa} data-faixa={f.faixa}>
+            <b>{NOME_FAIXA[f.faixa]?.nome ?? f.faixa}</b>
+            <small>{NOME_FAIXA[f.faixa]?.texto}</small>
+            <span>{f.acoes.map(a => a.nome).join(' · ')}</span>
+          </li>
+        ))}
+      </ul>
+      {erro && <p className="ar-ck-vazio" role="alert">{erro}</p>}
+      {d.itens.length === 0 ? <p className="ar-ck-vazio">Nenhum consenso ainda. Quando Ultron e Claude concordarem sobre uma ficha, com prova, teste e reversão, ela aparece aqui.</p> : (
+        <ul className="ar-ck-memoria" data-consensos>
+          {d.itens.map(c => (
+            <li key={c.id} data-dourado={c.estado === 'APLICADO' || undefined} data-consenso={c.estado}>
+              <i aria-hidden />
+              <span>
+                <b>{c.ficha?.enunciado ?? 'Ficha'}</b>
+                <small className="ar-ck-explica">{`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} · proposto por ${nomeAgente(c.propostoPor)}\nProva: ${c.prova}\nTeste: ${c.teste}\nReversão: ${c.reversao}\nUltron: ${c.posicaoUltron?.toLowerCase() ?? 'sem posição'}${c.motivoUltron ? ` (${c.motivoUltron})` : ''} · Claude: ${c.posicaoClaude?.toLowerCase() ?? 'sem posição'}${c.motivoClaude ? ` (${c.motivoClaude})` : ''}${c.motivoReversao ? `\nRevertido por ${c.revertidoPor}: ${c.motivoReversao}` : ''}`}</small>
+                <small>{NOME_ESTADO_CONSENSO[c.estado] ?? c.estado.toLowerCase()}{c.decididoPor === 'JOAO' ? ' · decidido por você' : ''}{!c.relatorioLidoEm && c.estado !== 'ABERTO' ? ' · novo' : ''}</small>
+              </span>
+              {(c.estado === 'DIVERGENTE' || c.estado === 'APLICADO') && (
+                <span className="ar-ck-ficha-acoes">
+                  {c.estado === 'DIVERGENTE' && <>
+                    <button type="button" disabled={ocupado !== null} onClick={() => agir(c.id, () => cerebroApi.desempatar(c.id, 'APROVAR'))} data-desempatar="APROVAR">{ocupado === c.id ? 'Salvando…' : 'Aprovar'}</button>
+                    <button type="button" disabled={ocupado !== null} onClick={() => agir(c.id, () => cerebroApi.desempatar(c.id, 'REJEITAR'))} data-desempatar="REJEITAR">Rejeitar</button>
+                  </>}
+                  {c.estado === 'APLICADO' && <>
+                    <input aria-label="Motivo para reverter" placeholder="Motivo para reverter" value={motivo[c.id] ?? ''} onChange={e => setMotivo(m => ({ ...m, [c.id]: e.target.value }))} />
+                    <button type="button" disabled={ocupado !== null || (motivo[c.id] ?? '').trim().length < 10} onClick={() => agir(c.id, () => cerebroApi.reverterConsenso(c.id, motivo[c.id] ?? ''))} data-reverter-consenso>{ocupado === c.id ? 'Revertendo…' : 'Reverter'}</button>
+                  </>}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.naoLidos > 0 && <p className="ar-ck-vazio"><button type="button" disabled={ocupado !== null} onClick={() => agir('lido', () => cerebroApi.autonomiaLido())} data-relatorio-lido>Marcar o relatório como lido</button></p>}
+    </details>
+  )
+}
+
 function ConhecimentoTodo({ aoDecidir }: { aoDecidir: () => void }) {
   const [d, setD] = useState<ConhecimentoCerebro | null>(null)
   const [falhou, setFalhou] = useState(false)
@@ -488,7 +564,7 @@ function ConhecimentoTodo({ aoDecidir }: { aoDecidir: () => void }) {
           <ul className="ar-ck-stats" aria-label="Resumo do conhecimento" data-conhecimento-resumo>
             <li><b>{d.total}</b><span>fichas no cérebro</span><small>tudo o que você pode ver</small></li>
             <li><b>{d.aprovadas}</b><span>aprovadas</span><small>verdade para o ARIES usar</small></li>
-            <li><b>{d.aguardando}</b><span>esperando você</span><small>nada vira verdade sem o seu OK</small></li>
+            <li><b>{d.aguardando}</b><span>esperando você</span><small>vira verdade com o seu OK ou o consenso dos agentes, com prova</small></li>
             <li><b>{d.operacao.total}</b><span>da operação</span><small>em {d.operacao.areas} áreas</small></li>
           </ul>
           {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
@@ -1195,6 +1271,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false,
         <button type="button" onClick={aoFechar} aria-label="Fechar painel do centro">Fechar</button>
       </header>
 
+      {soCerebro && <RelatorioAgentes aoMudar={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <ConhecimentoTodo aoDecidir={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />}
 

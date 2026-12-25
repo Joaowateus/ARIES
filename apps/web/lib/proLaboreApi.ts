@@ -4531,6 +4531,22 @@ export type SituacaoGargalo = 'OK' | 'PROBLEMA' | 'SEM_MEDIDA'
 /** Todo o conhecimento do cérebro, agrupado (centro só com o cérebro, 25/12). */
 export interface ItemConhecimentoCerebro { id: string; enunciado: string; explicacao: string | null; explicacaoCortada: boolean; estado: string; tipo: string; autor: string | null; podeAprovar: boolean }
 export interface GrupoConhecimentoCerebro { chave: string; nome: string; descricao: string; operacao: boolean; total: number; aprovadas: number; aguardando: number; arquivadas: number; itens: ItemConhecimentoCerebro[] }
+export interface AcaoAgenteCerebro { chave: string; faixa: 'LIVRE' | 'CONSENSO' | 'JOAO'; nome: string; explicacao: string }
+export interface ConsensoAgentes {
+  id: string; acao: 'TORNAR_VERDADE' | 'ENTRAR_RAMIFICACAO'; afirmacaoId: string
+  proposta: string; prova: string; teste: string; reversao: string; propostoPor: 'ULTRON' | 'CLAUDE'
+  posicaoUltron: string | null; motivoUltron: string | null; posicaoClaude: string | null; motivoClaude: string | null
+  rodadas: number; estado: 'ABERTO' | 'APLICADO' | 'DIVERGENTE' | 'REJEITADO' | 'REVERTIDO'
+  decididoPor: string | null; decisaoJoao: string | null; aplicadoEm: string | null
+  revertidoEm: string | null; revertidoPor: string | null; motivoReversao: string | null; relatorioLidoEm: string | null
+  criadoEm: string; atualizadoEm: string; faltaPosicaoDe: string[]
+  ficha: { id: string; enunciado: string; estado: string } | null
+}
+export interface RelatorioAutonomia {
+  faixas: { faixa: 'LIVRE' | 'CONSENSO' | 'JOAO'; acoes: AcaoAgenteCerebro[] }[]
+  resumo: { aplicados: number; divergentes: number; abertos: number; revertidos: number; rejeitados: number; naoLidos: number }
+  itens: ConsensoAgentes[]
+}
 export interface ConhecimentoCerebro {
   total: number; aprovadas: number; aguardando: number
   operacao: { total: number; aprovadas: number; aguardando: number; areas: number }
@@ -4622,6 +4638,10 @@ export const cerebroApi = {
   metodologia: () => request<MetodologiaCerebro>('/pro-labore/cerebro/metodologia'),
   pensarMetodologia: () => request<PedidoPensamento>('/pro-labore/cerebro/metodologia/pensar', { method: 'POST', body: '{}' }),
   conhecimento: () => request<ConhecimentoCerebro>('/pro-labore/cerebro/conhecimento'),
+  autonomia: () => request<RelatorioAutonomia>('/pro-labore/cerebro/autonomia'),
+  autonomiaLido: () => request<{ marcados: number }>('/pro-labore/cerebro/autonomia/lido', { method: 'POST' }),
+  desempatar: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/desempatar`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
+  reverterConsenso: (id: string, motivo: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/reverter`, { method: 'POST', body: JSON.stringify({ motivo }) }),
   aprovarGrupo: (grupo: string) => request<{ grupo: string; aprovadas: number }>('/pro-labore/cerebro/conhecimento/aprovar-grupo', { method: 'POST', body: JSON.stringify({ grupo }) }),
   pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),

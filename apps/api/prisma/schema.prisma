@@ -6286,3 +6286,41 @@ model FilaPensamento {
   @@index([usuarioId, pedidoPor, criadoEm])
   @@map("pro_labore_fila_pensamento")
 }
+
+// Autonomia dos agentes (Etapa 1 do pacote de 25/12): consenso Ultron + Claude com prova, teste e reversão
+// pronta. Conhecimento novo vira verdade e ramificação nova entra quando os dois concordam; o João recebe o
+// relatório e tem a palavra final (desempata divergência e pode reverter). Nada é apagado: reverter volta a
+// ficha ao estado anterior, com versão.
+model CerebroConsenso {
+  id              String    @id @default(cuid())
+  usuarioId       String
+  // TORNAR_VERDADE | ENTRAR_RAMIFICACAO
+  acao            String
+  afirmacaoId     String
+  proposta        String
+  prova           String
+  teste           String
+  reversao        String
+  propostoPor     String // ULTRON | CLAUDE
+  posicaoUltron   String? // CONCORDA | DIVERGE
+  motivoUltron    String?
+  posicaoClaude   String?
+  motivoClaude    String?
+  rodadas         Int       @default(1)
+  // ABERTO | APLICADO | DIVERGENTE | REJEITADO | REVERTIDO
+  estado          String    @default("ABERTO")
+  estadoAnterior  String? // estado da ficha antes de aplicar (para reverter exato)
+  decididoPor     String? // CONSENSO | JOAO
+  decisaoJoao     String?
+  aplicadoEm      DateTime?
+  revertidoEm     DateTime?
+  revertidoPor    String?
+  motivoReversao  String?
+  relatorioLidoEm DateTime?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+
+  @@index([usuarioId, estado])
+  @@index([afirmacaoId])
+  @@map("pro_labore_cerebro_consensos")
+}
