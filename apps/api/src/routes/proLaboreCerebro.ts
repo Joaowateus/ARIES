@@ -6,6 +6,7 @@ import { baseSessao } from './proLaboreMusePessoal'
 import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
 import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
+import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -190,6 +191,17 @@ router.get('/cerebro/pesquisa', ...baseSessao, async (req: Request, res: Respons
 router.post('/cerebro/pesquisa/:chave/pesquisar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await pesquisarAgora(c.usuarioId, c.papel, c.pessoa, String(req.params.chave))) } catch (e) { falha(res, e) }
+})
+
+// Todo o conhecimento do cérebro agrupado (25/12): o centro mostra só o cérebro. Quem vê o quê segue a regra de cada afirmação.
+router.get('/cerebro/conhecimento', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  res.json(await lerConhecimento(c.usuarioId, c.papel, c.pessoa))
+})
+// O dono aprova de uma vez o que espera aprovação num grupo (cada ficha ganha a sua versão; nada é apagado).
+router.post('/cerebro/conhecimento/aprovar-grupo', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await aprovarGrupo(c.usuarioId, c.papel, c.pessoa, texto(req.body?.grupo, 80) ?? '')) } catch (e) { falha(res, e) }
 })
 
 // Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só leitura; só o dono).

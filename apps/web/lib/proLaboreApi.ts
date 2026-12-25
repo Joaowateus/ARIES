@@ -4528,6 +4528,15 @@ export interface PesquisaCerebro {
 /** Fila de pensamento (IA sem custo novo): pedido que o Ultron ou o Claude respondem pelo canal. */
 // Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só o dono).
 export type SituacaoGargalo = 'OK' | 'PROBLEMA' | 'SEM_MEDIDA'
+/** Todo o conhecimento do cérebro, agrupado (centro só com o cérebro, 25/12). */
+export interface ItemConhecimentoCerebro { id: string; enunciado: string; explicacao: string | null; explicacaoCortada: boolean; estado: string; tipo: string; autor: string | null; podeAprovar: boolean }
+export interface GrupoConhecimentoCerebro { chave: string; nome: string; descricao: string; operacao: boolean; total: number; aprovadas: number; aguardando: number; arquivadas: number; itens: ItemConhecimentoCerebro[] }
+export interface ConhecimentoCerebro {
+  total: number; aprovadas: number; aguardando: number
+  operacao: { total: number; aprovadas: number; aguardando: number; areas: number }
+  faltando: string[]; podeAprovar: boolean; grupos: GrupoConhecimentoCerebro[]
+}
+
 export interface MetodologiaCerebro {
   mes: string
   faltando: Array<{ item: string; com: string }>
@@ -4612,6 +4621,8 @@ export const cerebroApi = {
   pesquisa: () => request<PesquisaCerebro>('/pro-labore/cerebro/pesquisa'),
   metodologia: () => request<MetodologiaCerebro>('/pro-labore/cerebro/metodologia'),
   pensarMetodologia: () => request<PedidoPensamento>('/pro-labore/cerebro/metodologia/pensar', { method: 'POST', body: '{}' }),
+  conhecimento: () => request<ConhecimentoCerebro>('/pro-labore/cerebro/conhecimento'),
+  aprovarGrupo: (grupo: string) => request<{ grupo: string; aprovadas: number }>('/pro-labore/cerebro/conhecimento/aprovar-grupo', { method: 'POST', body: JSON.stringify({ grupo }) }),
   pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
   gerarPacote: () => request<{ id: string }>('/pro-labore/cerebro/nucleo/pacotes', { method: 'POST', body: JSON.stringify({ criterio: 'SEM_BAIXO_DESEMPENHO' }) }),

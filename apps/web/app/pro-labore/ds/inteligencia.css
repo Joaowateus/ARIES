@@ -486,3 +486,27 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-memoria li > .ar-ck-ficha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ar-ck-ficha-acoes select { min-height: 34px; max-width: 220px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(236,236,239,.2); background: rgba(10,10,12,.6); color: inherit; font: inherit; font-size: 12.5px; }
 .ar-ck-ficha-acoes select option { background: #0c0c0e; color: #ececef; }
+
+/* Centro só com o cérebro (João, 25/12/2026): sem órbita de áreas, a esfera ocupa menos altura e o
+   conhecimento vem logo abaixo; grupos recolhíveis e as ferramentas do cérebro recolhidas, nada some. */
+.ar-ck-orbita[data-so-cerebro] { height: clamp(380px, calc(100dvh - 380px), 480px); }
+.ar-ck-grupos { display: grid; gap: 8px; }
+.ar-ck-grupo, .ar-ck-ferramentas { border: 1px solid rgba(255,255,255,.09); border-radius: 12px; background: rgba(255,255,255,.025); }
+.ar-ck-painel-centro .ar-ck-grupo > summary, .ar-ck-painel-centro .ar-ck-ferramentas > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 12px; min-height: 44px; border-radius: 12px; }
+.ar-ck-grupo > summary::-webkit-details-marker, .ar-ck-ferramentas > summary::-webkit-details-marker { display: none; }
+.ar-ck-grupo > summary:hover, .ar-ck-ferramentas > summary:hover { background: rgba(255,255,255,.035); }
+.ar-ck-grupo > summary:focus-visible, .ar-ck-ferramentas > summary:focus-visible { outline: 2px solid rgba(245,185,66,.7); outline-offset: 2px; }
+.ar-ck-grupo > summary b, .ar-ck-ferramentas > summary b { font-size: 14px; }
+.ar-ck-painel-centro .ar-ck-grupo > summary span { margin-left: auto; font-size: 12.5px; opacity: .7; text-align: right; font-variant-numeric: tabular-nums; }
+.ar-ck-painel-centro .ar-ck-grupo > summary small { flex-basis: 100%; font-size: 12px; opacity: .55; }
+.ar-ck-painel-centro .ar-ck-ferramentas > summary span { flex-basis: 100%; font-size: 12px; opacity: .55; }
+.ar-ck-grupo[open] > summary, .ar-ck-ferramentas[open] > summary { border-bottom: 1px solid rgba(255,255,255,.07); border-radius: 12px 12px 0 0; }
+.ar-ck-grupo > .ar-ck-ficha-acoes { display: flex; padding: 10px 12px 0; }
+.ar-ck-grupo > .ar-ck-memoria { padding: 10px 12px 12px; max-height: 560px; overflow-y: auto; }
+.ar-ck-ferramentas[open] { display: grid; gap: 18px; padding-bottom: 14px; }
+.ar-ck-ferramentas[open] > section { padding: 0 14px; }
+.ar-ck-explica { white-space: pre-line; overflow-wrap: anywhere; }
+.ar-ck-painel-centro h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+@media (max-width: 640px) {
+  .ar-ck-painel-centro .ar-ck-grupo > summary span { margin-left: 0; flex-basis: 100%; text-align: left; }
+}

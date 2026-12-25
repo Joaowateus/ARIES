@@ -23,6 +23,7 @@ import { prisma } from './prisma'
 import { logger } from './logger'
 import { FICHAS_EXTERNAS, RELACOES_EXTERNAS, type FichaExterna } from './cerebroExterno'
 import { TODAS_FICHAS_METODOLOGIA, type FichaMetodologia } from './cerebroMetodologia'
+import { FICHAS_OPERACAO, NOME_AREA_OPERACAO, lerOperacaoDaConta, type FichaOperacao } from './cerebroOperacao'
 
 export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
 export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
@@ -52,6 +53,9 @@ export const FONTES = {
   // Metodologia USE (24/12): seções recebidas, Blueprint Mestre e ramificações propostas (lib/cerebroMetodologia.ts).
   // Como nas fichas externas, a origem é o próprio Cérebro e a aprovação do João fica guardada na afirmação.
   METODOLOGIA: { chave: 'metodologia-use', tipo: 'JOAO', nome: 'Metodologia USE', tabela: 'cerebro_metodologia_use' },
+  // Conhecimento da operação (25/12): jornada, métricas, fluxos de atendimento, crédito, metas do funil,
+  // decisões do Daily e respostas do Social Media (lib/cerebroOperacao.ts). A aprovação do João fica na afirmação.
+  OPERACAO: { chave: 'operacao', tipo: 'INTERNA', nome: 'Conhecimento da operação', tabela: 'cerebro_operacao' },
 } as const
 type ChaveFonte = keyof typeof FONTES
 
@@ -195,8 +199,23 @@ export function deMetodologia(f: FichaMetodologia): DadosAfirmacao {
     aprovadoPor: null, aprovadoEm: null, palavrasChave: f.palavrasChave,
   }
 }
+const TIPO_DA_AREA: Record<FichaOperacao['area'], TipoAfirmacao> = { JORNADA: 'FATO', METRICAS: 'FATO', CREDITO: 'FATO', ATENDIMENTO: 'ENSINAMENTO', SOCIAL: 'ENSINAMENTO', METAS: 'DECISAO', DECISOES: 'DECISAO' }
+const NUCLEO_DA_AREA: Record<FichaOperacao['area'], string> = { JORNADA: '04', ATENDIMENTO: '04', CREDITO: '04', METRICAS: '05', METAS: '05', DECISOES: '01', SOCIAL: '02' }
+/** Conhecimento da operação: regra que o sistema já aplica ou que já foi aprovada fora do cérebro; entra esperando o OK do João. */
+export function deOperacao(f: FichaOperacao): DadosAfirmacao {
+  return {
+    fonte: 'OPERACAO', origemId: f.chave, enunciado: f.enunciado, explicacao: `${f.explicacao}\nOnde vive: ${f.ondeVive}.`,
+    tipo: TIPO_DA_AREA[f.area], escopo: 'EMPRESA', nucleo: NUCLEO_DA_AREA[f.area], estado: 'RECEBIDA', confianca: f.emVigor ? 0.4 : 0.3,
+    confiancaMotivo: f.emVigor ? 'Regra que o sistema já aplica (ou já aprovada fora do cérebro); aguardando o OK do João no cérebro.' : 'Registrada, mas ainda sem fonte no sistema; aguardando o OK do João.',
+    revisarEm: null,
+    // A mesma regra das telas: métrica que a equipe não vê fica só com o dono; resposta do Social Media vai ao papel dele.
+    visibilidade: f.visivel === 'EQUIPE' ? 'EQUIPE' : f.visivel === 'SOCIAL_MEDIA' ? 'PAPEL' : 'PRIVADO',
+    papelAutor: f.visivel === 'SOCIAL_MEDIA' ? 'SOCIAL_MEDIA' : f.visivel === 'DONO' ? 'DONO' : null, pessoaAutor: null,
+    autor: `Operação · ${NOME_AREA_OPERACAO[f.area]}`, aprovadoPor: null, aprovadoEm: null, palavrasChave: f.palavrasChave,
+  }
+}
 /** Fontes cuja origem é o próprio Cérebro: a aprovação do dono vive na afirmação. */
-const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA']
+const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA', 'OPERACAO']
 
 /** Na ficha externa só o conteúdo conta para a versão: a aprovação do dono vive na afirmação. */
 function hashConteudo(d: DadosAfirmacao): string {
@@ -235,7 +254,9 @@ async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
     prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true, titulo: true, regras: true, diretrizes: true, informacoes: true, ativa: true, criadoEm: true } }),
     prisma.nota.findMany({ where: { usuarioId, vendedorId: null, categoria: { in: ['IDEIA', 'APRENDIZADO'] } }, select: { id: true, titulo: true, conteudo: true, categoria: true, criadoEm: true } }),
   ])
-  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna), ...TODAS_FICHAS_METODOLOGIA.map(deMetodologia)]
+  const operacaoDaConta = await lerOperacaoDaConta(prisma, usuarioId)
+  return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna), ...TODAS_FICHAS_METODOLOGIA.map(deMetodologia),
+    ...FICHAS_OPERACAO.map(deOperacao), ...operacaoDaConta.map(deOperacao)]
 }
 
 export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
@@ -339,7 +360,7 @@ const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as st
 NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 // Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
 NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
-const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use']
+const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao']
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a

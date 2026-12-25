@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -415,6 +415,88 @@ function MetodologiaUse({ aoDecidir }: { aoDecidir: () => void }) {
           ) : (
             <span className="ar-ck-ficha-acoes"><button type="button" disabled={ocupado !== null} onClick={() => agir('pensar', () => cerebroApi.pensarMetodologia())} data-pensar-metodologia>{ocupado === 'pensar' ? 'Mandando…' : 'Mandar o estudo para o ARIES pensar'}</button></span>
           )}
+        </>
+      )}
+    </section>
+  )
+}
+
+const NOME_ESTADO_FICHA: Record<string, string> = {
+  RECEBIDA: 'esperando você', INVESTIGADA: 'pesquisada, esperando você', APROVADA: 'aprovada', DISTRIBUIDA: 'em uso', RESULTADO_OBSERVADO: 'resultado observado',
+  HIPOTESE: 'hipótese', EM_TESTE: 'em teste', VALIDADA: 'validada', ANALISADA: 'analisada',
+}
+
+
+/** Centro só com o cérebro (João, 25/12): todo o conhecimento num lugar, agrupado, com a aprovação do dono. */
+function ConhecimentoTodo({ aoDecidir }: { aoDecidir: () => void }) {
+  const [d, setD] = useState<ConhecimentoCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.conhecimento().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [versao])
+  async function agir(chave: string, f: () => Promise<unknown>) {
+    setOcupado(chave); setErro(null)
+    try { await f(); setVersao(v => v + 1); aoDecidir() } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(null) }
+  }
+  const operacao = d?.grupos.filter(g => g.operacao) ?? []
+  const base = d?.grupos.filter(g => !g.operacao) ?? []
+  const grupo = (g: ConhecimentoCerebro['grupos'][number]) => {
+    const aprovaveis = g.itens.filter(i => i.podeAprovar).length
+    return (
+      <details key={g.chave} className="ar-ck-grupo" data-grupo={g.chave}>
+        <summary>
+          <b>{g.nome}</b>
+          <span>{g.total} {g.total === 1 ? 'ficha' : 'fichas'} · {g.aprovadas} aprovada{g.aprovadas === 1 ? '' : 's'}{g.aguardando ? ` · ${g.aguardando} esperando você` : ''}</span>
+          <small>{g.descricao}</small>
+        </summary>
+        {d?.podeAprovar && aprovaveis > 1 && (
+          <span className="ar-ck-ficha-acoes">
+            <button type="button" disabled={ocupado !== null} onClick={() => agir(g.chave, () => cerebroApi.aprovarGrupo(g.chave))} data-aprovar-grupo={g.chave}>{ocupado === g.chave ? 'Aprovando…' : `Aprovar as ${aprovaveis} de ${g.nome}`}</button>
+          </span>
+        )}
+        <ul className="ar-ck-memoria">
+          {g.itens.map(i => (
+            <li key={i.id} data-dourado={DOURADOS.includes(i.estado) || undefined} data-estado-ficha={i.estado}>
+              <i aria-hidden />
+              <span>
+                <b>{i.enunciado}</b>
+                {i.explicacao && <small className="ar-ck-explica">{i.explicacao}</small>}
+                <small>{NOME_ESTADO_FICHA[i.estado] ?? i.estado.toLowerCase()}{i.autor ? ` · ${i.autor}` : ''}</small>
+              </span>
+              {i.podeAprovar && (
+                <span className="ar-ck-ficha-acoes">
+                  <button type="button" disabled={ocupado !== null} onClick={() => agir(i.id, () => cerebroApi.decidir(i.id, 'APROVAR'))} data-aprovar-ficha>{ocupado === i.id ? 'Salvando…' : 'Aprovar'}</button>
+                  <button type="button" disabled={ocupado !== null} onClick={() => agir(i.id, () => cerebroApi.decidir(i.id, 'REJEITAR'))}>Rejeitar</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
+    )
+  }
+  return (
+    <section aria-label="Todo o conhecimento do cérebro" data-conhecimento>
+      <h3>Todo o conhecimento <small>a operação, a metodologia e o que a equipe ensinou · dourado é verdade aprovada, branco espera você</small></h3>
+      {d === null ? <p className="ar-ck-vazio">{falhou ? 'Não foi possível ler o conhecimento agora.' : 'Lendo…'}</p> : (
+        <>
+          <ul className="ar-ck-stats" aria-label="Resumo do conhecimento" data-conhecimento-resumo>
+            <li><b>{d.total}</b><span>fichas no cérebro</span><small>tudo o que você pode ver</small></li>
+            <li><b>{d.aprovadas}</b><span>aprovadas</span><small>verdade para o ARIES usar</small></li>
+            <li><b>{d.aguardando}</b><span>esperando você</span><small>nada vira verdade sem o seu OK</small></li>
+            <li><b>{d.operacao.total}</b><span>da operação</span><small>em {d.operacao.areas} áreas</small></li>
+          </ul>
+          {erro && <p className="ar-ck-vazio" role="status">{erro}</p>}
+          {operacao.length > 0 && <h4>Operação</h4>}
+          <div className="ar-ck-grupos">{operacao.map(grupo)}</div>
+          {base.length > 0 && <h4>Base e referências</h4>}
+          <div className="ar-ck-grupos">{base.map(grupo)}</div>
+          <p className="ar-ck-vazio" data-conhecimento-falta><b>Fora do cérebro, de propósito ou por falta:</b> {d.faltando.join(' · ')}</p>
         </>
       )}
     </section>
@@ -995,10 +1077,26 @@ interface ItemChecagem { chave: string; nome: string; detalhe: string; estado: E
  * Departamentos/agentes novos NÃO nascem aqui: entram um a um depois, por
  * ordem do João — o painel só mostra o que já existe.
  */
-export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
+/** Centro só com o cérebro: as ferramentas (checagem, núcleos, pesquisa, metodologia…) ficam recolhidas, nada some. */
+function Recolher({ ativo, children }: { ativo: boolean; children: React.ReactNode }) {
+  if (!ativo) return <>{children}</>
+  return (
+    <details className="ar-ck-ferramentas" data-ferramentas>
+      <summary><b>Ferramentas do cérebro</b><span>metodologia e ramificações, núcleos de agente, pesquisa, experiências, checagem, memória compartilhada, captura e estatísticas</span></summary>
+      {children}
+    </details>
+  )
+}
+
+export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false, rolar = true }: {
   areas: AreaChecagem[]
-  aoAbrirRamos: () => void
+  /** Sem ele (centro só com o cérebro), o botão das ramificações das abas não aparece. */
+  aoAbrirRamos?: () => void
   aoFechar: () => void
+  /** Centro só com o cérebro (João, 25/12): o conhecimento primeiro; as ferramentas ficam recolhidas. */
+  soCerebro?: boolean
+  /** Rola até o painel ao abrir (no clique); aberto junto com a tela, não rola. */
+  rolar?: boolean
 }) {
   const [saude, setSaude] = useState<SaudeCentral | null>(null)
   const [topo, setTopo] = useState<TopoCentral | null>(null)
@@ -1012,9 +1110,10 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
   // O painel abre abaixo da órbita: rola até ele para o clique no centro ter efeito visível.
   const raiz = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (!rolar) return
     const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     raiz.current?.scrollIntoView({ behavior: parado ? 'auto' : 'smooth', block: 'start' })
-  }, [])
+  }, [rolar])
 
   useEffect(() => {
     let vivo = true
@@ -1090,12 +1189,16 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
   return (
     <div className="ar-ck-painel-centro" data-painel-centro ref={raiz} role="region" aria-label="Segundo Cérebro: checagem, memória e captura">
       <header>
-        <b>Segundo Cérebro</b>
-        <span>checagem viva · memória compartilhada · captura</span>
-        <button type="button" onClick={aoAbrirRamos}>Ramificações do Cérebro</button>
+        <b>{soCerebro ? 'Cérebro' : 'Segundo Cérebro'}</b>
+        <span>{soCerebro ? 'todo o conhecimento da operação · ensinar · aprovar' : 'checagem viva · memória compartilhada · captura'}</span>
+        {aoAbrirRamos && <button type="button" onClick={aoAbrirRamos}>Ramificações do Cérebro</button>}
         <button type="button" onClick={aoFechar} aria-label="Fechar painel do centro">Fechar</button>
       </header>
 
+      {soCerebro && <ConhecimentoTodo aoDecidir={() => setVersaoMemoria(v => v + 1)} />}
+      {soCerebro && <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />}
+
+      <Recolher ativo={soCerebro}>
       <section aria-label="Checagem do sistema">
         <h3>Checagem do sistema <small>áreas pelo selo do menu · fontes pela saúde da Central</small></h3>
         <ul className="ar-ck-checagem">
@@ -1113,7 +1216,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
         </p>
       </section>
 
-      <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />
+      {!soCerebro && <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />}
 
       <MemoriaUnica key={versaoMemoria} />
 
@@ -1190,7 +1293,9 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar }: {
         {saude && <p className="ar-ck-vazio">Cobertura do índice da Central: {saude.cobertura}%{saude.pendentes > 0 ? ` · ${saude.pendentes} pendentes de indexação` : ''}.</p>}
       </section>
 
-      <footer>Próximo passo, um a um: departamentos, ramificações e agentes ao redor do centro — só o que já existe aparece aqui; nada novo é fingido.</footer>
+      </Recolher>
+
+      <footer>{soCerebro ? 'Daqui nascem, uma a uma e com a sua aprovação, as ramificações, as habilidades e as funções do sistema. As abas da equipe seguem no menu, sem mudança.' : 'Próximo passo, um a um: departamentos, ramificações e agentes ao redor do centro — só o que já existe aparece aqui; nada novo é fingido.'}</footer>
     </div>
   )
 }
