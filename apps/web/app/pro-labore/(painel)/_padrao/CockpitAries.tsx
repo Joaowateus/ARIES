@@ -8,15 +8,19 @@
 // (pedido do João, 18/12). Para perguntar: o botão "Perguntar ao ARIES" no alto ou o ✦ flutuante (Ctrl+J).
 // Quando a conversa começa, o PergunteChat volta ao layout de chat.
 import Link from 'next/link'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ABAS } from '@/lib/abasAries'
+import { getUsuario } from '@/lib/proLaboreApi'
 import { AREAS_NOVAS, areaCompativel, somaPendentes } from '@/lib/novasAbas'
 import { NavIcon, type NavIconName } from '../../icons'
 import { EsferaAries } from './EsferaAries'
 import { Ico, MODULOS, NavAbasContext, NavModulosContext, NovasAbasContext } from './Navegacao'
 import { BuscaCerebro, PainelCentro, useSegundoCerebro } from './SegundoCerebro'
 import { CampoFilamentos, NucleoVivo } from './NucleoCerebro'
+
+const semAssinatura = () => () => undefined
+const lerPapel = () => getUsuario()?.papel ?? null
 
 // Cor e pergunta de cada área (a cor só marca o ícone; o texto fica na cor do texto).
 const AREAS: Record<string, { cor: string; pergunta: string }> = {
@@ -66,8 +70,14 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   const areaUrl = params.get('area')
   const areaInicial = areaCompativel(areaUrl, novas)
   const [focoEstado, setFocoEstado] = useState<string | null>(areaInicial && areaInfo(areaInicial, novas) ? areaInicial : null)
+  // Centro só com o cérebro (ordem do João, 25/12/2026): para o dono, com o cérebro ligado, a visão geral
+  // mostra só a esfera e o conhecimento. Áreas em órbita, ramificações das abas e foco de área saem do
+  // caminho dele; nenhuma rota, tela ou função da equipe muda (as abas seguem no menu lateral e na busca).
+  const cerebro = useSegundoCerebro()
+  const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
+  const soCerebro = cerebro && papel === 'DONO'
   // Área sem acesso (endereço antigo ou trocado à mão) volta para a visão geral.
-  const foco = focoEstado && navegaveis.includes(focoEstado) ? focoEstado : null
+  const foco = !soCerebro && focoEstado && navegaveis.includes(focoEstado) ? focoEstado : null
   const setFoco = (f: string | null | ((x: string | null) => string | null)) => setFocoEstado(atual => {
     const novo = typeof f === 'function' ? f(atual && navegaveis.includes(atual) ? atual : null) : f
     const url = new URL(window.location.href)
@@ -90,7 +100,6 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
     return { m, ang, x: 50 + Math.cos(ang) * 39, y: 50 + Math.sin(ang) * 37 }
   })
 
-  const cerebro = useSegundoCerebro()
   const ramos = foco ? abasDe(foco) : []
   const pendentesFoco = somaPendentes(ramos, novas)
   const telasFoco = ramos.reduce((t, r) => t + 1 + (r.subs?.length ?? 0), 0)
@@ -102,7 +111,13 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   // nem atrás de chave (ERR-2026-12-23-007). Clique no centro abre o painel
   // do Segundo Cérebro (checagem/memória/captura); arrastar explora a esfera
   // sem abrir. Sem a chave das funções, o clique abre as ramificações.
-  const [painelCentro, setPainelCentro] = useState(false)
+  // No centro só com o cérebro o painel do conhecimento já abre com a tela (sem rolar); o clique fecha e reabre.
+  const [painelEstado, setPainelEstado] = useState<'auto' | 'aberto' | 'fechado'>('auto')
+  const painelCentro = painelEstado === 'aberto' || (painelEstado === 'auto' && soCerebro)
+  const setPainelCentro = (f: boolean | ((v: boolean) => boolean)) => setPainelEstado(e => {
+    const atual = e === 'aberto' || (e === 'auto' && soCerebro)
+    return (typeof f === 'function' ? f(atual) : f) ? 'aberto' : 'fechado'
+  })
   // Arrastar não abre: ignora só o clique que fecha o próprio arrasto (até 250 ms
   // depois do último movimento). Antes o "arrastou" ficava preso e engolia o
   // toque seguinte no celular quando o dedo soltava fora da esfera.
@@ -129,8 +144,8 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
           </>
         ) : (
           <>
-            <h2>Visão geral</h2>
-            <p>{saudacao} · {navegaveis.length} áreas e {totalTelas} {novas ? 'telas nas áreas (Financeiro fora do menu novo, só pela busca)' : 'telas conectadas ao ARIES'}</p>
+            <h2>{soCerebro ? 'Cérebro' : 'Visão geral'}</h2>
+            <p>{soCerebro ? `${saudacao} · todo o conhecimento da operação no centro · as abas da equipe seguem no menu` : `${saudacao} · ${navegaveis.length} áreas e ${totalTelas} ${novas ? 'telas nas áreas (Financeiro fora do menu novo, só pela busca)' : 'telas conectadas ao ARIES'}`}</p>
             {cerebro && <p className="ar-ck-dica" data-dica-centro>arraste a esfera para explorar · clique no centro para abrir</p>}
             <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
               <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
@@ -175,11 +190,13 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
           </div>
         </div>
       ) : (
-        <div className="ar-ck-orbita">
-          <svg className="ar-ck-linhas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-            {pos.map(p => <line key={p.m.chave} x1="50" y1="50" x2={p.x} y2={p.y} />)}
-          </svg>
-          {cerebro && <CampoFilamentos pontos={pos.map(p => ({ x: p.x, y: p.y }))} />}
+        <div className="ar-ck-orbita" data-so-cerebro={soCerebro || undefined}>
+          {!soCerebro && (
+            <svg className="ar-ck-linhas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+              {pos.map(p => <line key={p.m.chave} x1="50" y1="50" x2={p.x} y2={p.y} />)}
+            </svg>
+          )}
+          {cerebro && !soCerebro && <CampoFilamentos pontos={pos.map(p => ({ x: p.x, y: p.y }))} />}
           <div className="ar-ck-centro" data-nucleo={cerebro || undefined}>
             <AneisHud />
             <button type="button" className="ar-ck-esfera" onClick={clicarCentro} aria-label={cerebro ? 'Segundo Cérebro: abrir checagem, memória e captura' : novas ? 'Abrir o Cérebro' : 'Abrir a Inteligência'} aria-expanded={cerebro ? painelCentro : undefined} title={novas ? 'Cérebro' : 'Inteligência'} data-centro={centro}>
@@ -189,7 +206,7 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
             </button>
             <span className="ar-ck-rotulo">{novas ? 'CÉREBRO' : 'ARIES'}</span>
           </div>
-          {pos.map(p => {
+          {!soCerebro && pos.map(p => {
             const a = areaInfo(p.m.chave, novas)
             const ab = abasDe(p.m.chave)
             // Selo só de fonte única real (barraLateral via menu): número exato, sem
@@ -216,8 +233,10 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
       {cerebro && painelCentro && !foco && (
         <PainelCentro
           areas={pos.map(p => ({ chave: p.m.chave, nome: p.m.nome, cor: areaInfo(p.m.chave, novas).cor, telas: abasDe(p.m.chave).reduce((t, a) => t + 1 + (a.subs?.length ?? 0), 0), pendentes: somaPendentes(abasDe(p.m.chave), novas) }))}
-          aoAbrirRamos={() => { setPainelCentro(false); if (temCentro) setFoco(centro) }}
+          aoAbrirRamos={soCerebro ? undefined : () => { setPainelCentro(false); if (temCentro) setFoco(centro) }}
           aoFechar={() => setPainelCentro(false)}
+          soCerebro={soCerebro}
+          rolar={painelEstado === 'aberto'}
         />
       )}
     </section>
