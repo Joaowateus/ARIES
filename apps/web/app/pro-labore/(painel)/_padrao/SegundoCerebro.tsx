@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type MetasCerebro, type MetaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -500,6 +500,72 @@ function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
         </ul>
       )}
       {r.naoLidos > 0 && <p className="ar-ck-vazio"><button type="button" disabled={ocupado !== null} onClick={() => agir('lido', () => cerebroApi.autonomiaLido())} data-relatorio-lido>Marcar o relatório como lido</button></p>}
+    </details>
+  )
+}
+
+const nomeQuem = (a: string | null) => (a === 'ULTRON' ? 'Ultron' : a === 'CLAUDE' ? 'Claude' : a ?? '—')
+
+// Big Meta e micrometas (Etapa 3): a Big Meta é de Ultron e Claude; as micrometas descem pela jornada e só entram
+// se a conta fecha com a conversão real da loja (a mesma do Funil). Onde não fecha fica anotado. O João rejeita qualquer uma.
+function MetasDoCerebro() {
+  const [d, setD] = useState<MetasCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [motivo, setMotivo] = useState<Record<string, string>>({})
+  const [versao, setVersao] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.metas().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [versao])
+  if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo as metas…</p>
+  async function rejeitar(id: string) {
+    setOcupado(id); setErro(null)
+    try { await cerebroApi.rejeitarMeta(id, motivo[id] ?? ''); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(null) }
+  }
+  const linha = (m: MetaCerebro) => (
+    <li key={m.id} data-meta={m.tipo} data-camada={m.camada} style={{ marginLeft: `${Math.min(m.camada, 4) * 14}px` }} data-dourado={m.estado === 'ATIVA' || undefined}>
+      <i aria-hidden />
+      <span>
+        <b>{m.tipo === 'BIG' ? `Big Meta: ${m.alvo} vendas no mês` : `${m.nomeEtapa}: ${m.alvo}`}{m.atualNoMes != null ? ` · ${m.atualNoMes} até agora${m.pct != null ? ` (${String(m.pct).replace('.', ',')}%)` : ''}` : ''}</b>
+        <small className="ar-ck-explica">{[
+          m.tipo === 'BIG' ? `Proposta por ${nomeQuem(m.criadaPor)}${m.confirmadaPor ? `, confirmada por ${nomeQuem(m.confirmadaPor)}` : ''}` : `Criada por ${m.agenteNome ?? nomeQuem(m.criadaPor)} · camada ${m.camada}`,
+          m.norteNome ? `Norte: ${m.norteNome}${m.comoServe ? ` · ${m.comoServe}` : ''}` : null,
+          m.conta?.explicacao ?? null,
+        ].filter(Boolean).join('\n')}</small>
+      </span>
+      <span className="ar-ck-ficha-acoes">
+        <input aria-label="Motivo para rejeitar" placeholder="Motivo para rejeitar" value={motivo[m.id] ?? ''} onChange={e => setMotivo(x => ({ ...x, [m.id]: e.target.value }))} />
+        <button type="button" disabled={ocupado !== null || (motivo[m.id] ?? '').trim().length < 5} onClick={() => rejeitar(m.id)} data-rejeitar-meta>{ocupado === m.id ? 'Salvando…' : 'Rejeitar'}</button>
+      </span>
+    </li>
+  )
+  // Ordem da árvore: cada meta seguida das que amarram nela.
+  const ativas = [...(d.bigMeta ? [d.bigMeta] : []), ...d.micrometas]
+  const arvore: MetaCerebro[] = []
+  const descer = (pai: string | null) => ativas.filter(m => (pai === null ? m.tipo === 'BIG' : m.paiId === pai)).forEach(m => { arvore.push(m); descer(m.id) })
+  descer(null)
+  const soltas = ativas.filter(m => !arvore.includes(m))
+  return (
+    <details className="ar-ck-ferramentas" data-metas-cerebro open={!!d.bigMeta || d.propostas.length > 0 || undefined}>
+      <summary>
+        <b>Big Meta e micrometas{d.bigMeta ? ` · ${d.bigMeta.alvo} vendas` : ''}</b>
+        <span>{d.bigMeta ? `${d.micrometas.length} micrometa${d.micrometas.length === 1 ? '' : 's'} · ` : 'sem Big Meta neste mês · '}{d.naoFecha.length} onde a conta não fechou · {d.propostas.length} esperando confirmação</span>
+      </summary>
+      {erro && <p className="ar-ck-vazio" role="alert">{erro}</p>}
+      {arvore.length + soltas.length === 0 ? <p className="ar-ck-vazio">Nenhuma meta ativa neste mês. A Big Meta é proposta por um agente e confirmada pelo outro; as micrometas só entram se a conta fechar com a conversão real.</p> : <ul className="ar-ck-memoria" data-arvore-metas>{[...arvore, ...soltas].map(linha)}</ul>}
+      {d.propostas.length > 0 && <><h4>Esperando o outro agente confirmar</h4><ul className="ar-ck-memoria">{d.propostas.map(linha)}</ul></>}
+      {d.naoFecha.length > 0 && (
+        <>
+          <h4>Onde o número não fechou</h4>
+          <ul className="ar-ck-memoria" data-nao-fecha>
+            {d.naoFecha.map(m => <li key={m.id}><i aria-hidden /><span><b>{m.nomeEtapa}: {m.alvo} (não entrou)</b><small className="ar-ck-explica">{m.conta?.explicacao ?? m.motivo}</small></span></li>)}
+          </ul>
+        </>
+      )}
+      <p className="ar-ck-vazio">Conversão real dos últimos 90 dias (a mesma do Funil): {d.conversoes.map(c => `${c.nome} ${c.conversao == null ? '—' : `${String(c.conversao).replace('.', ',')}%`}`).join(' · ')}</p>
     </details>
   )
 }
@@ -1272,6 +1338,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false,
       </header>
 
       {soCerebro && <RelatorioAgentes aoMudar={() => setVersaoMemoria(v => v + 1)} />}
+      {soCerebro && <MetasDoCerebro />}
       {soCerebro && <ConhecimentoTodo aoDecidir={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />}
 

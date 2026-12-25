@@ -108,7 +108,7 @@ export async function proporConsenso(agente: Agente, corpo: Record<string, unkno
 }
 
 /** O norte tem que ser uma carta da conta que já é verdade (aprovada pelo João ou por consenso). */
-async function exigirNorteVerdade(usuarioId: string, norte: string, tx: Pick<typeof prisma, 'cerebroAfirmacao'> = prisma) {
+export async function exigirNorteVerdade(usuarioId: string, norte: string, tx: Pick<typeof prisma, 'cerebroAfirmacao'> = prisma) {
   if (!ehCarta(norte)) throw new ErroCerebro(400, `Norte "${norte}" não é carta (carta-dep-…, carta-ramo-… ou carta-agente-…).`)
   const c = await tx.cerebroAfirmacao.findFirst({ where: { usuarioId, origemTabela: FONTES.CARTAS.tabela, origemId: norte }, select: { estado: true } })
   if (!c) throw new ErroCerebro(400, `A carta "${norte}" não existe nesta conta.`)

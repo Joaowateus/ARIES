@@ -8,6 +8,7 @@ import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
 import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
 import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
 import { desempatar, marcarRelatorioLido, relatorioAutonomia, reverterConsenso } from '../lib/autonomiaAgentes'
+import { lerMetas, rejeitarMeta } from '../lib/cerebroMetas'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -223,6 +224,18 @@ router.post('/cerebro/autonomia/:id/reverter', ...baseSessao, async (req: Reques
   const c = req.museSessao!
   if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono reverte pela tela.' }); return }
   try { res.json(await reverterConsenso(String(req.params.id), `${c.pessoa} (dono)`, c.usuarioId, req.body?.motivo)) } catch (e) { falha(res, e) }
+})
+
+// Big Meta e micrometas (Etapa 3, 25/12): a gestão lê a árvore do mês com o número real de cada etapa e onde a
+// conta não fechou; o dono tem a palavra final (rejeita qualquer meta; o que estava amarrado nela perde a base).
+router.get('/cerebro/metas', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  if (c.papel !== 'DONO' && c.papel !== 'SUPERVISOR') { res.status(403).json({ error: 'As metas do cérebro são lidas pela gestão.' }); return }
+  res.json(await lerMetas(c.usuarioId))
+})
+router.post('/cerebro/metas/:id/rejeitar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await rejeitarMeta(c.usuarioId, c.papel, c.pessoa, String(req.params.id), req.body?.motivo)) } catch (e) { falha(res, e) }
 })
 
 // Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só leitura; só o dono).
