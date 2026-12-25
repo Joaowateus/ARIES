@@ -10,6 +10,7 @@ import { pessoaDe } from './proLaboreHoje'
 import { prisma } from '../lib/prisma'
 import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso } from '../lib/autonomiaAgentes'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
+import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
 const router = Router()
@@ -110,7 +111,13 @@ router.get('/fila-pensamento/servico/fichas-esperando', servico, async (req: Req
     select: { id: true, enunciado: true, explicacao: true, tipo: true, estado: true, origemTabela: true, origemId: true, nucleo: true },
     orderBy: { criadoEm: 'asc' }, take: limite,
   })
-  res.json({ itens })
+  // Cada ficha vem com o norte sugerido (a carta que ela serve); o agente pode citar outro.
+  res.json({ itens: itens.map(i => ({ ...i, norteSugerido: norteSugerido(i.origemTabela, i.origemId) })) })
+})
+
+// As cartas (missão, visão, valores, objetivo, norte acima): o norte de toda melhoria.
+router.get('/fila-pensamento/servico/cartas', servico, (_req: Request, res: Response) => {
+  res.json({ itens: cartas() })
 })
 
 router.get('/fila-pensamento/servico/consensos', servico, async (req: Request, res: Response) => {

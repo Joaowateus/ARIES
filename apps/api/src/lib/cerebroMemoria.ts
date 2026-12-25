@@ -24,6 +24,7 @@ import { logger } from './logger'
 import { FICHAS_EXTERNAS, RELACOES_EXTERNAS, type FichaExterna } from './cerebroExterno'
 import { TODAS_FICHAS_METODOLOGIA, type FichaMetodologia } from './cerebroMetodologia'
 import { FICHAS_OPERACAO, NOME_AREA_OPERACAO, lerOperacaoDaConta, type FichaOperacao } from './cerebroOperacao'
+import { cartas, textoCarta, type Carta } from './cerebroCartas'
 
 export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
 export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
@@ -56,6 +57,7 @@ export const FONTES = {
   // Conhecimento da operação (25/12): jornada, métricas, fluxos de atendimento, crédito, metas do funil,
   // decisões do Daily e respostas do Social Media (lib/cerebroOperacao.ts). A aprovação do João fica na afirmação.
   OPERACAO: { chave: 'operacao', tipo: 'INTERNA', nome: 'Conhecimento da operação', tabela: 'cerebro_operacao' },
+  CARTAS: { chave: 'cartas', tipo: 'INTERNA', nome: 'Cartas dos agentes', tabela: 'cerebro_cartas' },
 } as const
 type ChaveFonte = keyof typeof FONTES
 
@@ -201,6 +203,19 @@ export function deMetodologia(f: FichaMetodologia): DadosAfirmacao {
 }
 const TIPO_DA_AREA: Record<FichaOperacao['area'], TipoAfirmacao> = { JORNADA: 'FATO', METRICAS: 'FATO', CREDITO: 'FATO', ATENDIMENTO: 'ENSINAMENTO', SOCIAL: 'ENSINAMENTO', METAS: 'DECISAO', DECISOES: 'DECISAO' }
 const NUCLEO_DA_AREA: Record<FichaOperacao['area'], string> = { JORNADA: '04', ATENDIMENTO: '04', CREDITO: '04', METRICAS: '05', METAS: '05', DECISOES: '01', SOCIAL: '02' }
+const NOME_TIPO_CARTA: Record<Carta['tipo'], string> = { DEPARTAMENTO: 'departamento', RAMIFICACAO: 'ramificação', AGENTE: 'agente' }
+/** Carta (missão, visão, valores, objetivo) de departamento, ramificação ou agente: o norte de toda melhoria. */
+export function deCarta(c: Carta): DadosAfirmacao {
+  const t = textoCarta(c)
+  return {
+    fonte: 'CARTAS', origemId: c.chave, enunciado: t.enunciado, explicacao: t.explicacao,
+    tipo: 'DECISAO', escopo: 'EMPRESA', nucleo: c.nucleo, estado: 'RECEBIDA', confianca: null,
+    confiancaMotivo: `Rascunho da carta do ${NOME_TIPO_CARTA[c.tipo]}; entra pelo OK do João ou pelo consenso Ultron + Claude${c.acima ? ' depois que a carta de cima for verdade' : ''}.`,
+    revisarEm: null, visibilidade: 'EQUIPE', papelAutor: null, pessoaAutor: null,
+    autor: `Carta · ${NOME_TIPO_CARTA[c.tipo]}`, aprovadoPor: null, aprovadoEm: null, palavrasChave: t.palavrasChave,
+  }
+}
+
 /** Conhecimento da operação: regra que o sistema já aplica ou que já foi aprovada fora do cérebro; entra esperando o OK do João. */
 export function deOperacao(f: FichaOperacao): DadosAfirmacao {
   return {
@@ -215,7 +230,7 @@ export function deOperacao(f: FichaOperacao): DadosAfirmacao {
   }
 }
 /** Fontes cuja origem é o próprio Cérebro: a aprovação do dono vive na afirmação. */
-const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA', 'OPERACAO']
+const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA', 'OPERACAO', 'CARTAS']
 
 /** Na ficha externa só o conteúdo conta para a versão: a aprovação do dono vive na afirmação. */
 function hashConteudo(d: DadosAfirmacao): string {
@@ -256,7 +271,7 @@ async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
   ])
   const operacaoDaConta = await lerOperacaoDaConta(prisma, usuarioId)
   return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna), ...TODAS_FICHAS_METODOLOGIA.map(deMetodologia),
-    ...FICHAS_OPERACAO.map(deOperacao), ...operacaoDaConta.map(deOperacao)]
+    ...FICHAS_OPERACAO.map(deOperacao), ...operacaoDaConta.map(deOperacao), ...cartas().map(deCarta)]
 }
 
 export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
@@ -360,7 +375,7 @@ const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as st
 NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 // Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
 NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
-export const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao']
+export const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas']
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a

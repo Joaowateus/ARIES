@@ -9,7 +9,7 @@ import type { Server } from 'http'
 import { prisma } from '../src/lib/prisma'
 import { signProLaboreToken } from '../src/lib/jwtProLabore'
 import { ACOES_AGENTE, faixaDaAcao } from '../src/lib/autonomiaAgentes'
-import { sincronizarConta } from '../src/lib/cerebroMemoria'
+import { decidirAfirmacao, sincronizarConta } from '../src/lib/cerebroMemoria'
 
 const CHAVE = 'chave-teste-autonomia-0123456789'
 process.env.FILA_PENSAMENTO_CHAVE = CHAVE
@@ -35,6 +35,11 @@ before(async () => {
   loja.id = u.id
   loja.ana = (await prisma.vendedor.create({ data: { usuarioId: u.id, nome: 'Ana Vendedora', papel: 'VENDEDOR', email: `${randomUUID()}@teste.local`, senhaHash: 'x' } })).id
   await sincronizarConta(u.id)
+  // Etapa 2: o norte precisa ser verdade. O dono aprova as cartas dos departamentos usados aqui.
+  for (const k of ['carta-dep-crm', 'carta-dep-dinheiro', 'carta-dep-cerebro']) {
+    const c = await prisma.cerebroAfirmacao.findFirstOrThrow({ where: { usuarioId: u.id, origemId: k } })
+    await decidirAfirmacao(u.id, 'DONO', 'Dono', c.id, 'APROVAR')
+  }
   servidor = app.listen(0)
   base = `http://127.0.0.1:${(servidor!.address() as AddressInfo).port}`
 })
@@ -55,6 +60,8 @@ const PACOTE = {
   prova: 'Conferido contra etapasJornada.ts e a decisão do dono de 06/11 registrada na jornada.',
   teste: 'Teste test:operacao confere a jornada inteira contra o código.',
   reversao: 'Reverter volta a ficha para RECEBIDA com versão; nada é apagado.',
+  norte: 'carta-dep-crm',
+  comoServe: 'A jornada certa é o que deixa o CRM sem lead parado e com perda com motivo.',
 }
 
 test('servidor: sem chave fecha; faixa do João não entra por consenso; livre não precisa; prova, teste e reversão obrigatórios; sem R$', async t => {
@@ -122,7 +129,7 @@ test('divergência: teto de 2 rodadas, trava e a palavra final é do João; quem
   if (!temBanco) { t.skip('sem banco'); return }
   const ramo = await prisma.cerebroAfirmacao.findFirstOrThrow({ where: { usuarioId: loja.id, origemTabela: 'cerebro_metodologia_use', origemId: { startsWith: 'ramo-' } } })
   assert.equal((await agente('POST', '/consensos', { agente: 'CLAUDE', acao: 'TORNAR_VERDADE', afirmacaoId: ramo.id, ...PACOTE })).status, 400, 'ramificação entra com ENTRAR_RAMIFICACAO')
-  const p = await agente('POST', '/consensos', { agente: 'CLAUDE', acao: 'ENTRAR_RAMIFICACAO', afirmacaoId: ramo.id, ...PACOTE })
+  const p = await agente('POST', '/consensos', { agente: 'CLAUDE', acao: 'ENTRAR_RAMIFICACAO', afirmacaoId: ramo.id, ...PACOTE, norte: 'carta-dep-cerebro' })
   assert.equal(p.status, 201)
   const r1 = await agente('POST', `/consensos/${p.corpo.id}/posicao`, { agente: 'ULTRON', posicao: 'DIVERGE', motivo: 'Sem número da loja que sustente o agente.' })
   assert.equal(r1.corpo.estado, 'ABERTO'); assert.equal(r1.corpo.rodadas, 2); assert.deepEqual(r1.corpo.faltaPosicaoDe, ['CLAUDE'])
@@ -144,7 +151,7 @@ test('divergência: teto de 2 rodadas, trava e a palavra final é do João; quem
   assert.equal((await prisma.cerebroAfirmacao.findUniqueOrThrow({ where: { id: ramo.id } })).estado, 'RECEBIDA')
   // Quem propôs aceita a objeção: retira, nada muda.
   const outro = await prisma.cerebroAfirmacao.findFirstOrThrow({ where: { usuarioId: loja.id, origemId: 'credito-bancos' } })
-  const q = await agente('POST', '/consensos', { agente: 'ULTRON', acao: 'TORNAR_VERDADE', afirmacaoId: outro.id, ...PACOTE })
+  const q = await agente('POST', '/consensos', { agente: 'ULTRON', acao: 'TORNAR_VERDADE', afirmacaoId: outro.id, ...PACOTE, norte: 'carta-dep-dinheiro' })
   await agente('POST', `/consensos/${q.corpo.id}/posicao`, { agente: 'CLAUDE', posicao: 'DIVERGE', motivo: 'Faltam os bancos que a loja usa de fato.' })
   const ret = await agente('POST', `/consensos/${q.corpo.id}/posicao`, { agente: 'ULTRON', posicao: 'DIVERGE', motivo: 'Aceito, retiro a proposta.' })
   assert.equal(ret.corpo.estado, 'REJEITADO')

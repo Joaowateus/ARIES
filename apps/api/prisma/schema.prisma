@@ -6302,6 +6302,9 @@ model CerebroConsenso {
   teste           String
   reversao        String
   propostoPor     String // ULTRON | CLAUDE
+  // Etapa 2: a carta (missão, visão, valores, objetivo) que a melhoria serve e como serve. Só entra se a carta for verdade.
+  norte           String? // origemId da carta (carta-dep-…, carta-ramo-…, carta-agente-…)
+  comoServe       String?
   posicaoUltron   String? // CONCORDA | DIVERGE
   motivoUltron    String?
   posicaoClaude   String?

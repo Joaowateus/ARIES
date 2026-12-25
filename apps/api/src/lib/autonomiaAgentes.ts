@@ -13,6 +13,7 @@
 import { prisma } from './prisma'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro, FONTES } from './cerebroMemoria'
 import type { Agente } from './filaPensamento'
+import { cartas, ehCarta, norteSugerido } from './cerebroCartas'
 
 export const FAIXAS = ['LIVRE', 'CONSENSO', 'JOAO'] as const
 export type Faixa = (typeof FAIXAS)[number]
@@ -45,7 +46,7 @@ export function faixaDaAcao(acao: unknown): Faixa {
 export const ACOES_CONSENSO = ['TORNAR_VERDADE', 'ENTRAR_RAMIFICACAO'] as const
 export type AcaoConsenso = (typeof ACOES_CONSENSO)[number]
 
-const MIN = { proposta: 20, prova: 20, teste: 15, reversao: 15, motivo: 10 }
+const MIN = { proposta: 20, prova: 20, teste: 15, reversao: 15, motivo: 10, comoServe: 20 }
 const MAX = 4000
 const TETO_RODADAS = 2
 
@@ -83,15 +84,35 @@ export async function proporConsenso(agente: Agente, corpo: Record<string, unkno
   if (acao === 'TORNAR_VERDADE' && ehRamificacao(a)) throw new ErroCerebro(400, 'Proposta de ramificação entra com ENTRAR_RAMIFICACAO.')
   const aberto = await prisma.cerebroConsenso.findFirst({ where: { afirmacaoId: a.id, estado: { in: ['ABERTO', 'DIVERGENTE'] } }, select: { id: true } })
   if (aberto) throw new ErroCerebro(409, `Já há consenso em aberto para esta ficha (${aberto.id}).`)
+  // Etapa 2 — toda melhoria passa pelo norte antes de entrar. A carta de baixo tem como norte a carta de cima
+  // (automático); o resto cita a carta que serve e diz como. Departamento é o topo: não tem norte acima.
+  let norte: string | null, comoServe: string | null
+  if (ehCarta(a.origemId)) {
+    norte = cartas().find(c => c.chave === a.origemId)?.acima ?? null
+    comoServe = norte ? (typeof corpo.comoServe === 'string' && corpo.comoServe.trim() ? texto(corpo.comoServe, 'comoServe', 'O "como serve"') : 'A carta de baixo segue a missão, a visão e os valores da carta de cima.') : null
+  } else {
+    norte = typeof corpo.norte === 'string' ? corpo.norte.trim() : ''
+    if (!norte) throw new ErroCerebro(400, `Toda melhoria passa pelo norte: diga a carta que ela serve (norte). Sugestão para esta ficha: ${norteSugerido(a.origemTabela, a.origemId)}.`)
+    comoServe = texto(corpo.comoServe, 'comoServe', 'O "como serve" (como a melhoria serve a carta)')
+  }
+  if (norte) await exigirNorteVerdade(a.usuarioId, norte)
   const c = await prisma.cerebroConsenso.create({
     data: {
-      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente,
+      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente, norte, comoServe,
       proposta: texto(corpo.proposta, 'proposta', 'A proposta'), prova: texto(corpo.prova, 'prova', 'A prova'),
       teste: texto(corpo.teste, 'teste', 'O teste'), reversao: texto(corpo.reversao, 'reversao', 'A reversão'),
       [campoPos(agente)]: 'CONCORDA', [campoMot(agente)]: 'Proposto por este agente.',
     },
   })
   return vistaConsenso(c)
+}
+
+/** O norte tem que ser uma carta da conta que já é verdade (aprovada pelo João ou por consenso). */
+async function exigirNorteVerdade(usuarioId: string, norte: string, tx: Pick<typeof prisma, 'cerebroAfirmacao'> = prisma) {
+  if (!ehCarta(norte)) throw new ErroCerebro(400, `Norte "${norte}" não é carta (carta-dep-…, carta-ramo-… ou carta-agente-…).`)
+  const c = await tx.cerebroAfirmacao.findFirst({ where: { usuarioId, origemTabela: FONTES.CARTAS.tabela, origemId: norte }, select: { estado: true } })
+  if (!c) throw new ErroCerebro(400, `A carta "${norte}" não existe nesta conta.`)
+  if (!['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO'].includes(c.estado)) throw new ErroCerebro(409, `O norte (${norte}) ainda não é verdade: a carta entra primeiro, pelo OK do João ou por consenso.`)
 }
 
 /** Posição dos agentes. Teto de 2 rodadas:
@@ -128,9 +149,11 @@ async function aplicar(id: string, extra: Record<string, unknown>, por: 'CONSENS
     const c = (await tx.cerebroConsenso.findUnique({ where: { id } }))!
     const a = await tx.cerebroAfirmacao.findUnique({ where: { id: c.afirmacaoId } })
     if (!a || !ESPERANDO.includes(a.estado)) throw new ErroCerebro(409, 'A ficha não está mais esperando aprovação.')
+    // O norte pode ter sido revertido enquanto os agentes conversavam; o desempate do João passa por cima (palavra final).
+    if (por === 'CONSENSO' && c.norte) await exigirNorteVerdade(a.usuarioId, c.norte, tx)
     const versao = a.versao + 1
     const quem = por === 'CONSENSO' ? 'Consenso Ultron + Claude' : `${pessoa ?? 'João'} (desempate)`
-    const motivo = `${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação entrou' : 'Virou verdade'} por ${quem} em ${dataBR(agora)}. Prova: ${c.prova.slice(0, 300)}`
+    const motivo = `${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação entrou' : 'Virou verdade'} por ${quem} em ${dataBR(agora)}${c.norte ? ` servindo ${c.norte}` : ''}. Prova: ${c.prova.slice(0, 300)}`
     await tx.cerebroAfirmacao.update({ where: { id: a.id }, data: { estado: 'APROVADA', confianca: 0.6, confiancaMotivo: `${motivo.slice(0, 480)}; ainda sem teste no contexto da loja.`, aprovadoPor: quem, aprovadoEm: agora, versao } })
     await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: a.id, usuarioId: a.usuarioId, versao, enunciado: a.enunciado, explicacao: a.explicacao, tipo: a.tipo, estado: 'APROVADA', confianca: 0.6, motivo: `${motivo.slice(0, 480)} (consenso ${c.id})` } })
     return vistaConsenso(await tx.cerebroConsenso.update({ where: { id }, data: { ...extra, estado: 'APLICADO', estadoAnterior: a.estado, decididoPor: por, aplicadoEm: agora } }))
@@ -169,7 +192,8 @@ type LinhaConsenso = Awaited<ReturnType<typeof prisma.cerebroConsenso.findUnique
 export function vistaConsenso(c: LinhaConsenso) {
   const { usuarioId: _u, ...resto } = c
   const falta = c.estado === 'ABERTO' ? ([['ULTRON', c.posicaoUltron], ['CLAUDE', c.posicaoClaude]] as const).filter(([, p]) => !p).map(([a]) => a) : []
-  return { ...resto, faixa: faixaDaAcao(c.acao), faltaPosicaoDe: falta }
+  const carta = c.norte ? cartas().find(x => x.chave === c.norte) : null
+  return { ...resto, faixa: faixaDaAcao(c.acao), faltaPosicaoDe: falta, norteNome: carta?.nome ?? c.norte ?? null }
 }
 
 /** Para os agentes (chave de serviço): consensos em aberto de todas as contas, com a ficha. */
