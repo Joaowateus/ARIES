@@ -144,7 +144,7 @@ export async function registrarPosicao(agente: Agente, id: string, corpo: Record
   return vistaConsenso(await prisma.cerebroConsenso.update({ where: { id: c.id }, data: dados }))
 }
 
-async function aplicar(id: string, extra: Record<string, unknown>, por: 'CONSENSO' | 'JOAO', agora: Date, pessoa?: string) {
+async function aplicar(id: string, extra: Record<string, unknown>, por: 'CONSENSO' | 'JOAO', agora: Date) {
   return prisma.$transaction(async tx => {
     const c = (await tx.cerebroConsenso.findUnique({ where: { id } }))!
     const a = await tx.cerebroAfirmacao.findUnique({ where: { id: c.afirmacaoId } })
@@ -152,7 +152,8 @@ async function aplicar(id: string, extra: Record<string, unknown>, por: 'CONSENS
     // O norte pode ter sido revertido enquanto os agentes conversavam; o desempate do João passa por cima (palavra final).
     if (por === 'CONSENSO' && c.norte) await exigirNorteVerdade(a.usuarioId, c.norte, tx)
     const versao = a.versao + 1
-    const quem = por === 'CONSENSO' ? 'Consenso Ultron + Claude' : `${pessoa ?? 'João'} (desempate)`
+    // O desempate é só do dono; a sessão guarda o código da conta (EQUIPE), não o nome: o registro diz João.
+    const quem = por === 'CONSENSO' ? 'Consenso Ultron + Claude' : 'João (desempate)'
     const motivo = `${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação entrou' : 'Virou verdade'} por ${quem} em ${dataBR(agora)}${c.norte ? ` servindo ${c.norte}` : ''}. Prova: ${c.prova.slice(0, 300)}`
     await tx.cerebroAfirmacao.update({ where: { id: a.id }, data: { estado: 'APROVADA', confianca: 0.6, confiancaMotivo: `${motivo.slice(0, 480)}; ainda sem teste no contexto da loja.`, aprovadoPor: quem, aprovadoEm: agora, versao } })
     await tx.cerebroAfirmacaoVersao.create({ data: { afirmacaoId: a.id, usuarioId: a.usuarioId, versao, enunciado: a.enunciado, explicacao: a.explicacao, tipo: a.tipo, estado: 'APROVADA', confianca: 0.6, motivo: `${motivo.slice(0, 480)} (consenso ${c.id})` } })
@@ -176,14 +177,14 @@ export async function reverterConsenso(id: string, quem: string, usuarioId: stri
 }
 
 /** Palavra final do João numa divergência. */
-export async function desempatar(usuarioId: string, papel: string, pessoa: string, id: string, decisao: unknown, motivo?: unknown, agora = new Date()) {
+export async function desempatar(usuarioId: string, papel: string, _pessoa: string, id: string, decisao: unknown, motivo?: unknown, agora = new Date()) {
   if (papel !== 'DONO') throw new ErroCerebro(403, 'A palavra final é do dono.')
   const c = await prisma.cerebroConsenso.findFirst({ where: { id, usuarioId } })
   if (!c) throw new ErroCerebro(404, 'Consenso não encontrado')
   if (c.estado !== 'DIVERGENTE' && c.estado !== 'ABERTO') throw new ErroCerebro(409, `Consenso ${c.estado.toLowerCase()}.`)
   const d = String(decisao ?? '').toUpperCase()
   const nota = typeof motivo === 'string' && motivo.trim() ? motivo.trim().slice(0, 1000) : null
-  if (d === 'APROVAR') return aplicar(c.id, { decisaoJoao: nota ?? 'Aprovado pelo João.', relatorioLidoEm: agora }, 'JOAO', agora, pessoa)
+  if (d === 'APROVAR') return aplicar(c.id, { decisaoJoao: nota ?? 'Aprovado pelo João.', relatorioLidoEm: agora }, 'JOAO', agora)
   if (d === 'REJEITAR') return vistaConsenso(await prisma.cerebroConsenso.update({ where: { id: c.id }, data: { estado: 'REJEITADO', decididoPor: 'JOAO', decisaoJoao: nota ?? 'Rejeitado pelo João.', relatorioLidoEm: agora } }))
   throw new ErroCerebro(400, 'decisao deve ser APROVAR ou REJEITAR')
 }

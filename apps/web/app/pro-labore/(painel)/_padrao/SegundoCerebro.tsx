@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type MetasCerebro, type MetaCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type MetasCerebro, type MetaCerebro, type QuestionamentosCerebro, type QuestionamentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -515,9 +515,10 @@ function MetasDoCerebro() {
   const [erro, setErro] = useState<string | null>(null)
   const [motivo, setMotivo] = useState<Record<string, string>>({})
   const [versao, setVersao] = useState(0)
+  const [aberto, setAberto] = useState<boolean | null>(null)
   useEffect(() => {
     let vivo = true
-    cerebroApi.metas().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    cerebroApi.metas().then(r => { if (vivo) { setD(r); setAberto(a => a ?? (!!r.bigMeta || r.propostas.length > 0)) } }).catch(() => { if (vivo) setFalhou(true) })
     return () => { vivo = false }
   }, [versao])
   if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo as metas…</p>
@@ -549,7 +550,7 @@ function MetasDoCerebro() {
   descer(null)
   const soltas = ativas.filter(m => !arvore.includes(m))
   return (
-    <details className="ar-ck-ferramentas" data-metas-cerebro open={!!d.bigMeta || d.propostas.length > 0 || undefined}>
+    <details className="ar-ck-ferramentas" data-metas-cerebro open={aberto || undefined} onToggle={e => setAberto(e.currentTarget.open)}>
       <summary>
         <b>Big Meta e micrometas{d.bigMeta ? ` · ${d.bigMeta.alvo} vendas` : ''}</b>
         <span>{d.bigMeta ? `${d.micrometas.length} micrometa${d.micrometas.length === 1 ? '' : 's'} · ` : 'sem Big Meta neste mês · '}{d.naoFecha.length} onde a conta não fechou · {d.propostas.length} esperando confirmação</span>
@@ -566,6 +567,68 @@ function MetasDoCerebro() {
         </>
       )}
       <p className="ar-ck-vazio">Conversão real dos últimos 90 dias (a mesma do Funil): {d.conversoes.map(c => `${c.nome} ${c.conversao == null ? '—' : `${String(c.conversao).replace('.', ',')}%`}`).join(' · ')}</p>
+    </details>
+  )
+}
+
+const NOME_ESTADO_Q: Record<QuestionamentoCerebro['estado'], string> = { ABERTO: 'Em conversa', ACORDO: 'Resolveram entre si', NAO_FECHA: 'O número não fechou: você decide', DECIDIDO: 'Decidido por você' }
+const numQ = (v: number | null, u: string) => (v == null ? '—' : `${String(Math.round(v * 10) / 10).replace('.', ',')}${u === 'PCT' ? '%' : ''}`)
+
+// Questionamento entre departamentos (Etapa 4): cada fala traz um número que o servidor calculou; eles resolvem entre
+// si ou o cérebro anota onde o número não fecha e a palavra final é do João.
+function QuestionamentosDoCerebro() {
+  const [d, setD] = useState<QuestionamentosCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [decisao, setDecisao] = useState<Record<string, string>>({})
+  const [versao, setVersao] = useState(0)
+  // Abre sozinho só na primeira leitura (se há onde o número não fechou); depois fica como a pessoa deixou.
+  const [aberto, setAberto] = useState<boolean | null>(null)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.questionamentos().then(r => { if (vivo) { setD(r); setAberto(a => a ?? r.resumo.naoFecha > 0) } }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [versao])
+  if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo os questionamentos…</p>
+  async function decidir(id: string) {
+    setOcupado(id); setErro(null)
+    try { await cerebroApi.decidirQuestionamento(id, decisao[id] ?? ''); setVersao(v => v + 1) } catch (x) { setErro(x instanceof Error ? x.message : 'Não foi possível agora') } finally { setOcupado(null) }
+  }
+  const { resumo } = d
+  return (
+    <details className="ar-ck-ferramentas" data-questionamentos open={aberto || undefined} onToggle={e => setAberto(e.currentTarget.open)}>
+      <summary>
+        <b>Questionamento entre departamentos</b>
+        <span>{resumo.naoFecha} onde o número não fechou · {resumo.abertos} em conversa · {resumo.acordos} acordo{resumo.acordos === 1 ? '' : 's'} · {resumo.decididos} decidido{resumo.decididos === 1 ? '' : 's'}</span>
+      </summary>
+      {erro && <p className="ar-ck-vazio" role="alert">{erro}</p>}
+      {d.questionamentos.length === 0 ? <p className="ar-ck-vazio">Nenhum questionamento ainda. Um departamento aperta o outro com um número do sistema, o outro devolve com o seu; resolvem entre si ou o cérebro anota onde o número não fecha.</p> : (
+        <ul className="ar-ck-memoria" data-lista-questionamentos>
+          {d.questionamentos.map(q => (
+            <li key={q.id} data-questionamento={q.estado} data-dourado={q.estado === 'ACORDO' || q.estado === 'DECIDIDO' || undefined}>
+              <i aria-hidden />
+              <span>
+                <b>{q.deNome.replace('Departamento ', '')} questiona {q.paraNome.replace('Departamento ', '')} · {NOME_ESTADO_Q[q.estado]}</b>
+                <small className="ar-ck-explica">{[
+                  ...q.falas.map(f => `${f.departamentoNome.replace('Departamento ', '')} (${f.agenteNome}): ${f.nome} ${numQ(f.valor, f.unidade)}${f.pedido != null ? `, pede ${numQ(f.pedido, f.unidade)}` : ''}. ${f.texto}${f.acordo ? ` Propõe: ${f.acordo}` : ''}`),
+                  q.contaMeta && !q.ondeNaoFecha ? `Conta da Big Meta: ${q.contaMeta.explicacao}` : null,
+                  q.estado === 'ABERTO' ? (q.esperandoAceite ? `Esperando ${q.esperandoAceite} aceitar o acordo ou responder.` : `A vez é do ${q.vezDe}.`) : null,
+                  q.acordo ? `Acordo: ${q.acordo}` : null,
+                  q.ondeNaoFecha ? `Onde o número não fecha: ${q.ondeNaoFecha}` : null,
+                  q.decisaoJoao ? `Sua decisão: ${q.decisaoJoao}` : null,
+                ].filter(Boolean).join('\n')}</small>
+              </span>
+              {(q.estado === 'NAO_FECHA' || q.estado === 'ABERTO') && (
+                <span className="ar-ck-ficha-acoes">
+                  <input aria-label="Sua decisão" placeholder="Sua decisão" value={decisao[q.id] ?? ''} onChange={e => setDecisao(x => ({ ...x, [q.id]: e.target.value }))} />
+                  <button type="button" disabled={ocupado !== null || (decisao[q.id] ?? '').trim().length < 5} onClick={() => decidir(q.id)} data-decidir-questionamento>{ocupado === q.id ? 'Salvando…' : 'Decidir'}</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </details>
   )
 }
@@ -1339,6 +1402,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false,
 
       {soCerebro && <RelatorioAgentes aoMudar={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <MetasDoCerebro />}
+      {soCerebro && <QuestionamentosDoCerebro />}
       {soCerebro && <ConhecimentoTodo aoDecidir={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <EnsinarAries aoMudar={() => setVersaoMemoria(v => v + 1)} />}
 

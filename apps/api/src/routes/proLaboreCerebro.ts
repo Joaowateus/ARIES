@@ -9,6 +9,7 @@ import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
 import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
 import { desempatar, marcarRelatorioLido, relatorioAutonomia, reverterConsenso } from '../lib/autonomiaAgentes'
 import { lerMetas, rejeitarMeta } from '../lib/cerebroMetas'
+import { decidirQuestionamento, lerQuestionamentos } from '../lib/cerebroQuestionamento'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -236,6 +237,18 @@ router.get('/cerebro/metas', ...baseSessao, async (req: Request, res: Response) 
 router.post('/cerebro/metas/:id/rejeitar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await rejeitarMeta(c.usuarioId, c.papel, c.pessoa, String(req.params.id), req.body?.motivo)) } catch (e) { falha(res, e) }
+})
+
+// Questionamento entre departamentos (Etapa 4, 25/12): a gestão lê as falas com número e onde o número não fechou;
+// a palavra final é do dono.
+router.get('/cerebro/questionamentos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  if (c.papel !== 'DONO' && c.papel !== 'SUPERVISOR') { res.status(403).json({ error: 'Os questionamentos são lidos pela gestão.' }); return }
+  res.json(await lerQuestionamentos(c.usuarioId))
+})
+router.post('/cerebro/questionamentos/:id/decidir', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await decidirQuestionamento(c.usuarioId, c.papel, c.pessoa, String(req.params.id), req.body?.decisao)) } catch (e) { falha(res, e) }
 })
 
 // Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só leitura; só o dono).

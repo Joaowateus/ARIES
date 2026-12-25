@@ -12,6 +12,7 @@ import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, re
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
+import { abrirQuestionamento, aceitarAcordo, falarQuestionamento, lerQuestionamentos, metricasDaMesa } from '../lib/cerebroQuestionamento'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
 const router = Router()
@@ -160,6 +161,27 @@ router.post('/fila-pensamento/servico/metas/:id/confirmar', servico, async (req:
 })
 router.post('/fila-pensamento/servico/metas/micro', servico, async (req: Request, res: Response) => {
   try { res.status(201).json(await criarMicrometa(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+
+// ---------- Questionamento entre departamentos com número (Etapa 4, 25/12) ----------
+// Toda fala traz uma métrica do dicionário (sem R$) que o servidor calcula; resolvem entre si (acordo aceito pelo
+// outro lado) ou o cérebro anota onde o número não fecha e o João decide.
+router.get('/fila-pensamento/servico/questionamentos/metricas', servico, (_req: Request, res: Response) => {
+  res.json({ metricas: metricasDaMesa() })
+})
+router.get('/fila-pensamento/servico/questionamentos/conta/:usuarioId', servico, async (req: Request, res: Response) => {
+  const u = await prisma.proLaboreUsuario.findUnique({ where: { id: String(req.params.usuarioId) }, select: { id: true } })
+  if (!u) { res.status(404).json({ error: 'Conta não encontrada' }); return }
+  res.json(await lerQuestionamentos(u.id))
+})
+router.post('/fila-pensamento/servico/questionamentos', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await abrirQuestionamento(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/questionamentos/:id/falar', servico, async (req: Request, res: Response) => {
+  try { res.json(await falarQuestionamento(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/questionamentos/:id/aceitar', servico, async (req: Request, res: Response) => {
+  try { res.json(await aceitarAcordo(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
 router.get('/fila-pensamento/servico/medicao', servico, async (_req: Request, res: Response) => {
