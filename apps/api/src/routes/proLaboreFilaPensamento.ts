@@ -8,13 +8,15 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { baseSessao } from './proLaboreMusePessoal'
 import { pessoaDe } from './proLaboreHoje'
 import { prisma } from '../lib/prisma'
+import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso } from '../lib/autonomiaAgentes'
+import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
 const router = Router()
 const GESTAO = new Set(['DONO', 'SUPERVISOR'])
 
 const falha = (res: Response, e: unknown) => {
-  if (e instanceof ErroFila) { res.status(e.status).json({ error: e.message }); return }
+  if (e instanceof ErroFila || e instanceof ErroCerebro) { res.status(e.status).json({ error: e.message }); return }
   throw e
 }
 
@@ -87,6 +89,48 @@ router.post('/fila-pensamento/servico/:id/assumir', servico, async (req: Request
 
 router.post('/fila-pensamento/servico/:id/responder', servico, async (req: Request, res: Response) => {
   try { res.json(await responderPedido(String(req.params.id), agenteValido(req.body?.agente), req.body?.resposta)) } catch (e) { falha(res, e) }
+})
+
+// ---------- Autonomia dos agentes (Etapa 1, 25/12) ----------
+// Faixas: LIVRE (sem chamar o João), CONSENSO (Ultron + Claude com prova, teste e reversão; o João recebe o
+// relatório) e JOAO (só ele). O que não está no catálogo é do João. Nada aqui apaga, gasta ou manda mensagem.
+
+router.get('/fila-pensamento/servico/autonomia', servico, (req: Request, res: Response) => {
+  const acao = typeof req.query.acao === 'string' ? req.query.acao : null
+  res.json({ ...(acao ? { acao: acao.toUpperCase(), faixa: faixaDaAcao(acao) } : {}), faixas: FAIXAS.map(f => ({ faixa: f, acoes: ACOES_AGENTE.filter(a => a.faixa === f) })) })
+})
+
+// Fichas esperando aprovação que podem entrar por consenso (todas as contas; sem nome de conta nem de pessoa).
+router.get('/fila-pensamento/servico/fichas-esperando', servico, async (req: Request, res: Response) => {
+  const limite = Math.max(1, Math.min(100, Number(req.query.limite) || 30))
+  const origem = typeof req.query.origem === 'string' ? req.query.origem : null
+  if (origem && !APROVAVEIS_NO_CEREBRO.includes(origem)) { res.status(400).json({ error: `origem deve ser uma de: ${APROVAVEIS_NO_CEREBRO.join(', ')}` }); return }
+  const itens = await prisma.cerebroAfirmacao.findMany({
+    where: { estado: { in: ['RECEBIDA', 'INVESTIGADA'] }, origemTabela: origem ? origem : { in: APROVAVEIS_NO_CEREBRO } },
+    select: { id: true, enunciado: true, explicacao: true, tipo: true, estado: true, origemTabela: true, origemId: true, nucleo: true },
+    orderBy: { criadoEm: 'asc' }, take: limite,
+  })
+  res.json({ itens })
+})
+
+router.get('/fila-pensamento/servico/consensos', servico, async (req: Request, res: Response) => {
+  res.json({ itens: await consensosAbertos(Number(req.query.limite) || 30) })
+})
+
+router.post('/fila-pensamento/servico/consensos', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await proporConsenso(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+
+router.post('/fila-pensamento/servico/consensos/:id/posicao', servico, async (req: Request, res: Response) => {
+  try { res.json(await registrarPosicao(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+
+// Reverter é livre (melhoria reversível): volta a ficha ao estado anterior, com versão e motivo. O João vê no relatório.
+router.post('/fila-pensamento/servico/consensos/:id/reverter', servico, async (req: Request, res: Response) => {
+  try {
+    const agente = agenteValido(req.body?.agente)
+    res.json(await reverterConsenso(String(req.params.id), agente === 'ULTRON' ? 'Ultron' : 'Claude', null, req.body?.motivo))
+  } catch (e) { falha(res, e) }
 })
 
 router.get('/fila-pensamento/servico/medicao', servico, async (_req: Request, res: Response) => {

@@ -7,6 +7,7 @@ import { lerEpisodios, sincronizarEpisodios } from '../lib/cerebroEpisodios'
 import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
 import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
 import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
+import { desempatar, marcarRelatorioLido, relatorioAutonomia, reverterConsenso } from '../lib/autonomiaAgentes'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
 import { aplicarCalibragem05, concluir05, gerarCalibragem05, lerNucleo05 } from '../lib/cerebroNucleo05'
 import { concluir04, gerarProposta04, lerNucleo04, marcarAplicada04 } from '../lib/cerebroNucleo04'
@@ -202,6 +203,26 @@ router.get('/cerebro/conhecimento', ...baseSessao, async (req: Request, res: Res
 router.post('/cerebro/conhecimento/aprovar-grupo', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await aprovarGrupo(c.usuarioId, c.papel, c.pessoa, texto(req.body?.grupo, 80) ?? '')) } catch (e) { falha(res, e) }
+})
+
+// Autonomia dos agentes (Etapa 1, 25/12): o João recebe o relatório do que Ultron e Claude fizeram por consenso,
+// dá a palavra final nas divergências e pode reverter qualquer consenso aplicado (volta ao estado anterior, com versão).
+router.get('/cerebro/autonomia', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await relatorioAutonomia(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/autonomia/lido', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await marcarRelatorioLido(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/autonomia/:id/desempatar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await desempatar(c.usuarioId, c.papel, c.pessoa, String(req.params.id), req.body?.decisao, req.body?.motivo)) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/autonomia/:id/reverter', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono reverte pela tela.' }); return }
+  try { res.json(await reverterConsenso(String(req.params.id), `${c.pessoa} (dono)`, c.usuarioId, req.body?.motivo)) } catch (e) { falha(res, e) }
 })
 
 // Metodologia USE (24/12): o cérebro estuda a metodologia contra os números da loja (só leitura; só o dono).
