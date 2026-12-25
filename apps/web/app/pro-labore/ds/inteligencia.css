@@ -517,12 +517,12 @@ a.ar-ck-item { text-decoration: none; }
 .ar-ck-painel-centro .ar-ck-faixas li small { opacity: .6; font-size: 12px; }
 .ar-ck-painel-centro .ar-ck-faixas li span { font-size: 12.5px; opacity: .85; overflow-wrap: anywhere; }
 .ar-ck-painel-centro .ar-ck-faixas li[data-faixa="JOAO"] b { color: var(--ds-amber, #e0a85a); }
-.ar-ck-painel-centro [data-consensos] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-metas-cerebro] .ar-ck-ficha-acoes input { min-height: 36px; min-width: 0; width: 180px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--ds-border, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.ar-ck-painel-centro [data-consensos] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-metas-cerebro] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-questionamentos] .ar-ck-ficha-acoes input { min-height: 36px; min-width: 0; width: 180px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--ds-border, rgba(255,255,255,.15)); background: transparent; color: inherit; font: inherit; font-size: 13px; }
 @media (max-width: 640px) {
   .ar-ck-painel-centro .ar-ck-faixas { grid-template-columns: 1fr; }
-  .ar-ck-painel-centro [data-consensos] > li, .ar-ck-painel-centro [data-metas-cerebro] li { flex-wrap: wrap; }
-  .ar-ck-painel-centro [data-consensos] > li > span:not(.ar-ck-ficha-acoes), .ar-ck-painel-centro [data-metas-cerebro] li > span:not(.ar-ck-ficha-acoes) { flex-basis: calc(100% - 24px); }
-  .ar-ck-painel-centro [data-consensos] > li > .ar-ck-ficha-acoes, .ar-ck-painel-centro [data-metas-cerebro] li > .ar-ck-ficha-acoes { flex-basis: 100%; flex-wrap: wrap; padding-left: 19px; }
-  .ar-ck-painel-centro [data-consensos] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-metas-cerebro] .ar-ck-ficha-acoes input { width: 100%; flex-basis: 100%; }
+  .ar-ck-painel-centro [data-consensos] > li, .ar-ck-painel-centro [data-metas-cerebro] li, .ar-ck-painel-centro [data-questionamentos] li { flex-wrap: wrap; }
+  .ar-ck-painel-centro [data-consensos] > li > span:not(.ar-ck-ficha-acoes), .ar-ck-painel-centro [data-metas-cerebro] li > span:not(.ar-ck-ficha-acoes), .ar-ck-painel-centro [data-questionamentos] li > span:not(.ar-ck-ficha-acoes) { flex-basis: calc(100% - 24px); }
+  .ar-ck-painel-centro [data-consensos] > li > .ar-ck-ficha-acoes, .ar-ck-painel-centro [data-metas-cerebro] li > .ar-ck-ficha-acoes, .ar-ck-painel-centro [data-questionamentos] li > .ar-ck-ficha-acoes { flex-basis: 100%; flex-wrap: wrap; padding-left: 19px; }
+  .ar-ck-painel-centro [data-consensos] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-metas-cerebro] .ar-ck-ficha-acoes input, .ar-ck-painel-centro [data-questionamentos] .ar-ck-ficha-acoes input { width: 100%; flex-basis: 100%; }
   .ar-ck-painel-centro [data-metas-cerebro] li[data-camada] { margin-left: 0 !important; }
 }

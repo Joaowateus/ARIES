@@ -162,7 +162,7 @@ export async function criarMicrometa(agente: Agente, corpo: Record<string, unkno
 }
 
 /** O João rejeita qualquer meta (palavra final). As micrometas abaixo dela ficam SUBSTITUIDAS. Nada é apagado. */
-export async function rejeitarMeta(usuarioId: string, papel: string, pessoa: string, id: string, motivo: unknown) {
+export async function rejeitarMeta(usuarioId: string, papel: string, _pessoa: string, id: string, motivo: unknown) {
   if (papel !== 'DONO') throw new ErroCerebro(403, 'A palavra final sobre as metas é do dono.')
   const m = await prisma.cerebroMeta.findFirst({ where: { id, usuarioId } })
   if (!m) throw new ErroCerebro(404, 'Meta não encontrada')
@@ -170,8 +170,8 @@ export async function rejeitarMeta(usuarioId: string, papel: string, pessoa: str
   const nota = textoMin(motivo, 5, 'O motivo')
   return prisma.$transaction(async tx => {
     // Desce a árvore: tudo o que estava amarrado nela perde a base.
-    await semBase(tx, [m.id], `A meta de cima foi rejeitada por ${pessoa}.`)
-    return vista(await tx.cerebroMeta.update({ where: { id: m.id }, data: { estado: 'REJEITADA', motivo: `Rejeitada por ${pessoa}: ${nota}` } }))
+    await semBase(tx, [m.id], `A meta de cima foi rejeitada pelo João.`)
+    return vista(await tx.cerebroMeta.update({ where: { id: m.id }, data: { estado: 'REJEITADA', motivo: `Rejeitada pelo João: ${nota}` } }))
   })
 }
 

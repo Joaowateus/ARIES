@@ -6333,27 +6333,56 @@ model CerebroConsenso {
 // descem em camadas pela jornada (venda → SQL → lead…) e só entram se a conta fecha com a conversão real da loja
 // (a mesma do Funil). A que não fecha fica anotada como NAO_FECHA, com a conta. Nada é apagado.
 model CerebroMeta {
-  id           String   @id @default(cuid())
-  usuarioId    String
-  mes          String // AAAA-MM
-  tipo         String // BIG | MICRO
-  camada       Int // 0 = Big Meta
-  etapa        String // etapa da jornada (VENDA na Big Meta)
-  alvo         Int
-  paiId        String?
-  norte        String?
-  comoServe    String?
-  criadaPor    String // ULTRON | CLAUDE
-  agenteCarta  String? // carta do agente que criou (carta-agente-…), quando foi um agente dos núcleos
+  id            String   @id @default(cuid())
+  usuarioId     String
+  mes           String // AAAA-MM
+  tipo          String // BIG | MICRO
+  camada        Int // 0 = Big Meta
+  etapa         String // etapa da jornada (VENDA na Big Meta)
+  alvo          Int
+  paiId         String?
+  norte         String?
+  comoServe     String?
+  criadaPor     String // ULTRON | CLAUDE
+  agenteCarta   String? // carta do agente que criou (carta-agente-…), quando foi um agente dos núcleos
   confirmadaPor String?
   // PROPOSTA | ATIVA | NAO_FECHA | SUBSTITUIDA | REJEITADA
-  estado       String
-  conta        Json? // a conta: conversões reais usadas, necessário, atual do mês
-  motivo       String?
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  estado        String
+  conta         Json? // a conta: conversões reais usadas, necessário, atual do mês
+  motivo        String?
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
 
   @@index([usuarioId, mes, estado])
   @@index([paiId])
   @@map("pro_labore_cerebro_metas")
+}
+
+// Questionamento entre departamentos com número (Etapa 4 do pacote de 25/12). Um departamento aperta o outro com uma
+// métrica do dicionário calculada pelo servidor (ex.: Demanda aperta Comercial pela conversão), o outro devolve com o
+// seu número (ex.: com essa quantidade de leads não fecha). Eles resolvem entre si (acordo aceito pelo outro lado) ou,
+// esgotadas as rodadas, o cérebro anota onde o número não fecha e o João decide. Nada é apagado.
+model CerebroQuestionamento {
+  id             String    @id @default(cuid())
+  usuarioId      String
+  de             String // carta-dep-… de quem questiona
+  para           String // carta-dep-… questionado
+  agenteDe       String // ULTRON | CLAUDE (fala pelo departamento que questiona)
+  agentePara     String // o outro agente (fala pelo questionado)
+  // ABERTO | ACORDO | NAO_FECHA | DECIDIDO
+  estado         String    @default("ABERTO")
+  falas          Json // [{ lado, agente, texto, metrica, nome, unidade, valor, amostra, periodo, pedido, folga, acordo?, em }]
+  acordoProposto String?
+  acordoPor      String?
+  acordo         String?
+  ondeNaoFecha   String?
+  contaMeta      Json? // a conta da Big Meta ativa na última fala (leads × conversão contra o alvo)
+  decididoPor    String?
+  decisaoJoao    String?
+  decididoEm     DateTime?
+  criadoEm       DateTime  @default(now())
+  atualizadoEm   DateTime  @updatedAt
+
+  @@index([usuarioId, estado])
+  @@map("pro_labore_cerebro_questionamentos")
 }

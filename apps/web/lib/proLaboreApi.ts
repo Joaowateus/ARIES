@@ -4558,6 +4558,22 @@ export interface MetasCerebro {
   mes: string; bigMeta: MetaCerebro | null; micrometas: MetaCerebro[]; propostas: MetaCerebro[]; naoFecha: MetaCerebro[]; historico: MetaCerebro[]
   conversoes: { etapa: string; nome: string; conversao: number | null; chegaram: number }[]
 }
+export interface FalaQuestionamento {
+  lado: 'DE' | 'PARA'; agente: string; agenteNome: string; departamento: string; departamentoNome: string; texto: string
+  metrica: string; nome: string; unidade: string; valor: number | null; amostra: number | null; pedido: number | null; folga: number | null
+  acordo: string | null; naoFecha: boolean; em: string
+}
+export interface QuestionamentoCerebro {
+  id: string; de: string; para: string; deNome: string; paraNome: string; agenteDe: string; agentePara: string
+  estado: 'ABERTO' | 'ACORDO' | 'NAO_FECHA' | 'DECIDIDO'; falas: FalaQuestionamento[]
+  acordoProposto: string | null; acordo: string | null; ondeNaoFecha: string | null
+  contaMeta: { explicacao: string; fecha: boolean | null } | null; decididoPor: string | null; decisaoJoao: string | null
+  vezDe: string | null; esperandoAceite: string | null; criadoEm: string; atualizadoEm: string
+}
+export interface QuestionamentosCerebro {
+  resumo: { abertos: number; naoFecha: number; acordos: number; decididos: number }
+  questionamentos: QuestionamentoCerebro[]
+}
 export interface ConhecimentoCerebro {
   total: number; aprovadas: number; aguardando: number
   operacao: { total: number; aprovadas: number; aguardando: number; areas: number }
@@ -4649,6 +4665,8 @@ export const cerebroApi = {
   metodologia: () => request<MetodologiaCerebro>('/pro-labore/cerebro/metodologia'),
   pensarMetodologia: () => request<PedidoPensamento>('/pro-labore/cerebro/metodologia/pensar', { method: 'POST', body: '{}' }),
   conhecimento: () => request<ConhecimentoCerebro>('/pro-labore/cerebro/conhecimento'),
+  questionamentos: () => request<QuestionamentosCerebro>('/pro-labore/cerebro/questionamentos'),
+  decidirQuestionamento: (id: string, decisao: string) => request<QuestionamentoCerebro>(`/pro-labore/cerebro/questionamentos/${id}/decidir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   metas: () => request<MetasCerebro>('/pro-labore/cerebro/metas'),
   rejeitarMeta: (id: string, motivo: string) => request<MetaCerebro>(`/pro-labore/cerebro/metas/${id}/rejeitar`, { method: 'POST', body: JSON.stringify({ motivo }) }),
   autonomia: () => request<RelatorioAutonomia>('/pro-labore/cerebro/autonomia'),
