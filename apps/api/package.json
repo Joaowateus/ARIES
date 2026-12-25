@@ -35,7 +35,8 @@
     "test:metodologia": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroMetodologia.test.ts",
     "test:fila": "node --require ts-node/register --test --test-concurrency=1 tests/filaPensamento.test.ts tests/filaTelas.test.ts",
     "test:operacao": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroOperacao.test.ts",
-    "test:autonomia": "node --require ts-node/register --test --test-concurrency=1 tests/autonomiaAgentes.test.ts"
+    "test:autonomia": "node --require ts-node/register --test --test-concurrency=1 tests/autonomiaAgentes.test.ts",
+    "test:cartas": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroCartas.test.ts"
   },
   "prisma": {
     "seed": "ts-node --project tsconfig.seed.json prisma/seed.ts"

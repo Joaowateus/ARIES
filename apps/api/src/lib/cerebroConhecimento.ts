@@ -9,6 +9,7 @@ import { AREAS_OPERACAO, NOME_AREA_OPERACAO, areaDaChave } from './cerebroOperac
 
 /** Grupos na ordem em que o centro mostra: primeiro a operação, depois a base metodológica e o resto. */
 const GRUPOS_FONTE: Array<{ tabela: string; nome: string; descricao: string }> = [
+  { tabela: 'cerebro_cartas', nome: 'Cartas: o norte', descricao: 'Missão, visão, valores e objetivo de cada departamento, ramificação e agente. Toda melhoria passa por aqui antes de entrar.' },
   { tabela: 'cerebro_metodologia_use', nome: 'Metodologia USE', descricao: 'Seções recebidas, os nove motores do Blueprint e as ramificações propostas.' },
   { tabela: 'cerebro_ensinamentos', nome: 'Ensinamentos do João', descricao: 'O que o João ensinou direto ao ARIES.' },
   { tabela: 'pro_labore_ultron_doutrina_versoes', nome: 'Doutrina ARIES', descricao: 'Regras, diretrizes e informações da doutrina.' },
@@ -23,7 +24,7 @@ const DESC_AREA: Record<string, string> = {
   ATENDIMENTO: 'Os fluxos padrão de atendimento v1 e as regras que valem para todos.', CREDITO: 'Simulação de financiamento e pré-análise nos bancos.',
   METAS: 'As metas do funil por etapa.', DECISOES: 'O que foi decidido no Daily.', SOCIAL: 'As respostas rápidas do Social Media.',
 }
-const APROVAVEIS = new Set(['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao'])
+const APROVAVEIS = new Set(['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas'])
 const AGUARDANDO = ['RECEBIDA', 'INVESTIGADA']
 const APROVADOS = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
 
@@ -52,9 +53,9 @@ export async function lerConhecimento(usuarioId: string, papel: string, pessoa: 
     if (a.estado === 'ARQUIVADA') { g.arquivadas++; continue }
     if (APROVADOS.includes(a.estado)) g.aprovadas++
     if (AGUARDANDO.includes(a.estado)) g.aguardando++
-    const exp = a.explicacao ?? null
+    const exp = a.explicacao ?? null, corte = a.origemTabela === 'cerebro_cartas' ? 1600 : 600
     g.itens.push({
-      id: a.id, enunciado: a.enunciado, explicacao: exp && exp.length > 600 ? `${exp.slice(0, 600)}…` : exp, explicacaoCortada: !!exp && exp.length > 600,
+      id: a.id, enunciado: a.enunciado, explicacao: exp && exp.length > corte ? `${exp.slice(0, corte)}…` : exp, explicacaoCortada: !!exp && exp.length > corte,
       estado: a.estado, tipo: a.tipo, autor: a.autor, podeAprovar: dono && APROVAVEIS.has(a.origemTabela) && AGUARDANDO.includes(a.estado),
     })
   }

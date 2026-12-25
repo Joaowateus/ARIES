@@ -480,7 +480,7 @@ function RelatorioAgentes({ aoMudar }: { aoMudar: () => void }) {
               <i aria-hidden />
               <span>
                 <b>{c.ficha?.enunciado ?? 'Ficha'}</b>
-                <small className="ar-ck-explica">{`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} · proposto por ${nomeAgente(c.propostoPor)}\nProva: ${c.prova}\nTeste: ${c.teste}\nReversão: ${c.reversao}\nUltron: ${c.posicaoUltron?.toLowerCase() ?? 'sem posição'}${c.motivoUltron ? ` (${c.motivoUltron})` : ''} · Claude: ${c.posicaoClaude?.toLowerCase() ?? 'sem posição'}${c.motivoClaude ? ` (${c.motivoClaude})` : ''}${c.motivoReversao ? `\nRevertido por ${c.revertidoPor}: ${c.motivoReversao}` : ''}`}</small>
+                <small className="ar-ck-explica">{`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} · proposto por ${nomeAgente(c.propostoPor)}${c.norteNome ? `\nNorte: ${c.norteNome}${c.comoServe ? ` · ${c.comoServe}` : ''}` : ''}\nProva: ${c.prova}\nTeste: ${c.teste}\nReversão: ${c.reversao}\nUltron: ${c.posicaoUltron?.toLowerCase() ?? 'sem posição'}${c.motivoUltron ? ` (${c.motivoUltron})` : ''} · Claude: ${c.posicaoClaude?.toLowerCase() ?? 'sem posição'}${c.motivoClaude ? ` (${c.motivoClaude})` : ''}${c.motivoReversao ? `\nRevertido por ${c.revertidoPor}: ${c.motivoReversao}` : ''}`}</small>
                 <small>{NOME_ESTADO_CONSENSO[c.estado] ?? c.estado.toLowerCase()}{c.decididoPor === 'JOAO' ? ' · decidido por você' : ''}{!c.relatorioLidoEm && c.estado !== 'ABERTO' ? ' · novo' : ''}</small>
               </span>
               {(c.estado === 'DIVERGENTE' || c.estado === 'APLICADO') && (

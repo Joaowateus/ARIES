@@ -4536,6 +4536,7 @@ export interface ConsensoAgentes {
   id: string; acao: 'TORNAR_VERDADE' | 'ENTRAR_RAMIFICACAO'; afirmacaoId: string
   proposta: string; prova: string; teste: string; reversao: string; propostoPor: 'ULTRON' | 'CLAUDE'
   posicaoUltron: string | null; motivoUltron: string | null; posicaoClaude: string | null; motivoClaude: string | null
+  norte: string | null; comoServe: string | null; norteNome: string | null
   rodadas: number; estado: 'ABERTO' | 'APLICADO' | 'DIVERGENTE' | 'REJEITADO' | 'REVERTIDO'
   decididoPor: string | null; decisaoJoao: string | null; aplicadoEm: string | null
   revertidoEm: string | null; revertidoPor: string | null; motivoReversao: string | null; relatorioLidoEm: string | null
