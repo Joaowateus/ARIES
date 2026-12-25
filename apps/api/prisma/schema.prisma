@@ -6327,3 +6327,33 @@ model CerebroConsenso {
   @@index([afirmacaoId])
   @@map("pro_labore_cerebro_consensos")
 }
+
+// Big Meta e micrometas em camadas (Etapa 3 do pacote de 25/12). A Big Meta (vendas no mês) é criada por Ultron e
+// Claude (um propõe, o outro confirma) servindo uma carta que já é verdade; as micrometas, criadas pelos agentes,
+// descem em camadas pela jornada (venda → SQL → lead…) e só entram se a conta fecha com a conversão real da loja
+// (a mesma do Funil). A que não fecha fica anotada como NAO_FECHA, com a conta. Nada é apagado.
+model CerebroMeta {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  mes          String // AAAA-MM
+  tipo         String // BIG | MICRO
+  camada       Int // 0 = Big Meta
+  etapa        String // etapa da jornada (VENDA na Big Meta)
+  alvo         Int
+  paiId        String?
+  norte        String?
+  comoServe    String?
+  criadaPor    String // ULTRON | CLAUDE
+  agenteCarta  String? // carta do agente que criou (carta-agente-…), quando foi um agente dos núcleos
+  confirmadaPor String?
+  // PROPOSTA | ATIVA | NAO_FECHA | SUBSTITUIDA | REJEITADA
+  estado       String
+  conta        Json? // a conta: conversões reais usadas, necessário, atual do mês
+  motivo       String?
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([usuarioId, mes, estado])
+  @@index([paiId])
+  @@map("pro_labore_cerebro_metas")
+}

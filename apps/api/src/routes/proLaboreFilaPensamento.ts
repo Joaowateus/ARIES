@@ -11,6 +11,7 @@ import { prisma } from '../lib/prisma'
 import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso } from '../lib/autonomiaAgentes'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
+import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { ErroFila, TIPOS_PEDIDO, agenteValido, assumirPedido, medirFila, meusPedidos, pedidosAbertos, pedirPensamento, responderPedido, type TipoPedido } from '../lib/filaPensamento'
 
 const router = Router()
@@ -138,6 +139,27 @@ router.post('/fila-pensamento/servico/consensos/:id/reverter', servico, async (r
     const agente = agenteValido(req.body?.agente)
     res.json(await reverterConsenso(String(req.params.id), agente === 'ULTRON' ? 'Ultron' : 'Claude', null, req.body?.motivo))
   } catch (e) { falha(res, e) }
+})
+
+// ---------- Big Meta e micrometas (Etapa 3, 25/12) ----------
+// Big Meta: um agente propõe (vendas no mês, servindo uma carta que é verdade), o outro confirma. Micrometa: desce
+// pela jornada abaixo de uma meta ativa e só entra se a conta fecha com a conversão real (a do Funil).
+router.get('/fila-pensamento/servico/metas/contas', servico, async (_req: Request, res: Response) => {
+  res.json(await contasParaMetas())
+})
+router.get('/fila-pensamento/servico/metas/conta/:usuarioId', servico, async (req: Request, res: Response) => {
+  const u = await prisma.proLaboreUsuario.findUnique({ where: { id: String(req.params.usuarioId) }, select: { id: true } })
+  if (!u) { res.status(404).json({ error: 'Conta não encontrada' }); return }
+  res.json(await lerMetas(u.id))
+})
+router.post('/fila-pensamento/servico/metas/big', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await proporBigMeta(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/metas/:id/confirmar', servico, async (req: Request, res: Response) => {
+  try { res.json(await confirmarBigMeta(agenteValido(req.body?.agente), String(req.params.id), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/metas/micro', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await criarMicrometa(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
 router.get('/fila-pensamento/servico/medicao', servico, async (_req: Request, res: Response) => {
