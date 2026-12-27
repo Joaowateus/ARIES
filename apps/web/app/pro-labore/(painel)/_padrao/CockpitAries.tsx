@@ -18,6 +18,7 @@ import { EsferaAries } from './EsferaAries'
 import { Ico, MODULOS, NavAbasContext, NavModulosContext, NovasAbasContext } from './Navegacao'
 import { BuscaCerebro, PainelCentro, useSegundoCerebro } from './SegundoCerebro'
 import { CampoFilamentos, NucleoVivo } from './NucleoCerebro'
+import { CerebroPrototipo } from './CerebroPrototipo'
 
 const semAssinatura = () => () => undefined
 const lerPapel = () => getUsuario()?.papel ?? null
@@ -76,6 +77,9 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   const cerebro = useSegundoCerebro()
   const papel = useSyncExternalStore(semAssinatura, lerPapel, () => null)
   const soCerebro = cerebro && papel === 'DONO'
+  // Cérebro do protótipo aprovado (ordem do João, 27/12/2026): só o dono, no centro.
+  // ?cerebro=antigo é o rollback imediato sem deploy. Equipe não muda nada.
+  const cerebroNovo = soCerebro && params.get('cerebro') !== 'antigo'
   // Área sem acesso (endereço antigo ou trocado à mão) volta para a visão geral.
   const foco = !soCerebro && focoEstado && navegaveis.includes(focoEstado) ? focoEstado : null
   const setFoco = (f: string | null | ((x: string | null) => string | null)) => setFocoEstado(atual => {
@@ -113,9 +117,9 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
   // sem abrir. Sem a chave das funções, o clique abre as ramificações.
   // No centro só com o cérebro o painel do conhecimento já abre com a tela (sem rolar); o clique fecha e reabre.
   const [painelEstado, setPainelEstado] = useState<'auto' | 'aberto' | 'fechado'>('auto')
-  const painelCentro = painelEstado === 'aberto' || (painelEstado === 'auto' && soCerebro)
+  const painelCentro = painelEstado === 'aberto' || (painelEstado === 'auto' && soCerebro && !cerebroNovo)
   const setPainelCentro = (f: boolean | ((v: boolean) => boolean)) => setPainelEstado(e => {
-    const atual = e === 'aberto' || (e === 'auto' && soCerebro)
+    const atual = e === 'aberto' || (e === 'auto' && soCerebro && !cerebroNovo)
     return (typeof f === 'function' ? f(atual) : f) ? 'aberto' : 'fechado'
   })
   // Arrastar não abre: ignora só o clique que fecha o próprio arrasto (até 250 ms
@@ -147,16 +151,25 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
             <h2>{soCerebro ? 'Cérebro' : 'Visão geral'}</h2>
             <p>{soCerebro ? `${saudacao} · todo o conhecimento da operação no centro · as abas da equipe seguem no menu` : `${saudacao} · ${navegaveis.length} áreas e ${totalTelas} ${novas ? 'telas nas áreas (Financeiro fora do menu novo, só pela busca)' : 'telas conectadas ao ARIES'}`}</p>
             {cerebro && <p className="ar-ck-dica" data-dica-centro>arraste a esfera para explorar · clique no centro para abrir</p>}
-            <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
-              <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
-            </button>
+            {!cerebroNovo && (
+              <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => window.dispatchEvent(new CustomEvent('ar-abrir-pergunte'))} data-abrir-chat>
+                <Ico n="brilho" className="ar-ck-mini" />Perguntar ao ARIES<kbd>Ctrl J</kbd>
+              </button>
+            )}
+            {cerebroNovo && (
+              <button type="button" className="ar-ck-perguntar ar-ck-perguntar-topo" onClick={() => setPainelCentro(v => !v)} data-abrir-conhecimento aria-expanded={painelCentro}>
+                Conhecimento · 225/242 fichas
+              </button>
+            )}
             {cerebro && <BuscaCerebro />}
           </>
         )}
       </header>
 
       {/* 1 · esfera e áreas em órbita, ou a área em foco com as abas em ramificações */}
-      {foco ? (
+      {cerebroNovo && !foco ? (
+        <CerebroPrototipo />
+      ) : foco ? (
         <div className="ar-ck-orbita ar-ck-ramos" style={{ ['--cor' as string]: corFoco, ['--n' as string]: ramos.length }} key={foco}>
           <svg className="ar-ck-linhas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
             {ramos.map((r, i) => { const x = ((i + 0.5) / ramos.length) * 100; return <polyline key={r.href} points={`${x},27 ${x},34 50,46 50,60`} style={{ animationDelay: `${i * 40}ms` }} /> })}
