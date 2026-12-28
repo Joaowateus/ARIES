@@ -269,6 +269,11 @@ function entSteps(dept,ent){
 }
 
 var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Perf ERR-2026-12-28-002 (recorrência 28/12 11:01, João: travando bastante):
+   celular fraco (moto g04) não aguenta a mesma densidade do desktop —
+   mesma esfera/departamentos/gestos, menos neurônio de fundo e menos
+   enfeite por frame. Desktop intacto. */
+var MOBIL=window.innerWidth<700;
 var W=0,H=0,DPR=1;
 var cv=$('brain'),ctx=cv.getContext('2d');
 var flowIdx=0,flowStart=performance.now(),FLOW_MS=reduced?9000:5200;
@@ -356,7 +361,7 @@ function linkNearest(ids,per,maxDist,w,dept,onlyId,onlyPer,store,pool){
 
 /* campo de memória ao fundo: esfera densa, bem apagada */
 (function(){
- var N=850,golden=Math.PI*(3-Math.sqrt(5)),ids=[];
+ var N=MOBIL?380:850,golden=Math.PI*(3-Math.sqrt(5)),ids=[];
  for(var i=0;i<N;i++){
   var y=1-(i/(N-1))*2,r=Math.sqrt(Math.max(0,1-y*y)),th=golden*i;
   var ox=Math.cos(th)*r*0.96,oy=y*0.96;
@@ -377,7 +382,7 @@ function linkNearest(ids,per,maxDist,w,dept,onlyId,onlyPer,store,pool){
 /* núcleo: Ultron cercado de neurônios densos */
 (function(){
  var ids=[];
- for(var i=0;i<230;i++){
+ for(var i=0;i<(MOBIL?140:230);i++){
   var ox=gauss()*0.14,oy=gauss()*0.14,oz=gauss()*0.14;
   if(Math.hypot(ox,oy,oz)<0.035){ox*=2.2;oy*=2.2}
   var cid=addNeuron('center',-1,0,0,0,ox,oy,oz,0.65+rand()*0.55);
@@ -397,7 +402,7 @@ DEPTS.forEach(function(d,i){
   var ea2=(j2/d.ents.length)*6.2832+0.5,er2=0.115+rand()*0.04;
   return{x:Math.cos(ea2)*er2,y:Math.sin(ea2)*er2,z:(rand()-0.5)*0.1};
  });
- for(j=0;j<135;j++){
+ for(j=0;j<(MOBIL?85:135);j++){
   var ox=gauss()*0.115,oy=gauss()*0.115,oz=gauss()*0.085;
   var owner=0,ownerD=9;
   entOff.forEach(function(eo,ei){
@@ -444,7 +449,7 @@ var INNER=DEPTS.map(function(d,di2){
   return dots.length-1;
  }
  var field=[];
- for(j=0;j<300;j++){
+ for(j=0;j<(MOBIL?170:300);j++){
   var th=rand()*6.2832,rr=Math.sqrt(rand())*0.98;
   /* pontinho do campo pertence à entidade do ângulo dele */
   var own=Math.round(((th+Math.PI/2)%6.2832)/6.2832*d.ents.length)%d.ents.length;
@@ -454,7 +459,7 @@ var INNER=DEPTS.map(function(d,di2){
  linkNearest(field,2,0.20,0.8,di2,undefined,undefined,links,dots);
  /* núcleo do departamento */
  var core=[];
- for(j=0;j<70;j++)core.push(addDot(gauss()*0.16,gauss()*0.16,gauss()*0.16,
+ for(j=0;j<(MOBIL?45:70);j++)core.push(addDot(gauss()*0.16,gauss()*0.16,gauss()*0.16,
   0.65+rand()*0.55,0.35,-1,'core'));
  linkNearest(core,2,0.16,1,di2,undefined,undefined,links,dots);
  d.ents.forEach(function(e,ei){
@@ -463,7 +468,7 @@ var INNER=DEPTS.map(function(d,di2){
   var eid=addDot(ex,ey,ez,1.7+rand()*0.4,1,ei,'entity');
   dots[eid].gold=true;
   var halo=[];
-  for(var h=0;h<26;h++)halo.push(addDot(
+  for(var h=0;h<(MOBIL?16:26);h++)halo.push(addDot(
    ex+gauss()*0.13,ey+gauss()*0.13,ez+gauss()*0.10,0.5+rand()*0.5,0.18,ei,'halo'));
   linkNearest([eid].concat(halo),0,0,0,di2,eid,4,links,dots);
   linkNearest(halo,1,0.13,0.8,di2,undefined,undefined,links,dots);
@@ -589,7 +594,7 @@ function travelDots(p,q,g,now,seed,strength,count,period){
  for(var k=0;k<count;k++){
   var t=reduced?(0.28+k*0.22):(((now/period)+seed+k/count)%1);
   var fade=Math.sin(Math.PI*t);
-  for(var tr=0;tr<4;tr++){
+  for(var tr=0;tr<(MOBIL?3:4);tr++){
    var tt=t-tr*0.014;if(tt<0)continue;
    var pt=quad(p.x,p.y,g.qx,g.qy,q.x,q.y,tt);
    ctx.beginPath();
@@ -604,7 +609,9 @@ function travelDots(p,q,g,now,seed,strength,count,period){
 function payloadTag(x,y,text,alpha){
  if(alpha<=0.03)return;
  ctx.font='500 9px "IBM Plex Mono",monospace';
- var w=ctx.measureText(text).width+16,h=18;
+ var w=(payloadTag._c||(payloadTag._c={}))[text];
+ if(!w)w=payloadTag._c[text]=ctx.measureText(text).width+16;
+ var h=18;
  var tx=clamp(x-w/2,6,W-w-6),ty=clamp(y-h-14,54,H-h-70);
  ctx.beginPath();
  if(ctx.roundRect)ctx.roundRect(tx,ty,w,h,9);else ctx.rect(tx,ty,w,h);
@@ -751,7 +758,10 @@ function draw(now){
   pr=PROJ[i];
   if(pr.x<-60||pr.x>W+60||pr.y<-60||pr.y>H+60)continue;
   var hr=(n.r+2.6)*Math.min(pr.scale,2.6+immerse*1.6);
-  if(isLit(n.dept)){
+  if(isLit(n.dept)&&MOBIL){
+   ctx.beginPath();ctx.arc(pr.x,pr.y,hr*2.2,0,6.2832);
+   ctx.fillStyle='rgba(217,180,92,'+(0.07*fe)+')';ctx.fill();
+  }else if(isLit(n.dept)){
    var hg=ctx.createRadialGradient(pr.x,pr.y,0,pr.x,pr.y,hr*3.2);
    hg.addColorStop(0,'rgba(217,180,92,'+(0.13*fe)+')');
    hg.addColorStop(1,'rgba(217,180,92,0)');
@@ -786,21 +796,28 @@ function draw(now){
    var strength=active?(aRank===0?1:0.62)*Math.max(actFade,0.25):(touchesSel?0.55:0.16);
    /* via com gradiente: nasce apagada em quem manda,
       acende no meio e chega forte em quem recebe */
-   var grad=ctx.createLinearGradient(pos[f.f].x,pos[f.f].y,pos[f.t].x,pos[f.t].y);
-   grad.addColorStop(0,'rgba(217,180,92,'+(0.05*strength*flowA)+')');
-   grad.addColorStop(0.5,'rgba(238,217,160,'+((active?0.42:0.10)*strength*flowA)+')');
-   grad.addColorStop(1,'rgba(255,240,200,'+((active?0.55:0.13)*strength*flowA)+')');
    arcPath(pos[f.f],pos[f.t],gg);
-   ctx.strokeStyle=grad;ctx.lineWidth=active?1.7:0.8;ctx.stroke();
+   if(MOBIL&&!active){
+    ctx.strokeStyle='rgba(238,217,160,'+(0.10*strength*flowA)+')';
+   }else{
+    var grad=ctx.createLinearGradient(pos[f.f].x,pos[f.f].y,pos[f.t].x,pos[f.t].y);
+    grad.addColorStop(0,'rgba(217,180,92,'+(0.05*strength*flowA)+')');
+    grad.addColorStop(0.5,'rgba(238,217,160,'+((active?0.42:0.10)*strength*flowA)+')');
+    grad.addColorStop(1,'rgba(255,240,200,'+((active?0.55:0.13)*strength*flowA)+')');
+    ctx.strokeStyle=grad;
+   }
+   ctx.lineWidth=active?1.7:0.8;ctx.stroke();
    if(active){
     arcPath(pos[f.f],pos[f.t],gg);
     ctx.strokeStyle='rgba(255,246,220,'+(0.16*strength*flowA)+')';
     ctx.lineWidth=4.2;ctx.stroke();
    }
-   chevrons(pos[f.f],pos[f.t],gg,now,fi*0.37,
-    (active?0.85:0.30)*strength*flowA,active?4:2,active?6500:11000);
-   travelDots(pos[f.f],pos[f.t],gg,now,fi*0.37,
-    (active?0.85:0.22)*strength*flowA,active?3:2,active?5200:12000);
+   if(active||!MOBIL){
+    chevrons(pos[f.f],pos[f.t],gg,now,fi*0.37,
+     (active?0.85:0.30)*strength*flowA,active?4:2,active?6500:11000);
+    travelDots(pos[f.f],pos[f.t],gg,now,fi*0.37,
+     (active?0.85:0.22)*strength*flowA,active?3:2,active?5200:12000);
+   }
    /* junção no meio da via: onde a informação cruza o cérebro */
    if(active){
     var jp=quad(pos[f.f].x,pos[f.f].y,gg.qx,gg.qy,pos[f.t].x,pos[f.t].y,0.5);
@@ -821,7 +838,7 @@ function draw(now){
     var env=Math.sin(Math.PI*clamp(ph,0,1))*Math.max(actFade,0.3)*(rank===0?1:0.7);
     if(ph<0.80){
      var tt=ph/0.80;
-     for(var t2=0;t2<12;t2++){
+     for(var t2=0;t2<(MOBIL?7:12);t2++){
       var tp=tt-t2*0.016;if(tp<0)continue;
       var pt=quad(pos[f.f].x,pos[f.f].y,gg.qx,gg.qy,pos[f.t].x,pos[f.t].y,tp);
       ctx.beginPath();ctx.arc(pt.x,pt.y,(rank===0?3.1:2.4)-t2*0.2,0,6.2832);
