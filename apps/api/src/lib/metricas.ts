@@ -153,6 +153,9 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('experimentos_com_resultado', 7, 'Experimentos com resultado', 'Melhorias testadas que terminaram com resultado medido', 'Experimentos dos núcleos concluídos no período (decisão de distribuir ou reverter) + melhorias aplicadas com o efeito medido aos 30 dias no período', 'Cérebro (experimentos e consensos)', 'QTD', 'MAIOR', true, RESP_DONO, GESTAO),
   // Indicador do 03 Produtos, Serviços e Ofertas (motor 04 da USE: aceite por oferta).
   f('aceite_propostas', 7, 'Aceite das propostas', 'Quantas propostas (oferta com preço e condição) o cliente aceitou', 'Propostas registradas no período com resultado Aceita ÷ propostas registradas no período', 'CRM (propostas)', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
+  // Indicadores do 04 Marketing e Aquisição (motor 05 da USE: custo por lead qualificado; entrega: leads com origem).
+  f('custo_por_lead_qualificado', 7, 'Custo por lead qualificado', 'Quanto custa cada lead de tráfego pago que passou da qualificação', 'Gasto com anúncios ÷ leads novos de tráfego pago do período que chegaram a MQL ou além (mesmo gasto do custo por lead)', 'Meta e CRM', 'BRL', 'MENOR', false, RESP_DONO, DONO_TRAFEGO),
+  f('leads_com_origem', 7, 'Leads com origem', 'Quantos leads novos entraram com a origem registrada', 'Leads novos do período com o tipo de origem registrado (não vazio e não Desconhecida) ÷ leads novos do período', 'CRM', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -208,6 +211,8 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   ocorrencias_abertas: ['ocorrencias', 'ocorrencia aberta', 'ocorrencias abertas'],
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
+  custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  leads_com_origem: ['leads com origem', 'origem registrada', 'leads sem origem'],
   aceite_propostas: ['aceite das propostas', 'aceite por oferta', 'propostas aceitas', 'taxa de aceite'],
   experimentos_com_resultado: ['experimentos com resultado', 'experimentos concluidos', 'testes concluidos', 'laboratorio'],
 }
@@ -931,6 +936,20 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const feitas = new Set((ids.length ? await prisma.atividade.findMany({ where: { id: { in: ids }, status: { in: ['EXECUTADA', 'CANCELADA'] } }, select: { id: true } }) : []).map(a => a.id))
     const pendentes = ds.filter(d => !d.atividadeIds.length || d.atividadeIds.some(id => !feitas.has(id)))
     return { valor: pendentes.length, detalhe: pendentes.slice(0, 10).map(d => ({ id: d.id, texto: d.texto.slice(0, 120), prazo: d.prazo })) }
+  },
+  async custo_por_lead_qualificado(e, p) {
+    const { ini, fim } = instantes(p)
+    const [gasto, [r]] = await Promise.all([
+      gastoDoIntervalo(e.usuarioId, p),
+      q<{ n: bigint; qual: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM pro_labore_lead_estagio_historico h WHERE h."leadId" = l.id AND h."estagioNovo" IN ('MQL', 'SQL', 'NEGOCIACAO', 'PROPOSTA', 'AGENDAMENTO', 'VISITA', 'VENDA'))) qual FROM pro_labore_leads l WHERE l."usuarioId" = ${e.usuarioId} AND l."criadoEm" >= ${ini} AND l."criadoEm" < ${fim} AND (l."origemTipo" = 'ANUNCIO' OR l."tipoLead" = 'TRAFEGO')${sus(e, Prisma.sql`l.id`, 'pro_labore_leads')}`),
+    ])
+    const n = num(r.qual)
+    return { valor: gasto > 0 && n > 0 ? r2(gasto / n) : null, amostra: n, detalhe: { gasto, leadsTrafego: num(r.n), qualificados: n } }
+  },
+  async leads_com_origem(e, p) {
+    const { ini, fim } = instantes(p)
+    const [r] = await q<{ n: bigint; com: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE l."origemTipo" IS NOT NULL AND l."origemTipo" <> 'DESCONHECIDA') com FROM pro_labore_leads l WHERE l."usuarioId" = ${e.usuarioId} AND l."criadoEm" >= ${ini} AND l."criadoEm" < ${fim}${vend(e)}${sus(e, Prisma.sql`l.id`, 'pro_labore_leads')}`)
+    return { valor: pct(num(r.com), num(r.n)), amostra: num(r.n), detalhe: { comOrigem: num(r.com), semOrigem: num(r.n) - num(r.com) } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)

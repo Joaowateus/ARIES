@@ -44,6 +44,7 @@
     "test:estrutura": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroEstrutura.test.ts",
     "test:pd": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroPD.test.ts",
     "test:ofertas": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroOfertas.test.ts",
+    "test:marketing": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroMarketing.test.ts",
     "verificar:rls": "node scripts/verificar-rls-migrations.mjs"
   },
   "prisma": {
