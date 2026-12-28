@@ -238,3 +238,18 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Estrutura**: o 03 ganha as entidades motos à venda, paradas há mais de 60 dias, sem foto, propostas vencidas sem resposta e propostas abertas sem validade.
 - **Carta herdada** `carta-dep-oferta`: não mudou (decisão 3 do João).
 - **Sem migração.**
+
+## 11. PR 4: Departamento 04 · Marketing e Aquisição (28/12)
+
+- **Indicadores no dicionário**:
+  - `custo_por_lead_qualificado` (BRL, menor é melhor), o indicador principal do motor 05 da USE. É o mesmo gasto do custo por lead, dividido pelos leads de tráfego do período que chegaram a MQL ou além. O valor em R$ só aparece para o dono.
+  - `leads_com_origem` (PCT, maior é melhor), a entrega do motor 05: leads novos com o tipo de origem registrado ÷ leads novos. O agente também vê.
+  - O texto "falta medir" do motor 05 na USE não foi mexido.
+- **Aquisição** (`lib/cerebroMarketing.ts`), só leitura:
+  - o que mostra, nos últimos 30 dias: leads por tipo de origem e quantos passaram da qualificação, leads sem origem (a regra do banco os marca como Desconhecida), leads com origem incompleta (tem tipo, mas falta o anúncio ou a campanha) e campanhas de disparo por situação;
+  - próximos passos: lead sem origem, origem incompleta, o canal que traz lead pouco qualificado (verba é com o João) e gasto sem registro.
+  - Dono: `GET /pro-labore/cerebro/marketing`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/marketing/aquisicao?usuarioId=`, com o custo em R$ nulo.
+- **Agente**: o que já existia, `carta-agente-detectores-marketing` (núcleo 02), sem carta nova.
+- **Carta herdada** `carta-dep-demanda`: não mudou.
+- **Sem migração.**
