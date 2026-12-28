@@ -14,7 +14,9 @@
  * não as duas; SOMBRA = nada real ainda, só a carta e o conhecimento.
  */
 import { prisma } from './prisma'
-import { calcular, FICHAS_PADRAO, hojeBrt, type Periodo } from './metricas'
+import { calcular, FICHAS_PADRAO, hojeBrt, ritmoDasPessoas, type Periodo } from './metricas'
+// Ocorrência ainda em aberto (sem resolução): o 09 cobra a verificação da correção.
+export const OCORRENCIA_ABERTA = ['ABERTA', 'EM_PRAZO', 'EM_VERIFICACAO', 'REINCIDENTE', 'ESCALONADA']
 import { ErroCerebro } from './cerebroMemoria'
 import { cartas } from './cerebroCartas'
 import { atuaisDoMes, mesDe } from './cerebroMetas'
@@ -96,6 +98,8 @@ const c = {
   vendedores: (u: string) => prisma.vendedor.count({ where: { usuarioId: u, ativo: true } }),
   metasPessoa: (u: string) => prisma.homeConfigPessoa.count({ where: { usuarioId: u } }),
   copiloto: (u: string) => prisma.copilotoPerfil.count({ where: { usuarioId: u, ativo: true } }),
+  semMeta: async (u: string, a: Date) => (await ritmoDasPessoas({ usuarioId: u, papel: 'DONO' }, a)).pessoas.filter(x => x.meta == null).length,
+  ocorrenciasAbertas: (u: string) => prisma.ocorrencia.count({ where: { usuarioId: u, status: { in: OCORRENCIA_ABERTA } } }),
   fila: (u: string) => prisma.filaPensamento.count({ where: { usuarioId: u } }),
   detectores: (u: string) => prisma.detector.count({ where: { usuarioId: u, ativo: true } }),
   versoesMetrica: (u: string) => prisma.metricaVersao.count({ where: { usuarioId: u } }),
@@ -164,9 +168,9 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     ramificacoes: [] },
   { numero: '09', chave: 'pessoas', nome: 'Pessoas', carta: 'carta-dep-equipe', herdada: true,
     motores: ['m09-gestao'], receitaPrevisivel: false, dono: 'João',
-    indicador: { tipo: 'NAO_MEDIDO', rotulo: 'Vendedores na meta individual (%)' },
+    indicador: { tipo: 'METRICA', rotulo: 'Vendedores no ritmo da meta (mês atual)', metrica: 'vendedores_no_ritmo_da_meta' },
     fronteira: 'Age sobre as pessoas (plano, treino, ausência, política de comissão). Quem mede é o 11.',
-    entidades: [e('Vendedores ativos', c.vendedores), e('Metas por pessoa', c.metasPessoa), e('Copiloto ativo', c.copiloto), e('Ocorrências', c.ocorrencias), e('Treinamentos')],
+    entidades: [e('Vendedores ativos', c.vendedores), e('Metas por pessoa', c.metasPessoa), e('Copiloto ativo', c.copiloto), e('Vendedores sem meta', c.semMeta), e('Ocorrências', c.ocorrencias), e('Ocorrências abertas', c.ocorrenciasAbertas), e('Treinamentos')],
     ramificacoes: [] },
   { numero: '10', chave: 'tecnologia', nome: 'Tecnologia, Sistemas e Automação', carta: 'carta-dep-tecnologia', herdada: false,
     motores: [], receitaPrevisivel: false, dono: 'João',

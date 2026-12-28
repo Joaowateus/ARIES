@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-pessoas', tipo: 'AGENTE', nome: 'Pessoas (meta e plano)', nucleo: '05', acima: 'carta-dep-equipe',
+    missao: 'Mostrar quem está fora do ritmo da própria meta e cobrar o plano com número para cada pessoa.',
+    visao: 'Ninguém abaixo da meta sem plano e ninguém sem meta definida.',
+    valores: ['Lê e cobra; não muda meta, não aplica medida e não fala com o vendedor em nome do João.', 'Nunca vê valor em R$: só o percentual da meta e se está no ritmo.', 'Ocorrência é só contagem: nunca o motivo nem a descrição.', 'Executado pelo Ultron e pelo Claude pela rota de serviço de pessoas.'],
+    objetivo: 'Subir os vendedores no ritmo da meta.', medidoPor: 'Vendedores no ritmo da meta (dicionário: vendedores_no_ritmo_da_meta)' },
   { chave: 'carta-agente-controladoria', tipo: 'AGENTE', nome: 'Controladoria', nucleo: '05', acima: 'carta-dep-dinheiro',
     missao: 'Conferir que cada venda fecha na conta: comissão definida, pagamento que bate com as vendas e gasto registrado.',
     visao: 'Nenhuma comissão paga sem conferência e nenhuma venda sem comissão definida.',

@@ -337,3 +337,24 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Carta herdada** `carta-dep-dinheiro`: não mudou.
 - **Estrutura**: o 08 ganha as entidades "Comissões a pagar", "Divergências Vendas × Financeiro" e "Custo da moto (margem)", esta sem fonte.
 - **Sem migração.**
+
+## 16. PR 9: Departamento 09 · Pessoas (28/12)
+
+- **Indicador principal**: `vendedores_no_ritmo_da_meta` (PCT, maior é melhor, retrato do mês atual). É a proposta da seção 3: "vendedores na meta individual".
+  - Conta os vendedores ativos (papel Vendedor) com meta do mês cujo faturamento confirmado no mês já chega à meta × dias passados ÷ dias do mês, dividido pelos vendedores ativos com meta.
+  - A meta é a oficial da pessoa (`metaDoMes`): a do vendedor ou o padrão da conta, a mesma das outras telas.
+  - Sem meta, a pessoa fica fora da conta e aparece como pendência.
+  - O motor 09 da USE pede o "erro da previsão". Esse não entra aqui: medir a previsão é do 11.
+- **Base comum**: `ritmoDasPessoas` (`lib/metricas.ts`) dá, para cada vendedor ativo, a meta, o faturamento e as vendas do mês, o % da meta e se está no ritmo. Usam a mesma base a métrica, a leitura e a entidade "Vendedores sem meta".
+- **Pessoas** (`lib/cerebroPessoas.ts`), só leitura. Por pessoa, mostra:
+  - o ritmo, o % da meta e as vendas do mês;
+  - o score recente do Hoje (últimos 7 dias);
+  - as ausências do mês e as ocorrências em aberto.
+  - Próximos passos: quem está abaixo do ritmo (plano com número), quem está sem meta (definir é só do João) e as ocorrências com prazo de correção vencido.
+- **P1**: o dono vê a meta e o faturamento em R$. O agente vê só o % da meta e se está no ritmo. Ocorrência é sempre só contagem, nunca o motivo nem a descrição.
+  - Dono: `GET /pro-labore/cerebro/pessoas`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/pessoas/ritmo?usuarioId=`.
+- **Agente novo**: `carta-agente-pessoas`, acima de `carta-dep-equipe`. Ele lê e cobra; não muda meta e não aplica medida.
+- **Carta herdada** `carta-dep-equipe`: não mudou.
+- **Estrutura**: o 09 passa a ser medido, com as entidades "Vendedores sem meta" e "Ocorrências abertas". Treinamentos segue em construção: a tabela de treinamentos é de outro módulo, ligado à empresa.
+- **Sem migração.**
