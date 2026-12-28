@@ -101,7 +101,7 @@ test('sem acordo em duas falas de cada lado: o cérebro anota onde o número nã
   assert.equal((await pessoa('GET', '/cerebro/questionamentos', loja.ana)).status, 403)
   const l = await pessoa('GET', '/cerebro/questionamentos', null)
   assert.equal(l.status, 200); assert.deepEqual(l.corpo.resumo, { abertos: 0, naoFecha: 1, acordos: 1, decididos: 0 })
-  assert.equal(l.corpo.departamentos.length, 8)
+  assert.equal(l.corpo.departamentos.length, 14, 'as 8 de antes + as 6 novas da estrutura dos 12')
   assert.equal((await pessoa('POST', `/cerebro/questionamentos/${ids.q}/decidir`, loja.ana, { decisao: 'qualquer' })).status, 403)
   assert.equal((await pessoa('POST', `/cerebro/questionamentos/${ids.q}/decidir`, null, {})).status, 400)
   const d = await pessoa('POST', `/cerebro/questionamentos/${ids.q}/decidir`, null, { decisao: 'Demanda sobe para 160 leads; Comercial mira 6,5%.' })

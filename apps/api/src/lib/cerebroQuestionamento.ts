@@ -29,6 +29,7 @@ const outro = (a: Agente): Agente => (a === 'ULTRON' ? 'CLAUDE' : 'ULTRON')
 const num = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v * 10) / 10).replace('.', ','))
 
 export const departamentos = () => cartas().filter(c => c.tipo === 'DEPARTAMENTO')
+const CRM = 'carta-dep-crm', COMERCIAL = 'carta-dep-comercial'
 const nomeDep = (chave: string) => departamentos().find(c => c.chave === chave)?.nome ?? chave
 
 /** Métricas que podem ir para a mesa: as do dicionário, sem as de dinheiro (P1: a IA não vê R$). */
@@ -116,6 +117,9 @@ export async function abrirQuestionamento(agente: Agente, corpo: Record<string, 
   const de = String(corpo.de ?? '').trim(), para = String(corpo.para ?? '').trim()
   if (!deps.includes(de) || !deps.includes(para)) throw new ErroCerebro(400, `de e para devem ser cartas de departamento: ${deps.join(', ')}`)
   if (de === para) throw new ErroCerebro(400, 'O questionamento é entre dois departamentos diferentes.')
+  // CRM é ramificação forte do 05 Comercial (estrutura dos 12, 28/12): questiona só dentro do Comercial, para não
+  // perder força sem passar por cima dele. Os questionamentos antigos do CRM continuam legíveis.
+  if ((de === CRM || para === CRM) && ![de, para].includes(COMERCIAL)) throw new ErroCerebro(400, 'O CRM é ramificação do Comercial: questiona só dentro dele (CRM ↔ Comercial). Com outro departamento, quem fala é o Comercial.')
   const aberto = await prisma.cerebroQuestionamento.findFirst({ where: { usuarioId, estado: 'ABERTO', OR: [{ de, para }, { de: para, para: de }] }, select: { id: true } })
   if (aberto) throw new ErroCerebro(409, `Já há questionamento aberto entre ${nomeDep(de)} e ${nomeDep(para)} (${aberto.id}).`)
   const fala: Fala = { lado: 'DE', agente, departamento: de, texto: texto(corpo.texto, 20, 'O texto'), ...(await medir(usuarioId, corpo.metrica, corpo.pedido, agora)), acordo: null, naoFecha: false, em: agora.toISOString() }

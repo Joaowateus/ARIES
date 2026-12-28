@@ -11,6 +11,7 @@ import { prisma } from '../lib/prisma'
 import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso, previaCompensou } from '../lib/autonomiaAgentes'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { ensinarAgente } from '../lib/cerebroNervos'
+import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -159,6 +160,11 @@ router.get('/fila-pensamento/servico/consensos/:id/compensou', servico, async (r
 // resultado real e o que não repetir). Fica registrado; sem resposta, o tema vira lacuna na pauta da pesquisa.
 router.post('/fila-pensamento/servico/cerebro/ensinar', servico, async (req: Request, res: Response) => {
   try { res.json(await ensinarAgente(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+
+// Estrutura dos 12 (28/12): o agente lê os departamentos, o estado e o indicador; valor em R$ sai nulo (P1).
+router.get('/fila-pensamento/servico/cerebro/estrutura', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerEstrutura(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------

@@ -19,6 +19,7 @@ import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, revert
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
 import { pulsoDosNervos } from '../lib/cerebroNervos'
+import { lerEstrutura } from '../lib/cerebroEstrutura'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -250,6 +251,11 @@ router.get('/cerebro/relatorios-ultron', ...baseSessao, async (req: Request, res
 router.get('/cerebro/nervos', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await pulsoDosNervos(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Estrutura dos 12 departamentos (28/12): 3 níveis, os 12 com estado calculado, indicador, entidades e fichas (só o dono).
+router.get('/cerebro/estrutura', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerEstrutura(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

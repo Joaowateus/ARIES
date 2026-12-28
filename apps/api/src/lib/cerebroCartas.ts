@@ -90,6 +90,45 @@ const AGENTES_DE_PENSAMENTO: Carta[] = [
     objetivo: 'Melhorias que entram com teste verde e sem reversão.', medidoPor: 'Consensos aplicados sem reversão; PRs com testes verdes' },
 ]
 
+/**
+ * Departamentos novos da estrutura de 12 (28/12/2026, aprovada pelo João; lib/cerebroEstrutura.ts). Entram como
+ * rascunho para o OK dele. As 8 cartas de departamento de antes ficam como estão (chave e texto): trocar a chave
+ * arquivaria a carta e quebraria o norte do histórico; o nome novo delas aparece só na tela, pelo cadastro.
+ * Só a do 01 (Estratégia, a primeira na ordem do João) sai completa; as outras saem curtas, para crescer depois.
+ */
+export const DEPARTAMENTOS_NOVOS: Carta[] = [
+  { chave: 'carta-dep-estrategia', tipo: 'DEPARTAMENTO', nome: 'Departamento 01 · Estratégia e Inteligência Empresarial', nucleo: '01', acima: null,
+    missao: 'Decidir para onde a loja vai: para quem vende, por que a escolhem e qual a meta do mês.',
+    visao: 'Big Meta batida todo mês, com o cliente ideal e o posicionamento escritos e as prioridades de todos os departamentos ligadas a ela.',
+    valores: ['A meta nasce da conta com a conversão real, nunca de desejo.', 'Decisão estratégica vira registro com métrica e data de revisão.', 'Mercado e concorrência entram com fonte e data.'],
+    objetivo: 'Bater a Big Meta do mês.', medidoPor: 'Big Meta do mês atingida (%); depois, vendas dentro do cliente ideal (%), quando o cliente ideal estiver escrito' },
+  { chave: 'carta-dep-pd', tipo: 'DEPARTAMENTO', nome: 'Departamento 02 · Pesquisa e Desenvolvimento', nucleo: '03', acima: null,
+    missao: 'Testar na loja o que os outros departamentos propõem e devolver o resultado medido.',
+    visao: 'Toda melhoria nova entra por experimento com antes e depois.',
+    valores: ['Sem antes e depois medidos, não é resultado.'],
+    objetivo: 'Concluir experimentos com resultado medido.', medidoPor: 'Experimentos concluídos com resultado nos últimos 30 dias' },
+  { chave: 'carta-dep-experiencia', tipo: 'DEPARTAMENTO', nome: 'Departamento 06 · Experiência, Atendimento e Retenção', nucleo: '04', acima: null,
+    missao: 'Cuidar do cliente depois da venda para ele voltar e indicar.',
+    visao: 'Cliente que comprou volta, indica e fala bem da loja.',
+    valores: ['Depois da venda o cliente não fica sem resposta.'],
+    objetivo: 'Subir as vendas por indicação e recompra.', medidoPor: 'Vendas por indicação e recompra (ainda não medido no dicionário)' },
+  { chave: 'carta-dep-tecnologia', tipo: 'DEPARTAMENTO', nome: 'Departamento 10 · Tecnologia, Sistemas e Automação', nucleo: null, acima: null,
+    missao: 'Manter de pé os sistemas que executam o processo: robô, disparo, fila e integrações.',
+    visao: 'Automação que não falha em silêncio.',
+    valores: ['Falha de automação aparece para quem decide, no mesmo dia.'],
+    objetivo: 'Reduzir as falhas de automação.', medidoPor: 'Falhas de automação por semana (ainda não medido)' },
+  { chave: 'carta-dep-dados', tipo: 'DEPARTAMENTO', nome: 'Departamento 11 · Dados, Inteligência e Performance', nucleo: '05', acima: null,
+    missao: 'Ser a única fonte de número da loja: dicionário de métricas, funil, previsão e detectores.',
+    visao: 'O mesmo número em todas as telas, e a previsão do mês confiável.',
+    valores: ['Número sem definição no dicionário não é número.'],
+    objetivo: 'Zerar a divergência entre telas e reduzir o erro da previsão.', medidoPor: 'Divergências entre vendas e financeiro (teste diário)' },
+  { chave: 'carta-dep-governanca', tipo: 'DEPARTAMENTO', nome: 'Departamento 12 · Qualidade, Riscos e Governança', nucleo: null, acima: null,
+    missao: 'Vigiar o que pode dar errado: LGPD, opt-out, permissões, segurança dos dados e faixas de autonomia.',
+    visao: 'Nenhuma trava violada.',
+    valores: ['Quem pediu para parar, para.', 'Ação fora da faixa de autonomia não acontece.'],
+    objetivo: 'Manter as travas sem violação.', medidoPor: 'Travas violadas (ainda não medido): RLS, opt-out, faixa de autonomia' },
+]
+
 let memo: Carta[] | null = null
 /** Todas as cartas (calculadas na primeira chamada: as fichas dos agentes vêm dos núcleos). */
 export function cartas(): Carta[] {
@@ -110,7 +149,7 @@ export function cartas(): Carta[] {
     }
   })
   const agentes = [...FICHAS_AGENTES, ...FICHAS_NUCLEO_01, ...FICHAS_NUCLEO_02, ...FICHAS_NUCLEO_04, ...FICHAS_NUCLEO_05].map(cartaDeAgente)
-  memo = [...deps, ...ramos, ...agentes, ...AGENTES_DE_PENSAMENTO]
+  memo = [...deps, ...DEPARTAMENTOS_NOVOS, ...ramos, ...agentes, ...AGENTES_DE_PENSAMENTO]
   return memo
 }
 

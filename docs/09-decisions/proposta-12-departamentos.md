@@ -66,18 +66,18 @@ Os estados abaixo são o que espero que o cálculo dê hoje.
 
 | # | Departamento | Vem de (chave que fica) | Motores USE que aplica | Indicador principal (dono) | Estado esperado |
 |---|---|---|---|---|---|
-| 01 | Estratégia e Inteligência Empresarial | **nova** `carta-dep-01-estrategia` (núcleo 01) | m01 Inteligência (de fora: mercado, concorrência, cliente), m02 Estratégia | Big Meta do mês atingida (%), métrica que já existe. Secundário: vendas dentro do cliente ideal (%), ainda não medido porque o cliente ideal não está escrito. Dono: João. | Ativo pela Big Meta; o cliente ideal fica em construção |
-| 02 | Pesquisa e Desenvolvimento | **nova** `carta-dep-02-pd` | — (testa o que os outros propõem) | Experimentos concluídos com resultado medido por mês. Já existem experimentos nos núcleos 02 e 03 e o efeito medido aos 30 dias. Dono: João, até haver outro. | Em construção |
+| 01 | Estratégia e Inteligência Empresarial | **nova** `carta-dep-estrategia` (núcleo 01) | m01 Inteligência (de fora: mercado, concorrência, cliente), m02 Estratégia | Big Meta do mês atingida (%), métrica que já existe. Secundário: vendas dentro do cliente ideal (%), ainda não medido porque o cliente ideal não está escrito. Dono: João. | Ativo pela Big Meta; o cliente ideal fica em construção |
+| 02 | Pesquisa e Desenvolvimento | **nova** `carta-dep-pd` | — (testa o que os outros propõem) | Experimentos concluídos com resultado medido por mês. Já existem experimentos nos núcleos 02 e 03 e o efeito medido aos 30 dias. Dono: João, até haver outro. | Em construção |
 | 03 | Produtos, Serviços e Ofertas | `carta-dep-oferta` | m04 Ofertas | Dias em estoque e giro (medidos). Secundário: aceite por oferta (não medido). | Ativo |
 | 04 | Marketing e Aquisição | `carta-dep-demanda` | m05 Aquisição (com Receita Previsível: geração de demanda) | Custo por lead (medido; em R$, só o dono vê). Para os agentes: leads novos por origem. | Ativo |
 | 05 | Comercial e Vendas | `carta-dep-comercial` + **CRM como ramificação forte** (`carta-dep-crm`, chave mantida) | m06 Comercial (com Receita Previsível: cadência, papéis, coortes) | Conversão lead → venda (90 dias), a mesma do Funil. | Ativo |
-| 06 | Experiência, Atendimento e Retenção | **nova** `carta-dep-06-experiencia` | m08 Retenção (sai do CRM) | Vendas por indicação e recompra (não medido no dicionário). Hoje já existem a aba Pós-venda e a indicação no CRM. | Em construção |
+| 06 | Experiência, Atendimento e Retenção | **nova** `carta-dep-experiencia` | m08 Retenção (sai do CRM) | Vendas por indicação e recompra (não medido no dicionário). Hoje já existem a aba Pós-venda e a indicação no CRM. | Em construção |
 | 07 | Operações e Processos | `carta-dep-operacao` (era sombra) | m07 Entrega | Entregas no prazo, sem pendência (não medido). Já existe o núcleo 04 (resgate por passo). | Em construção |
 | 08 | Financeiro e Controladoria | `carta-dep-dinheiro` | m03 Economia | Contribuição por venda (não medida). Hoje: ticket médio, custo por venda, comissões. Em R$: só o dono vê. | Ativo (só o dono) |
 | 09 | Pessoas | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
-| 10 | Tecnologia, Sistemas e Automação | **nova** `carta-dep-10-tecnologia` | — (sustenta todos) | Falhas de automação por semana (robô, disparo, fila), com a saúde da API como base. | Em construção |
-| 11 | Dados, Inteligência e Performance | **nova** `carta-dep-11-dados` (núcleo 05) | m09 Gestão (previsão e acompanhamento), m01 (a parte interna: números da loja) | Divergência entre telas igual a zero (o teste diário já existe) e erro da previsão. | Ativo pela divergência |
-| 12 | Qualidade, Riscos e Governança | **nova** `carta-dep-12-governanca` | — (vigia todos) | Travas violadas igual a zero: tabelas com RLS (242/242 esperado), opt-out respeitado, ação fora da faixa de autonomia igual a zero. | Em construção |
+| 10 | Tecnologia, Sistemas e Automação | **nova** `carta-dep-tecnologia` | — (sustenta todos) | Falhas de automação por semana (robô, disparo, fila), com a saúde da API como base. | Em construção |
+| 11 | Dados, Inteligência e Performance | **nova** `carta-dep-dados` (núcleo 05) | m09 Gestão (previsão e acompanhamento), m01 (a parte interna: números da loja) | Divergência entre telas igual a zero (o teste diário já existe) e erro da previsão. | Ativo pela divergência |
+| 12 | Qualidade, Riscos e Governança | **nova** `carta-dep-governanca` | — (vigia todos) | Travas violadas igual a zero: tabelas com RLS (242/242 esperado), opt-out respeitado, ação fora da faixa de autonomia igual a zero. | Em construção |
 
 Resumo:
 - **6 cartas novas**: 01, 02, 06, 10, 11 e 12.
@@ -195,3 +195,21 @@ Só entidades que já existem no sistema, ou marcadas como em construção. Cada
 1. **CRM**: fica como ramificação forte do 05, sem abrir questionamento próprio (recomendado), ou continua podendo questionar como se fosse departamento?
 2. **Indicador do 01**: começar pela Big Meta atingida (já medida) e deixar "vendas no cliente ideal" para quando ele escrever o cliente ideal (recomendado)?
 3. **Fase B** (renomear o texto das cartas herdadas, que volta para o OK dele): agora junto, ou depois que os 12 estiverem de pé (recomendado)?
+
+## 8. Decisões do João (28/12) e o que o PR 1 implementou
+
+Decisões do João, recebidas pelo Ultron:
+1. O CRM fica como ramificação forte dentro do Comercial, com agente (Detectores) e indicador próprios (leads parados). Ele questiona só dentro do Comercial (CRM ↔ Comercial).
+2. O indicador da Estratégia começa pela Big Meta atingida.
+3. Renomear as cartas antigas fica para depois que os 12 estiverem de pé.
+
+Diferenças do PR 1 em relação ao texto acima:
+- **Chaves das cartas novas**: seguem o padrão das que já existem (`carta-dep-estrategia`, `-pd`, `-experiencia`, `-tecnologia`, `-dados`, `-governanca`).
+- **Regra de estado**: ficou mais simples e verificável. Ela não depende da carta estar aprovada; o estado da carta aparece à parte.
+  - ATIVO: indicador medido nos últimos 30 dias e pelo menos uma entidade com dado real.
+  - EM_CONSTRUCAO: só uma das duas condições.
+  - SOMBRA: nenhuma das duas.
+- **O desenho** (`cerebro-prototipo.html`) é do Ultron, no PR #476. Este PR entrega só o servidor:
+  - `GET /pro-labore/cerebro/estrutura` (dono);
+  - `GET /pro-labore/fila-pensamento/servico/cerebro/estrutura` (agente, sem R$).
+- **Fica para depois**: o questionamento ainda não bloqueia departamento em sombra.

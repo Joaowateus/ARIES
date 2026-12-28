@@ -14,7 +14,7 @@ import { FICHAS_NUCLEO_01 } from '../src/lib/cerebroNucleo01'
 import { FICHAS_NUCLEO_02 } from '../src/lib/cerebroNucleo02'
 import { FICHAS_NUCLEO_04 } from '../src/lib/cerebroNucleo04'
 import { FICHAS_NUCLEO_05 } from '../src/lib/cerebroNucleo05'
-import { VALORES_COMUNS, cartas, norteSugerido, textoCarta } from '../src/lib/cerebroCartas'
+import { DEPARTAMENTOS_NOVOS, VALORES_COMUNS, cartas, norteSugerido, textoCarta } from '../src/lib/cerebroCartas'
 import { deCarta, sincronizarConta } from '../src/lib/cerebroMemoria'
 
 const CHAVE = 'chave-teste-cartas-0123456789abcd'
@@ -26,7 +26,7 @@ const AGENTES_NUCLEOS = [...FICHAS_AGENTES, ...FICHAS_NUCLEO_01, ...FICHAS_NUCLE
 
 test('catálogo: uma carta por departamento, ramificação e agente (mais Ultron e Claude); norte acima sempre um departamento; sem R$', () => {
   const cs = cartas()
-  assert.equal(cs.length, DEPARTAMENTOS.length + MOTORES.length + AGENTES_NUCLEOS.length + 2)
+  assert.equal(cs.length, DEPARTAMENTOS.length + DEPARTAMENTOS_NOVOS.length + MOTORES.length + AGENTES_NUCLEOS.length + 2)
   assert.equal(new Set(cs.map(c => c.chave)).size, cs.length)
   for (const d of DEPARTAMENTOS) assert.ok(cs.some(c => c.chave === `carta-dep-${d.chave.toLowerCase()}` && c.acima === null), d.chave)
   for (const m of MOTORES) assert.ok(cs.some(c => c.chave === `carta-ramo-${m.chave}`), m.chave)
