@@ -173,3 +173,11 @@
 20270107120000_venda_modelo_cidade
 20270108120000_resposta_automatica_v24
 20270109120000_claim_motor_v28
+# Criadas sem RLS na própria migração e já aplicadas (não se edita migração aplicada):
+# o RLS e o REVOKE vêm em 20270117120000_cerebro_rls.
+20261224140000_fila_pensamento
+20270111120000_cerebro_consenso_agentes
+20270113120000_cerebro_metas
+20270114120000_cerebro_questionamento
+20270115120000_cerebro_relatorio_reversao
+20270116120000_cerebro_nervos
