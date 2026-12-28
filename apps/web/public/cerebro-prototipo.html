@@ -120,6 +120,66 @@ body.tracing #labels,body.tracing #entLabels{opacity:.28}
 #info.micro #infoSteps{display:none}
 #info.expanded{width:min(520px,calc(100vw - 28px));max-height:min(62dvh,560px)}
 body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ease}
+
+/* aba móvel de anotações (João 28/12 17:02): mesmo padrão escuro/dourado
+   do painel de entidade, arrastável, sem virar Perguntar/Resumo */
+#noteBtn{position:absolute;z-index:21;right:18px;bottom:calc(86px + var(--safe-b));width:46px;height:46px;border:1px solid rgba(217,180,92,.35);border-radius:50%;font-size:19px;color:var(--gold2);background:rgba(5,5,6,.55);backdrop-filter:blur(6px)}
+#noteBtn:hover{border-color:rgba(217,180,92,.7)}
+#notePanel{position:absolute;z-index:23;left:18px;top:84px;width:min(460px,calc(100vw - 28px));
+ max-height:min(76dvh,640px);overflow-y:auto;overscroll-behavior:contain;
+ padding:0 16px 14px;border:1px solid rgba(217,180,92,.32);border-radius:16px;
+ background:rgba(8,8,10,.88);backdrop-filter:blur(12px);
+ box-shadow:0 18px 50px rgba(0,0,0,.55);display:none}
+#notePanel.open{display:block;animation:noteIn .35s cubic-bezier(.22,1,.36,1)}
+@keyframes noteIn{from{opacity:0}to{opacity:1}}
+#noteHead{position:relative;z-index:2;margin:0 -16px;padding:14px 92px 10px 16px;
+ background:rgba(8,8,10,.94);border-bottom:1px solid rgba(217,180,92,.16);
+ cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#noteHead:active{cursor:grabbing}
+#notePanel .from{font-family:var(--mono);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+#notePanel h2{margin:5px 0 0;font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.15}
+#notePanel .hint{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink2)}
+#noteMin,#noteClose{position:absolute;top:8px;width:38px;height:38px;border-radius:50%;color:var(--muted);font-size:18px;line-height:1}
+#noteMin{right:48px}#noteClose{right:8px;font-size:17px}
+#noteMin:hover,#noteClose:hover{color:var(--ink)}
+#notePanel.min #noteBody{display:none}
+#noteBody{padding-top:12px}
+.noteLab{display:block;margin:12px 0 6px;font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.noteLab:first-child{margin-top:0}
+#noteTitle,#noteText{width:100%;box-sizing:border-box;border:1px solid rgba(217,220,227,.22);border-radius:11px;
+ background:rgba(255,255,255,.035);color:var(--ink);font:inherit;font-size:14px;line-height:1.45;padding:10px 11px;outline:none}
+#noteTitle:focus,#noteText:focus{border-color:rgba(217,180,92,.7);box-shadow:0 0 0 2px rgba(217,180,92,.14)}
+#noteText{min-height:104px;resize:vertical}
+#noteDests{display:flex;flex-wrap:wrap;gap:7px}
+.noteDest{min-height:36px;padding:8px 11px;border:1px solid rgba(217,220,227,.22);border-radius:999px;
+ font-size:12px;color:var(--ink);background:rgba(255,255,255,.03)}
+.noteDest:hover{border-color:rgba(217,180,92,.65);color:var(--gold2)}
+.noteDest.on{border-color:rgba(217,180,92,.85);color:#0A0A0C;background:var(--gold2);font-weight:600}
+#notePreview{margin-top:11px;padding:10px 11px;border:1px solid rgba(217,180,92,.22);border-radius:11px;
+ background:rgba(217,180,92,.06);font-size:12.5px;line-height:1.5;color:var(--ink2)}
+#notePreview b{color:var(--gold2);font-weight:600}
+#noteSave{width:100%;min-height:46px;margin-top:12px;border:1px solid rgba(217,180,92,.65);border-radius:999px;
+ color:#0A0A0C;background:var(--gold2);font:inherit;font-size:14px;font-weight:700}
+#noteSave:disabled{opacity:.55}
+#noteStatus{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
+#noteStatus.ok{color:var(--gold2)}#noteStatus.erro{color:#FF9B8A}
+#noteList{display:flex;flex-direction:column;gap:8px}
+.noteItem{display:flex;gap:8px;align-items:stretch}
+.noteOpen{flex:1;text-align:left;border:1px solid rgba(217,220,227,.18);border-radius:11px;
+ background:rgba(255,255,255,.03);color:var(--ink);padding:9px 11px;font:inherit}
+.noteOpen:hover{border-color:rgba(217,180,92,.6)}
+.noteOpen .t{display:block;font-size:13px;font-weight:600;line-height:1.3}
+.noteOpen .m{display:block;margin-top:3px;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.noteArchive{flex:none;border:1px solid rgba(217,220,227,.18);border-radius:11px;color:var(--muted);
+ background:transparent;padding:0 10px;font:inherit;font-size:11.5px}
+.noteArchive:hover{color:var(--ink);border-color:rgba(217,180,92,.6)}
+@media(max-width:700px){
+ #notePanel{width:calc(100vw - 20px);max-height:min(78dvh,640px);padding:0 13px 12px}
+ #noteHead{margin:0 -13px;padding-left:13px}
+ #notePanel h2{font-size:17px}
+ #noteBtn{right:14px}
+}
+
 #centerBtn{position:absolute;z-index:21;left:18px;bottom:calc(86px + var(--safe-b));width:46px;height:46px;border:1px solid rgba(217,180,92,.35);border-radius:50%;font-size:19px;color:var(--gold2);background:rgba(5,5,6,.55);backdrop-filter:blur(6px);display:none}
 body.displaced #centerBtn{display:block;animation:backIn .35s ease}
 #stage.grabbing{cursor:grabbing!important}
@@ -163,6 +223,30 @@ body.displaced #centerBtn{display:block;animation:backIn .35s ease}
   <div id="infoSteps"></div>
   <div class="links" id="infoLinks"></div>
  </div>
+
+ <button id="noteBtn" type="button" aria-label="Anotar no cérebro" title="Anotar e conectar a um departamento">✎</button>
+ <section id="notePanel" aria-label="Anotação conectada a departamento">
+  <div id="noteHead">
+   <button id="noteMin" type="button" aria-label="Minimizar anotações">—</button>
+   <button id="noteClose" type="button" aria-label="Fechar anotações">×</button>
+   <div class="from">Segundo Cérebro › anotação</div>
+   <h2>Anotar e conectar</h2>
+   <p class="hint">Escreve livre. A informação entra nova no departamento escolhido e fica aguardando absorção pelos agentes.</p>
+  </div>
+  <div id="noteBody">
+   <label class="noteLab" for="noteTitle">Título (opcional)</label>
+   <input id="noteTitle" maxlength="120" autocomplete="off" placeholder="Ex.: ideia para testar no atendimento">
+   <label class="noteLab" for="noteText">Anotação</label>
+   <textarea id="noteText" maxlength="4000" placeholder="O que o departamento precisa saber, testar ou acrescentar no desenvolvimento dele?"></textarea>
+   <div class="noteLab">Conectar a</div>
+   <div id="noteDests" aria-label="Departamentos de destino"></div>
+   <div id="notePreview" role="status"></div>
+   <button id="noteSave" type="button">Salvar no cérebro</button>
+   <div id="noteStatus" role="status" aria-live="polite"></div>
+   <div class="noteLab">Suas últimas anotações</div>
+   <div id="noteList"></div>
+  </div>
+ </section>
  <div id="cycle" role="status" aria-label="Conversão acontecendo agora"></div>
 </div>
 <script>
@@ -420,7 +504,7 @@ var keysDown=new Set(),spaceDown=false;
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
    focused = última entidade focada (pinça nela expande o detalhe). */
 var grab=null,focused=null,detailExpanded=false,lastTap=null,traceRecenter=false;
-window.__cerebro={versao:'globo-livre-28-12-1651',get immerse(){return immerse},
+window.__cerebro={versao:'anotacoes-28-12-1702+globo-livre-28-12-1651',get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
  get yaw(){return yaw},get pitch(){return pitch},
@@ -449,7 +533,10 @@ window.__cerebro={versao:'globo-livre-28-12-1651',get immerse(){return immerse},
  get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})},
- get deptZ(){return lastDeptPos.map(function(p){return +(p.z||0).toFixed(3)})}};
+ get deptZ(){return lastDeptPos.map(function(p){return +(p.z||0).toFixed(3)})},
+ get anotacaoAberta(){return !!($('notePanel')&&$('notePanel').classList.contains('open'))},
+ get anotacaoDestinos(){return Array.from(noteDestSel)},
+ get anotacoesUltimas(){return noteUltimas.map(function(a){return{grupo:a.grupo,titulo:a.titulo,estado:a.estado,destinos:a.destinos.map(function(d){return d.destino})}})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[],lastCorePos=null;
 /* pontinho selecionado: {scope:'out'|'in',id} — nenhum é só enfeite */
 var selDot=null,ripples=[];
@@ -2200,6 +2287,183 @@ $('centerBtn').addEventListener('click',centerView);
 $('backBtn').addEventListener('click',function(){
  if(diveTarget===0&&immerseTarget>0.02)exitImmerse();else exitDept()});
 
+
+/* ===== aba móvel de anotações (João 28/12 17:02) =====
+   Salva de verdade em POST /pro-labore/cerebro/anotacoes (só dono):
+   ficha branca RECEBIDA ligada ao(s) departamento(s), aguardando
+   absorção. Erro não apaga o texto digitado. */
+var noteDestSel=new Set(['N1']),noteUltimas=[],notePosicionado=false,noteSalvando=false;
+function noteDestNome(dest){
+ if(dest==='N1')return 'Segundo Cérebro';
+ var i=parseInt(dest,10)-1;
+ return DEPTS[i]?dest+' · '+DEPTS[i].nome:dest;
+}
+function noteToken(){try{return localStorage.getItem('pro_labore_token')}catch(e){return null}}
+function noteStatus(txt,classe){
+ var el=$('noteStatus');el.textContent=txt||'';el.className=classe||'';
+}
+function notePreview(){
+ var ds=Array.from(noteDestSel);
+ var el=$('notePreview');
+ if(!ds.length){el.innerHTML='Escolhe <b>pelo menos um departamento</b> para conectar a anotação.';return}
+ el.innerHTML='Vai entrar como <b>informação nova</b> em <b>'+
+  esc(ds.map(noteDestNome).join(' + '))+'</b>, estado <b>aguardando absorção</b>. '+
+  'Os agentes leem na fila do departamento; vira verdade por consenso com prova ou pelo teu OK.';
+}
+function noteBuildDests(){
+ var box=$('noteDests');box.innerHTML='';
+ var todos=DEPTS.map(function(d,i){return{dest:String(i+1).padStart(2,'0'),label:String(i+1).padStart(2,'0')+' '+d.nome}});
+ todos.push({dest:'N1',label:'Cérebro geral'});
+ todos.forEach(function(o){
+  var b=document.createElement('button');
+  b.type='button';b.className='noteDest'+(noteDestSel.has(o.dest)?' on':'');
+  b.dataset.dest=o.dest;b.textContent=o.label;
+  b.setAttribute('aria-pressed',noteDestSel.has(o.dest)?'true':'false');
+  b.addEventListener('click',function(){
+   if(noteDestSel.has(o.dest))noteDestSel.delete(o.dest);else noteDestSel.add(o.dest);
+   noteBuildDests();notePreview();
+  });
+  box.appendChild(b);
+ });
+}
+function noteData(iso){
+ try{return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+ catch(e){return ''}
+}
+function noteRenderList(){
+ var box=$('noteList');box.innerHTML='';
+ if(!noteUltimas.length){
+  var v=document.createElement('div');v.className='hint';
+  v.textContent='Nenhuma anotação ainda nesta conta.';
+  box.appendChild(v);return;
+ }
+ noteUltimas.slice(0,8).forEach(function(a){
+  var row=document.createElement('div');row.className='noteItem';
+  var open=document.createElement('button');open.type='button';open.className='noteOpen';
+  var t=document.createElement('span');t.className='t';t.textContent=a.titulo;
+  var m=document.createElement('span');m.className='m';
+  m.textContent=a.destinos.map(function(d){return d.nome}).join(' + ')+' · '+
+   (a.estadoNome||a.estado)+' · '+noteData(a.criadoEm);
+  open.appendChild(t);open.appendChild(m);
+  open.addEventListener('click',function(){
+   $('noteTitle').value=a.titulo||'';
+   $('noteText').value=a.texto||'';
+   noteDestSel=new Set(a.destinos.map(function(d){return d.destino}));
+   noteBuildDests();notePreview();
+   noteStatus('Anotação reaberta. Salvar de novo cria uma nova ficha ligada ao destino escolhido.','ok');
+   $('notePanel').scrollTop=0;
+  });
+  row.appendChild(open);
+  if(a.estado!=='ARQUIVADA'){
+   var ar=document.createElement('button');ar.type='button';ar.className='noteArchive';
+   ar.textContent='Arquivar';ar.title='Arquivar esta anotação (não apaga o histórico)';
+   ar.addEventListener('click',function(){noteArchive(a.grupo)});
+   row.appendChild(ar);
+  }
+  box.appendChild(row);
+ });
+}
+function noteFetch(rota,opcoes){
+ var token=noteToken();
+ if(!token)return Promise.reject(new Error('Sem login do dono nesta tela. Entra no sistema e tenta de novo — teu texto continua aqui.'));
+ opcoes=opcoes||{};opcoes.headers=Object.assign({},opcoes.headers||{},{Authorization:'Bearer '+token});
+ if(opcoes.body)opcoes.headers['Content-Type']='application/json';
+ return fetch('https://api.ariessalessystems.app/pro-labore'+rota,opcoes).then(function(r){
+  return r.json().catch(function(){return{}}).then(function(j){
+   if(!r.ok)throw new Error(j.error||('Erro '+r.status+' ao falar com o cérebro. Teu texto continua aqui.'));
+   return j;
+  });
+ });
+}
+function noteLoad(){
+ return noteFetch('/cerebro/anotacoes?limite=12').then(function(j){
+  noteUltimas=Array.isArray(j.itens)?j.itens:[];
+  noteRenderList();
+ }).catch(function(e){
+  noteUltimas=[];noteRenderList();
+  noteStatus(e.message||'Não consegui ler as anotações. Teu texto continua aqui.','erro');
+ });
+}
+function notePlace(){
+ var p=$('notePanel');
+ if(notePosicionado)return;
+ var w=Math.min(460,window.innerWidth-28);
+ var x=window.innerWidth<700?10:Math.max(14,window.innerWidth-w-22);
+ var y=window.innerWidth<700?64:84;
+ p.style.left=x+'px';p.style.top=y+'px';notePosicionado=true;
+}
+function noteOpen(){
+ var p=$('notePanel');
+ if(focus>=0&&diveTarget===1&&!$('noteText').value.trim()){
+  noteDestSel=new Set([String(focus+1).padStart(2,'0')]);
+ }
+ notePlace();p.classList.add('open');p.classList.remove('min');
+ $('noteMin').textContent='—';
+ noteBuildDests();notePreview();noteLoad();
+ setTimeout(function(){$('noteText').focus()},60);
+}
+function noteClose(){$('notePanel').classList.remove('open')}
+$('noteBtn').addEventListener('click',function(){
+ if($('notePanel').classList.contains('open'))noteClose();else noteOpen();
+});
+$('noteClose').addEventListener('click',noteClose);
+$('noteMin').addEventListener('click',function(){
+ var p=$('notePanel'),min=p.classList.toggle('min');
+ $('noteMin').textContent=min?'+':'—';
+ $('noteMin').setAttribute('aria-label',min?'Expandir anotações':'Minimizar anotações');
+});
+$('noteSave').addEventListener('click',function(){
+ if(noteSalvando)return;
+ var titulo=$('noteTitle').value.trim(),texto=$('noteText').value.trim();
+ var destinos=Array.from(noteDestSel);
+ if(texto.length<8){noteStatus('Escreve a anotação com pelo menos 8 caracteres.','erro');$('noteText').focus();return}
+ if(!destinos.length){noteStatus('Escolhe pelo menos um departamento para conectar.','erro');return}
+ noteSalvando=true;$('noteSave').disabled=true;$('noteSave').textContent='Salvando…';
+ noteStatus('Salvando no cérebro…','');
+ noteFetch('/cerebro/anotacoes',{method:'POST',body:JSON.stringify({titulo:titulo,texto:texto,destinos:destinos})})
+ .then(function(a){
+  noteUltimas=[a].concat(noteUltimas.filter(function(x){return x.grupo!==a.grupo}));
+  noteRenderList();
+  $('noteTitle').value='';$('noteText').value='';
+  noteStatus('Salvou em '+a.destinos.map(function(d){return d.nome}).join(' + ')+
+   ' · '+(a.estadoNome||a.estado)+'. '+a.proximoPasso,'ok');
+  return noteLoad();
+ }).catch(function(e){
+  noteStatus(e.message||'Não salvou. Teu texto continua aqui para tentar de novo.','erro');
+ }).then(function(){
+  noteSalvando=false;$('noteSave').disabled=false;$('noteSave').textContent='Salvar no cérebro';
+ });
+});
+function noteArchive(grupo){
+ noteStatus('Arquivando…','');
+ noteFetch('/cerebro/anotacoes/'+encodeURIComponent(grupo)+'/arquivar',{method:'POST',body:'{}'})
+ .then(function(){noteStatus('Anotação arquivada. O histórico continua guardado.','ok');return noteLoad()})
+ .catch(function(e){noteStatus(e.message||'Não arquivou.','erro')});
+}
+/* arrastar a aba pela cabeça, sem arrastar o cérebro atrás */
+(function(){
+ var head=$('noteHead'),panel=$('notePanel'),dragNote=null;
+ head.addEventListener('pointerdown',function(e){
+  if(e.target.closest('button'))return;
+  var r=panel.getBoundingClientRect();
+  dragNote={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};
+  try{head.setPointerCapture(e.pointerId)}catch(_){}
+  e.preventDefault();e.stopPropagation();
+ });
+ head.addEventListener('pointermove',function(e){
+  if(!dragNote||e.pointerId!==dragNote.id)return;
+  var r=panel.getBoundingClientRect();
+  var x=clamp(e.clientX-dragNote.dx,6,Math.max(6,window.innerWidth-r.width-6));
+  var y=clamp(e.clientY-dragNote.dy,6,Math.max(6,window.innerHeight-54));
+  panel.style.left=x+'px';panel.style.top=y+'px';notePosicionado=true;
+  e.preventDefault();e.stopPropagation();
+ });
+ function end(e){if(dragNote&&e.pointerId===dragNote.id)dragNote=null}
+ head.addEventListener('pointerup',end);
+ head.addEventListener('pointercancel',end);
+})();
+noteBuildDests();notePreview();noteRenderList();
+
 /* ===== girar na mão, tocar pra entrar ===== */
 var drag=null,suppressClickUntil=0,holdTimer=null;
 function triggerHold(x,y,d){
@@ -2256,9 +2520,11 @@ function setImmerseTarget(v){
  document.body.classList.toggle('immersed',immerseTarget>0.04);
 }
 $('stage').addEventListener('pointerdown',function(e){
- if(e.target.id==='backBtn'||e.target.id==='centerBtn')return;
+ if(e.target.id==='backBtn'||e.target.id==='centerBtn'||e.target.id==='noteBtn')return;
+ /* painel não é cérebro: sem captura aqui, senão o clique dos botões
+    da aba (minimizar, destino, salvar) é roubado pelo palco */
+ if(e.target.closest&&e.target.closest('#info,#notePanel'))return;
  try{$('stage').setPointerCapture(e.pointerId)}catch(_){}
- if(e.target.closest&&e.target.closest('#info'))return;
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pointers.size===2){
   var pts=[...pointers.values()];
@@ -2465,7 +2731,7 @@ function endPointer(e){
   focusAt(e.clientX,e.clientY,drag);drag=null;dragging=false;return;
  }
  if(drag&&!drag.moved&&e.clientX!==undefined){
-  if(e.target.closest&&e.target.closest('#info')){drag=null;dragging=false;return}
+  if(e.target.closest&&e.target.closest('#info,#notePanel')){drag=null;dragging=false;return}
   if(diveTarget===1){
    var dblIn=isDoubleTap(e.clientX,e.clientY);
    if(drag.elab){
@@ -2542,6 +2808,7 @@ function endireitaZoom(k){
  }
 }
 $('stage').addEventListener('wheel',function(e){
+ if(e.target.closest&&e.target.closest('#notePanel,#info'))return;
  e.preventDefault();
  var d=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);
  var dxw=e.deltaX*(e.deltaMode===1?33:1);
@@ -2579,6 +2846,10 @@ $('stage').addEventListener('wheel',function(e){
  suppressClickUntil=Date.now()+250;
 },{passive:false});
 document.addEventListener('keydown',function(e){
+ if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT'||e.target.isContentEditable)){
+  if(e.key==='Escape')noteClose();
+  return;
+ }
  var k=e.key.toLowerCase();
  if(e.key===' '){spaceDown=true;keysDown.add(' ');e.preventDefault();
   navVX=0;navVY=0;innerNavVX=0;innerNavVY=0;yawInertia=0;pitchInertia=0;
