@@ -41,6 +41,7 @@
     "test:questionamento": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroQuestionamento.test.ts",
     "test:relatorio": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroRelatorio.test.ts",
     "test:nervos": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroNervos.test.ts",
+    "test:estrutura": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroEstrutura.test.ts",
     "verificar:rls": "node scripts/verificar-rls-migrations.mjs"
   },
   "prisma": {

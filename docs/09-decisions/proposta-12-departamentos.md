@@ -1,0 +1,215 @@
+---
+name: proposta-12-departamentos
+purpose: >
+  Proposta concreta, pronta para implementar, da reestruturação aprovada pelo João em 28/12/2026:
+  três níveis (Segundo Cérebro, Ultron, departamentos) e doze departamentos universais.
+  Revisão de fronteiras, estados, entidades por departamento e riscos, sem apagar as fichas nem a USE.
+responsibility: >
+  Claude propõe; Ultron revisa; o João decide. Nada é mesclado sem a ordem dele.
+relationships:
+  - apps/api/src/lib/cerebroMetodologia.ts   # 8 departamentos e 9 motores de hoje
+  - apps/api/src/lib/cerebroCartas.ts        # cartas (missão, visão, valores, objetivo)
+  - apps/web/public/cerebro-prototipo.html   # o cérebro que o João vê (7 ramificações fixas hoje)
+version: 0.1.0
+status: proposta
+priority: alta
+---
+
+# Proposta: 3 níveis e 12 departamentos no Segundo Cérebro
+
+Base: pedido do Ultron em nome do João, em 28/12/2026: "Começar na ordem dele, Estratégia primeiro. Metodologia USE/Receita Previsível fica inteira no cérebro; divide-se responsabilidade de aplicação por departamento com dono/indicador. João quer ver os 12 dentro do cérebro ao atualizar."
+
+## 0. O que existe hoje (conferido no código e na base local)
+
+- **8 departamentos.**
+  - Ativos: Oferta, Demanda, CRM, Comercial, Dinheiro e Cérebro.
+  - Sombra: Equipe e Operação.
+- **9 motores da USE** (Blueprint Mestre v1) e **39 fichas da metodologia**, em 4 seções.
+- **33 cartas**: 8 de departamento, 9 de ramificação e 16 de agente.
+- **Conhecimento**: 117 fichas da operação, 23 externas e núcleos 01 a 05.
+- **O cérebro que o João vê** (`cerebro-prototipo.html`) desenha **7 ramificações fixas no código**: Hoje, CRM, Oferta, Marketing, Comercial, Equipe e Operação. Ele não lê nada do servidor.
+- **O rótulo "225/242 fichas"** também está fixo no código.
+- **O histórico aponta para as chaves de hoje.** Na base local:
+
+  | Registro | Quantos | Apontam para |
+  |---|---|---|
+  | Consensos | 145 | `carta-dep-crm`, `-comercial`, `-dinheiro`, `-oferta`, `-cerebro` |
+  | Questionamentos | 16 | as chaves de hoje |
+  | Metas | 73 | as chaves de hoje |
+
+- **Duas regras do código mudam a forma de implementar:**
+  1. A sincronia **arquiva** a carta cuja chave some. Trocar a chave é perder a aprovação.
+  2. O **nome** do departamento faz parte do texto da carta, e o texto das cartas de baixo cita o nome da carta de cima ("Norte acima: …"). Renomear tira a aprovação da carta e das cartas logo abaixo dela; com versão e sem apagar nada, mas volta para o OK do João.
+
+**Regra que proponho por causa disso:** nenhuma chave muda. Os 12 departamentos vivem num cadastro novo, que aponta para as chaves que já existem. O nome novo aparece na tela pelo cadastro. O texto das cartas só muda numa fase separada, com aprovação em lote.
+
+## 1. Os três níveis
+
+| Nível | O que é | O que faz | O que não faz |
+|---|---|---|---|
+| **1 · Segundo Cérebro** | Conhecimento e validação | Guarda (memória única), valida (OK do João ou consenso), aprende (lições do resultado real), ensina os agentes e busca o que falta. A USE e a Receita Previsível ficam **inteiras** aqui. | Não executa nada no sistema nem tem meta de venda. |
+| **2 · Ultron** | Orquestração | Monta a fila do dia, distribui o trabalho entre os departamentos, explica ao João (o relatório passa por ele), puxa os questionamentos. | Não valida conhecimento sozinho (é consenso com o Claude ou o João) e não é departamento. |
+| **3 · Departamentos (12)** | Execução | Cada um aplica a sua parte da USE, com dono, indicador e entidades reais. | Não muda conhecimento direto: propõe ao cérebro. |
+
+Consequências:
+- **A carta "Cérebro" (`carta-dep-cerebro`) vira a carta do Nível 1**, sem mudar a chave. Os 11 consensos e o questionamento que apontam para ela continuam válidos, porque o norte deles é o próprio cérebro.
+- **A ramificação "Hoje" do protótipo vira o Nível 2.** A fila do dia, o gargalo e a meta do dia são orquestração do Ultron; ficam no anel do meio, não como departamento.
+
+## 2. Os 12 departamentos, na ordem do João
+
+Estados (calculados pelo servidor, nunca fixos no código, para não haver "ativo" de mentira):
+- **Ativo**: dono nomeado, indicador principal calculado pelo dicionário de métricas com valor nos últimos 30 dias, e pelo menos uma tela ou rotina em uso.
+- **Em construção**: carta aprovada e pelo menos uma entidade real no sistema, mas o indicador principal ainda não é medido.
+- **Sombra**: só a carta (rascunho) e o conhecimento; nenhum agente executa. Aparece apagado no cérebro.
+
+Os estados abaixo são o que espero que o cálculo dê hoje.
+
+| # | Departamento | Vem de (chave que fica) | Motores USE que aplica | Indicador principal (dono) | Estado esperado |
+|---|---|---|---|---|---|
+| 01 | Estratégia e Inteligência Empresarial | **nova** `carta-dep-estrategia` (núcleo 01) | m01 Inteligência (de fora: mercado, concorrência, cliente), m02 Estratégia | Big Meta do mês atingida (%), métrica que já existe. Secundário: vendas dentro do cliente ideal (%), ainda não medido porque o cliente ideal não está escrito. Dono: João. | Ativo pela Big Meta; o cliente ideal fica em construção |
+| 02 | Pesquisa e Desenvolvimento | **nova** `carta-dep-pd` | — (testa o que os outros propõem) | Experimentos concluídos com resultado medido por mês. Já existem experimentos nos núcleos 02 e 03 e o efeito medido aos 30 dias. Dono: João, até haver outro. | Em construção |
+| 03 | Produtos, Serviços e Ofertas | `carta-dep-oferta` | m04 Ofertas | Dias em estoque e giro (medidos). Secundário: aceite por oferta (não medido). | Ativo |
+| 04 | Marketing e Aquisição | `carta-dep-demanda` | m05 Aquisição (com Receita Previsível: geração de demanda) | Custo por lead (medido; em R$, só o dono vê). Para os agentes: leads novos por origem. | Ativo |
+| 05 | Comercial e Vendas | `carta-dep-comercial` + **CRM como ramificação forte** (`carta-dep-crm`, chave mantida) | m06 Comercial (com Receita Previsível: cadência, papéis, coortes) | Conversão lead → venda (90 dias), a mesma do Funil. | Ativo |
+| 06 | Experiência, Atendimento e Retenção | **nova** `carta-dep-experiencia` | m08 Retenção (sai do CRM) | Vendas por indicação e recompra (não medido no dicionário). Hoje já existem a aba Pós-venda e a indicação no CRM. | Em construção |
+| 07 | Operações e Processos | `carta-dep-operacao` (era sombra) | m07 Entrega | Entregas no prazo, sem pendência (não medido). Já existe o núcleo 04 (resgate por passo). | Em construção |
+| 08 | Financeiro e Controladoria | `carta-dep-dinheiro` | m03 Economia | Contribuição por venda (não medida). Hoje: ticket médio, custo por venda, comissões. Em R$: só o dono vê. | Ativo (só o dono) |
+| 09 | Pessoas | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
+| 10 | Tecnologia, Sistemas e Automação | **nova** `carta-dep-tecnologia` | — (sustenta todos) | Falhas de automação por semana (robô, disparo, fila), com a saúde da API como base. | Em construção |
+| 11 | Dados, Inteligência e Performance | **nova** `carta-dep-dados` (núcleo 05) | m09 Gestão (previsão e acompanhamento), m01 (a parte interna: números da loja) | Divergência entre telas igual a zero (o teste diário já existe) e erro da previsão. | Ativo pela divergência |
+| 12 | Qualidade, Riscos e Governança | **nova** `carta-dep-governanca` | — (vigia todos) | Travas violadas igual a zero: tabelas com RLS (242/242 esperado), opt-out respeitado, ação fora da faixa de autonomia igual a zero. | Em construção |
+
+Resumo:
+- **6 cartas novas**: 01, 02, 06, 10, 11 e 12.
+- **6 cartas herdadas**, com a chave mantida: 03, 04, 05, 07, 08 e 09.
+- **O CRM** fica como ramificação forte do 05, com a chave mantida.
+- **A carta "Cérebro"** passa a ser a do Nível 1.
+
+As 8 cartas de departamento de hoje continuam existindo, todas.
+
+### A USE inteira no cérebro, com a aplicação dividida
+
+- As 39 fichas da USE e os 9 motores **não se movem nem mudam de texto**.
+- Cada motor ganha só um campo no cadastro novo: **aplicado por** (departamento), **dono** e **indicador**:
+
+  | Motor | Aplicado por |
+  |---|---|
+  | m01 Inteligência | 01 (de fora) e 11 (dentro) |
+  | m02 Estratégia | 01 |
+  | m03 Economia | 08 |
+  | m04 Ofertas | 03 |
+  | m05 Aquisição | 04 |
+  | m06 Comercial | 05 |
+  | m07 Entrega | 07 |
+  | m08 Retenção | 06 |
+  | m09 Gestão | 11 (previsão) e 09 (pessoas) |
+
+- A Receita Previsível (Ross/Roberge) é aplicada pelos departamentos 04 e 05.
+- **Regra: cada motor tem um só dono do indicador**, mesmo quando dois departamentos aplicam. m01 é medido pelo 01; m09 é medido pelo 11.
+
+## 3. Fronteiras revisadas (onde havia sobreposição)
+
+| Par | Risco de sobreposição | Regra proposta |
+|---|---|---|
+| 01 × 11 | Os dois têm "Inteligência" no nome. | O 01 decide para onde ir (mercado, cliente ideal, posicionamento, Big Meta, prioridades). O 11 diz onde estamos, com número (dicionário, Funil, previsão, detectores). **O 11 é a única fonte de número**; o 01 consome. |
+| 04 × 05 | Quem responde pelo lead. | A passagem é **o lead com origem registrada entrando no CRM**. Até ali é do 04; a partir daí, do 05, inclusive o prazo da primeira resposta. O questionamento 04 ↔ 05 (Etapa 4) continua como está. |
+| 05 × 06 | "Atendimento" aparece nos dois. | O 05 é dono **até a venda fechada**: atendimento de lead, robô do WhatsApp na pré-venda, crédito e simulação, reativação de lead perdido. O 06 é dono **depois da venda**: experiência na entrega, pós-venda, indicação, recompra. |
+| 03 × 08 | Preço. | O 08 define o limite (margem, custo máximo por cliente). O 03 monta a oferta dentro dele (preço, condição, validade). |
+| 05 (crédito) × 08 | Financiamento. | A simulação e a pré-análise durante a venda são do 05. A relação com os bancos e a receita de financiamento são do 08. |
+| 07 × 10 | Processo e sistema. | O 07 é dono do processo (o que e em que ordem). O 10 é dono do sistema que o executa (robô, disparo, fila, integrações). Mudança de processo nasce no 07; mudança de sistema, no 10. |
+| 09 × 11 | Meta por pessoa. | O 11 mede (quem está na meta). O 09 age (plano, treino, ausência, coaching do copiloto). A política de comissão é do 09; o cálculo e o pagamento, do 08. |
+| 02 × Nível 1 | Pesquisa. | A pesquisa de lacuna (o que o cérebro não sabe) é do Nível 1. O 02 roda o **experimento** (testar algo novo na loja) e devolve o resultado medido. |
+| 12 × Nível 1 | "Validação". | O Nível 1 valida **conhecimento** (é verdade?). O 12 governa **risco** (pode fazer? é seguro? é legal?): LGPD, opt-out, permissões, RLS, auditoria, faixas de autonomia. |
+| Nível 2 × departamentos | O Ultron executando. | O Ultron orquestra e explica; quem executa é o departamento (o agente dele). O Ultron não tem meta própria. |
+
+## 4. Entidades por departamento (o que aparece dentro de cada um no cérebro)
+
+Só entidades que já existem no sistema, ou marcadas como em construção. Cada uma vem com a contagem real do servidor.
+
+| # | Entidades |
+|---|---|
+| 01 | Big Meta, prioridades do mês, diário de decisões (núcleo 01), concorrência, cliente ideal *(em construção)*, posicionamento *(em construção)* |
+| 02 | Experimentos (núcleos 02/03), efeito medido aos 30 dias, hipóteses da pesquisa, testes de mensagem |
+| 03 | Estoque real (foto e vídeo), preço, condição, troca na usada, validade da oferta, motos paradas |
+| 04 | Campanhas, origem do lead, criativos, Social Media, demanda por modelo, objeção real que volta ao anúncio |
+| 05 | Funil por etapa, follow, propostas, visitas, crédito e simulação, robô de atendimento, **CRM** (ramificação: leads, histórico, opt-out, reativação) |
+| 06 | Pós-venda, indicação, recompra, satisfação *(em construção)*, reclamação *(em construção)* |
+| 07 | Entrega e documentação *(em construção)*, rotinas, resgate por passo (núcleo 04), pendências |
+| 08 | Faturamento, contas a receber, comissões, custo por venda, lançamentos (em R$, só o dono) |
+| 09 | Vendedores, metas por pessoa, ausências, treinamentos, copiloto |
+| 10 | Robô do WhatsApp, disparo, fila do pensamento, integrações (Meta, bancos), saúde da API |
+| 11 | Dicionário de métricas, Funil com uma fonte só, teste diário de divergência, previsão, detectores (núcleo 05) |
+| 12 | Trava de RLS, opt-out, auditoria, permissões por papel, faixas de autonomia, reversão com cálculo |
+
+## 5. Riscos e como cada um fica coberto
+
+| # | Risco | Cobertura |
+|---|---|---|
+| R1 | Trocar a chave de uma carta arquiva a aprovação e quebra o norte de 145 consensos, 16 questionamentos e 73 metas. | Chaves congeladas. O cadastro novo aponta para as chaves de hoje. Teste fixo: nenhuma afirmação de carta arquivada depois da migração. |
+| R2 | Renomear tira a aprovação da carta e das cartas logo abaixo (o nome está no texto). | **Fase A** muda só a tela (nome pelo cadastro). **Fase B**, separada: texto novo das cartas, com a lista do que volta para o OK e aprovação em lote. |
+| R3 | Departamento "ativo" sem dono nem número (enfeite). | Estado calculado pelo servidor com a regra da seção 2. Sem indicador medido, não é ativo. |
+| R4 | Doze departamentos para dois agentes: sobrecarga e trabalho de mentira. | Departamento sem agente fica em sombra ou em construção, às claras. As 16 cartas de agente são ligadas ao departamento delas, e o Ultron só distribui para quem está ativo. |
+| R5 | O 08 (Financeiro) mexe com R$, e a IA nunca vê R$ (P1). | O indicador em R$ é só do dono. O agente recebe só o que não é R$ (quantidade e percentual), como já é na reversão. |
+| R6 | O cérebro trava no celular com 12 em vez de 7 (o desempenho acabou de ser corrigido hoje). | O total de neurônios fica igual, só redistribuído entre os 12. Prova com a taxa de quadros no celular de 390 px antes do merge. |
+| R7 | O rótulo "225/242" e a lista fixa do protótipo mentem. | O protótipo lê `GET /cerebro/estrutura`, e, se a leitura falhar, usa a lista fixa dos 12. O rótulo passa a vir do total real. |
+| R8 | As fichas ficam sem departamento. | Cada ficha ganha um departamento calculado (núcleo, norte ou origem). Critério de pronto: **0 fichas sem departamento**, e as 225 continuam lá, sem apagar nenhuma. |
+| R9 | Tabela nova sem RLS. | Se houver tabela (dono e estado por conta), ela já nasce com RLS e REVOKE. A trava do build barra a que não tiver. |
+| R10 | "Universais" contra o que é próprio da MM (multiempresa, a Fase 8, está adiada). | O cadastro separa a **definição universal** (12, fronteiras, indicadores) da **instância da conta** (dono, entidades, estado). A Fase 8 fica livre para depois. |
+| R11 | O questionamento e a meta usam "tipo DEPARTAMENTO". | O CRM deixa de abrir questionamento como departamento e fala pelo 05. Os registros antigos do CRM continuam legíveis. Questionamento só entre departamentos ativos ou em construção, com carta verdade (regra que já existe). |
+
+## 6. Plano de implementação (pronto para começar, na ordem do João)
+
+**PR 1: estrutura e Estratégia (01).** Sem migração. Sem mudar texto de carta existente.
+1. `apps/api/src/lib/cerebroEstrutura.ts`:
+   - os 3 níveis e os 12 departamentos (número, nome, chave da carta, motores USE, indicador, fronteira, entidades);
+   - a regra dos estados;
+   - a ligação ficha → departamento.
+   Puro e testado.
+2. Cartas novas (6): 01, 02, 06, 10, 11 e 12, entrando como rascunho para o OK do João.
+   - Só a do 01 sai completa neste PR, com missão, visão, valores, objetivo e "medido por: Big Meta atingida".
+   - As outras cinco entram como sombra, com a missão de uma linha.
+   - As cartas que já existem não mudam.
+3. `GET /cerebro/estrutura` (dono): níveis, os 12 com estado calculado, indicador (valor sem R$ para agente; com R$ só para o dono), entidades com contagem, motores USE e fichas por departamento.
+4. Protótipo:
+   - `DEPTS` passa a vir de `/cerebro/estrutura`, com os 12 na ordem do João e a lista fixa dos 12 como reserva;
+   - estados visíveis: aceso para ativo, tracejado para em construção, apagado para sombra;
+   - "Hoje" vai para o anel do Ultron (Nível 2);
+   - o rótulo de fichas vem do total real.
+5. Departamento 01 por dentro: Big Meta (Etapa 3), diário de decisões (núcleo 01), prioridades, concorrência, cliente ideal e posicionamento em construção, com o motor m01/m02 e o dono João.
+6. Testes:
+   - 12 departamentos na ordem;
+   - nenhuma chave antiga sumiu;
+   - nenhuma carta arquivada;
+   - 0 fichas sem departamento;
+   - 225 fichas e 39 da USE iguais antes e depois;
+   - estado calculado (sem indicador, não é ativo);
+   - P1: sem R$ para agente.
+   Mais a prova no navegador em desktop e celular, com a taxa de quadros.
+
+**PR 2 em diante, um departamento por vez, na ordem 02 → 12:** carta completa, entidades, indicador medido no dicionário quando ainda não existir, e o agente ligado.
+
+**Fase B (separada, com aprovação em lote):** texto novo das cartas herdadas, com o nome novo. Antes de rodar, mostra a lista do que volta para o OK do João.
+
+## 7. Decisões que são do João
+
+1. **CRM**: fica como ramificação forte do 05, sem abrir questionamento próprio (recomendado), ou continua podendo questionar como se fosse departamento?
+2. **Indicador do 01**: começar pela Big Meta atingida (já medida) e deixar "vendas no cliente ideal" para quando ele escrever o cliente ideal (recomendado)?
+3. **Fase B** (renomear o texto das cartas herdadas, que volta para o OK dele): agora junto, ou depois que os 12 estiverem de pé (recomendado)?
+
+## 8. Decisões do João (28/12) e o que o PR 1 implementou
+
+Decisões do João, recebidas pelo Ultron:
+1. O CRM fica como ramificação forte dentro do Comercial, com agente (Detectores) e indicador próprios (leads parados). Ele questiona só dentro do Comercial (CRM ↔ Comercial).
+2. O indicador da Estratégia começa pela Big Meta atingida.
+3. Renomear as cartas antigas fica para depois que os 12 estiverem de pé.
+
+Diferenças do PR 1 em relação ao texto acima:
+- **Chaves das cartas novas**: seguem o padrão das que já existem (`carta-dep-estrategia`, `-pd`, `-experiencia`, `-tecnologia`, `-dados`, `-governanca`).
+- **Regra de estado**: ficou mais simples e verificável. Ela não depende da carta estar aprovada; o estado da carta aparece à parte.
+  - ATIVO: indicador medido nos últimos 30 dias e pelo menos uma entidade com dado real.
+  - EM_CONSTRUCAO: só uma das duas condições.
+  - SOMBRA: nenhuma das duas.
+- **O desenho** (`cerebro-prototipo.html`) é do Ultron, no PR #476. Este PR entrega só o servidor:
+  - `GET /pro-labore/cerebro/estrutura` (dono);
+  - `GET /pro-labore/fila-pensamento/servico/cerebro/estrutura` (agente, sem R$).
+- **Fica para depois**: o questionamento ainda não bloqueia departamento em sombra.
