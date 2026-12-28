@@ -356,6 +356,11 @@ var innerYaw=0,innerPitch=0.38,innerVel=reduced?0:0.000028;
 var innerYawT=0,innerPitchT=0.38,innerYawInertia=0,innerPitchInertia=0;
 var innerNavX=0,innerNavY=0,innerNavTX=0,innerNavTY=0,innerNavVX=0,innerNavVY=0;
 var innerZoom=1,innerZoomT=1;
+/* zoom profundo (João 28/12 15:03): sem parede seca — depois de
+   atravessar a casca, continua aproximando até o filamento entre
+   pontos, com pacote viajando legível nesse nível */
+var zoomFora=1,zoomForaT=1,giroAprendido=false,giroAcumulado=0;
+try{giroAprendido=localStorage.getItem('cerebro-giro')==='1'}catch(e){}
 /* mergulho: focus = departamento, dive 0 fora → 1 dentro */
 var focus=-1,dive=0,diveRaw=0,diveTarget=0,selEnt=-1;
 /* imersão (ordem João 28/12): pinça/roda = câmera mergulha pra dentro
@@ -385,7 +390,8 @@ window.__cerebro={get immerse(){return immerse},
  get roll(){return roll},get innerPitch(){return innerPitch},
  get innerNavX(){return Math.round(innerNavX)},get innerNavY(){return Math.round(innerNavY)},
  get innerNavTX(){return Math.round(innerNavTX)},get innerNavTY(){return Math.round(innerNavTY)},
- get innerZoom(){return innerZoom},
+ get innerZoom(){return innerZoom},get zoomFora(){return zoomFora},
+ get giroHint(){return !giroAprendido},
  get tracing(){return !!trace},get traceRecenter(){return traceRecenter},get detailExpanded(){return detailExpanded},
  get grab(){return grab?{scope:grab.scope,kind:grab.kind,id:grab.id,
   ent:grab.ent,dept:grab.dept,label:grab.label,dx:Math.round(grab.dx),
@@ -422,8 +428,8 @@ function spreadK(){return Math.max(1,Math.min(1.4,300/ringR()))}
    simples carrega só um pan suave acoplado, com fronteira elástica
    cedo e magnetismo leve de enquadramento — liberdade com âncora. */
 function ancoraRaio(){ /* fora: assunto nunca some; dentro: voa longe */
- return Math.min(W,H)*(0.28+immerse*1.25)+Math.max(W,H)*immerse*0.55}
-function ancoraInnerRaio(){return Math.min(W,H)*(0.26+0.12*Math.min(innerZoomT,2))}
+ return Math.min(Math.min(W,H)*1.9,(Math.min(W,H)*(0.28+immerse*1.25)+Math.max(W,H)*immerse*0.55)*(1+Math.min(2,Math.max(0,zoomForaT-1)*0.45)))}
+function ancoraInnerRaio(){return Math.min(Math.min(W,H)*1.9,Math.min(W,H)*(0.26+0.12*Math.min(innerZoomT,2))*(1+Math.min(2.2,Math.max(0,innerZoomT-1)*0.5)))}
 function panSuave(tx,ty,dx,dy,raio){ /* além do raio, cada px rende menos (borracha, nunca parede) */
  var d=Math.hypot(tx,ty),k=d<=raio?1:Math.max(0.12,raio/Math.max(d,1));
  return[tx+dx*k,ty+dy*k]}
@@ -701,6 +707,7 @@ function arcPath(p,q,g){
 }
 /* pacotes viajando na direção do fluxo, com rastro curto:
    dá pra ler quem manda pra quem sem nenhuma seta */
+var pacoteEscala=1;
 function travelDots(p,q,g,now,seed,strength,count,period){
  count=count||3;period=period||11000;
  for(var k=0;k<count;k++){
@@ -710,7 +717,7 @@ function travelDots(p,q,g,now,seed,strength,count,period){
    var tt=t-tr*0.014;if(tt<0)continue;
    var pt=quad(p.x,p.y,g.qx,g.qy,q.x,q.y,tt);
    ctx.beginPath();
-   ctx.arc(pt.x,pt.y,(0.7+fade*1.0)*(1-tr*0.2),0,6.2832);
+   ctx.arc(pt.x,pt.y,(0.7+fade*1.0)*(1-tr*0.2)*pacoteEscala,0,6.2832);
    ctx.fillStyle='rgba(238,217,160,'+(strength*fade*(1-tr*0.28))+')';
    ctx.fill();
   }
@@ -720,10 +727,11 @@ function travelDots(p,q,g,now,seed,strength,count,period){
 /* etiqueta do que está viajando, grudada no pacote */
 function payloadTag(x,y,text,alpha){
  if(alpha<=0.03)return;
- ctx.font='500 9px "IBM Plex Mono",monospace';
+ var fonte=Math.round(9*Math.min(pacoteEscala,1.9));
+ ctx.font='500 '+fonte+'px "IBM Plex Mono",monospace';
  var w=(payloadTag._c||(payloadTag._c={}))[text];
- if(!w)w=payloadTag._c[text]=ctx.measureText(text).width+16;
- var h=18;
+ w=ctx.measureText(text).width+16;
+ var h=Math.round(18*Math.min(pacoteEscala,1.7));
  var tx=clamp(x-w/2,6,W-w-6),ty=clamp(y-h-14,54,H-h-70);
  ctx.beginPath();
  if(ctx.roundRect)ctx.roundRect(tx,ty,w,h,9);else ctx.rect(tx,ty,w,h);
@@ -742,7 +750,7 @@ function chevrons(p,q,g,now,seed,strength,count,period){
   if(t<0.06||t>0.94)continue;
   var a=quad(p.x,p.y,g.qx,g.qy,q.x,q.y,t);
   var b=quad(p.x,p.y,g.qx,g.qy,q.x,q.y,Math.min(1,t+0.012));
-  var ang=Math.atan2(b.y-a.y,b.x-a.x),s=4.6;
+  var ang=Math.atan2(b.y-a.y,b.x-a.x),s=4.6*pacoteEscala;
   var fade=Math.sin(Math.PI*t)*strength;
   ctx.beginPath();
   ctx.moveTo(a.x+Math.cos(ang)*s,a.y+Math.sin(ang)*s);
@@ -758,6 +766,7 @@ function flowPhase(fi,now){return((now/FLOW_MS)+fi*0.37)%1}
 
 function draw(now){
  ctx.clearRect(0,0,W,H);
+ pacoteEscala=1+Math.min(2.2,Math.max(0,(diveTarget===1?innerZoom:zoomFora)-1)*0.32);
  FC=center();
  /* dentro, a câmera anda: o mundo inteiro desloca junto (pan) */
  var navK=(1-dive);
@@ -783,7 +792,7 @@ function draw(now){
  }else{CAM.fx=c.x;CAM.fy=c.y}
  /* zoom exponencial: devagar no começo, voo no meio,
     e um respiro que passa um pouco e assenta no fim */
- CAM.zoom=Math.pow(W<700?4.1:4.7,t)+Math.sin(Math.min(t*1.15,1)*Math.PI)*0.14*t;
+ CAM.zoom=(Math.pow(W<700?4.1:4.7,t)+Math.sin(Math.min(t*1.15,1)*Math.PI)*0.14*t)*(1+(Math.sqrt(zoomFora)-1)*1.2*(1-t));
  var pos=DEPTS.map(function(_,i){
   var a=deptAngle(i);return project(Math.cos(a),Math.sin(a),0)});
  var flowA=(1-t)*(1-smooth((immerse-0.22)/0.48));
@@ -1083,6 +1092,36 @@ function draw(now){
   ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
  }
  drawTrace(now,c,t);
+ /* affordance discreta: arcos na borda mostram que o ciclo gira na
+    mão; somem depois do primeiro giro de verdade do João */
+ if(!giroAprendido&&t<0.05&&immerse<0.3&&!reduced){
+  var ha=0.20+0.13*Math.sin(now/650);
+  [-1,1].forEach(function(lado){
+   var a0=lado<0?Math.PI*0.78:-Math.PI*0.22;
+   ctx.beginPath();ctx.arc(c.x,c.y,FR*1.13,a0,a0+lado*0.85,lado<0);
+   ctx.strokeStyle='rgba(238,217,160,'+ha+')';ctx.lineWidth=1.6;ctx.stroke();
+   var ae=a0+lado*0.85,px=c.x+Math.cos(ae)*FR*1.13,py=c.y+Math.sin(ae)*FR*1.13;
+   var tang=ae+(lado<0?-Math.PI/2:Math.PI/2);
+   ctx.beginPath();
+   ctx.moveTo(px+Math.cos(tang)*9,py+Math.sin(tang)*9);
+   ctx.lineTo(px+Math.cos(tang+2.6)*8,py+Math.sin(tang+2.6)*8);
+   ctx.lineTo(px+Math.cos(tang-2.6)*8,py+Math.sin(tang-2.6)*8);
+   ctx.closePath();ctx.fillStyle='rgba(238,217,160,'+(ha+0.18)+')';ctx.fill();
+  });
+ }
+ /* nível do filamento: distinguir ligação nomeada de campo visual,
+    sem fingir dado onde só há desenho */
+ var zoomNivel=diveTarget===1?innerZoom:zoomFora;
+ if(zoomNivel>2.6){
+  ctx.font='500 10px "IBM Plex Mono",monospace';ctx.textBaseline='middle';
+  var leg='dourado = ligação nomeada · prata = campo visual';
+  var lw=ctx.measureText(leg).width+22;
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect((W-lw)/2,H-98,lw,22,11);else ctx.rect((W-lw)/2,H-98,lw,22);
+  ctx.fillStyle='rgba(8,8,10,.78)';ctx.fill();
+  ctx.strokeStyle='rgba(217,180,92,.4)';ctx.lineWidth=0.8;ctx.stroke();
+  ctx.fillStyle='rgba(244,244,241,.92)';ctx.fillText(leg,(W-lw)/2+11,H-86.5);
+ }
  placeLabels(pos,c,k,t);
  placeEntLabels(entPos,inAlpha);
 }
@@ -1153,8 +1192,8 @@ function drawInner(now,c,alpha,t){
   (entLink?goldSegs:silverSegs)[bucketOf(LINK_ALPHAS,a2)]
    .push(pa.x,pa.y,pb.x,pb.y);
  }
- strokeSegs(silverSegs,'217,220,227');
- strokeSegs(goldSegs,'217,180,92');
+ strokeSegs(silverSegs,'217,220,227',0.7*Math.min(pacoteEscala,2.4));
+ strokeSegs(goldSegs,'217,180,92',0.9*Math.min(pacoteEscala,2.6));
  /* neurônios internos + disparo */
  var silverDots=DOT_ALPHAS.map(function(){return[]});
  var goldDots=DOT_ALPHAS.map(function(){return[]});
@@ -1205,13 +1244,13 @@ function drawInner(now,c,alpha,t){
    var hot=selEnt===i||selEnt===(i+1)%entPos.length;
    arcPath(entPos[i],q,gg2);
    ctx.strokeStyle='rgba(217,180,92,'+((hot?0.34:0.10)*alpha)+')';
-   ctx.lineWidth=hot?1.4:0.8;ctx.stroke();
-   travelDots(entPos[i],q,gg2,now,i*0.41,(hot?0.8:0.42)*alpha,2,9000);
+   ctx.lineWidth=(hot?1.4:0.8)*Math.min(pacoteEscala,2.4);ctx.stroke();
+   travelDots(entPos[i],q,gg2,now,i*0.41,(hot?0.95:0.42+Math.min(0.4,(pacoteEscala-1)*0.25))*alpha,3,9000);
    /* raio entidade <-> núcleo */
    var sg={qx:(coreP.x+entPos[i].x)/2,qy:(coreP.y+entPos[i].y)/2-14};
    arcPath(coreP,entPos[i],sg);
    ctx.strokeStyle='rgba(217,180,92,'+((selEnt===i?0.30:0.07)*alpha)+')';
-   ctx.lineWidth=selEnt===i?1.3:0.7;ctx.stroke();
+   ctx.lineWidth=(selEnt===i?1.3:0.7)*Math.min(pacoteEscala,2.4);ctx.stroke();
   }
   /* entidade selecionada conversa com quem ela realmente
      conversa: Treino manda pros agentes das meninas, etc. */
@@ -1230,7 +1269,7 @@ function drawInner(now,c,alpha,t){
      reduced?0.5:((now/4200)+li*0.31)%1);
     var tagTxt=focus===5&&selEnt===5?'treino \u2192 agente':
      focus===5&&selEnt===3?'capacidade':
-     focus===5&&selEnt===4?'agente pessoal':'informação';
+     focus===5&&selEnt===4?'agente pessoal':'ligação do mapa';
     if(li<2)payloadTag(mid.x,mid.y,tagTxt,0.9*alpha);
    });
   }
@@ -2093,13 +2132,13 @@ function centerView(){ /* ◎ enquadra o foco; já enquadrado, volta ao todo */
  innerNavVX=0;innerNavVY=0;innerYawInertia=0;innerPitchInertia=0;
  if(diveTarget===1&&(Math.hypot(innerNavTX,innerNavTY)>36||innerZoomT<0.85||innerZoomT>1.2)){
   innerNavTX=0;innerNavTY=0;innerZoomT=1;return} /* enquadra o departamento, mantém o ângulo */
- if(diveTarget===0&&Math.hypot(navTX,navTY)>36){
-  navTX=0;navTY=0;return} /* enquadra o cérebro, mantém giro e profundidade */
+ if(diveTarget===0&&(Math.hypot(navTX,navTY)>36||zoomForaT>1.25)){
+  navTX=0;navTY=0;zoomForaT=1;return} /* enquadra o cérebro, mantém giro e profundidade */
  navTX=0;navTY=0;
  yawT=Math.round(yawT/(Math.PI*2))*Math.PI*2;pitchT=0.62;rollT=Math.round(rollT/(Math.PI*2))*Math.PI*2;navRaioLivre=0;innerRaioLivre=0;
  innerNavTX=0;innerNavTY=0;innerZoomT=1;
  innerYawT=Math.round(innerYawT/(Math.PI*2))*Math.PI*2;innerPitchT=0.38;
- if(diveTarget===0)immerseTarget=0;
+ if(diveTarget===0){immerseTarget=0;zoomForaT=1}
 }
 $('centerBtn').addEventListener('click',centerView);
 $('backBtn').addEventListener('click',function(){
@@ -2178,7 +2217,7 @@ $('stage').addEventListener('pointerdown',function(e){
    if(fp&&Math.hypot(fp.x-mcx,fp.y-mcy)<135)modo='entidade';
   }
   pinch={dist:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)||1,
-   target0:immerseTarget,zoom0:innerZoomT,cx:mcx,cy:mcy,modo:modo,
+   target0:immerseTarget,zoom0:innerZoomT,zoomFora0:zoomForaT,cx:mcx,cy:mcy,modo:modo,
    ang:Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x),
    exited:false};
   drag=null;dragging=true;clearTimeout(holdTimer);
@@ -2189,7 +2228,7 @@ $('stage').addEventListener('pointerdown',function(e){
  var _fc=diveTarget===1&&lastCorePos?lastCorePos:{x:center().x+navTX*(1-dive),y:center().y+navTY*(1-dive)};
  drag={x:e.clientX,y:e.clientY,moved:false,held:false,button:e.button||0,
   shift:!!e.shiftKey,alt:!!e.altKey,space:spaceDown,ang:null,
-  rodaOk:Math.hypot(e.clientX-_fc.x,e.clientY-_fc.y)>Math.min(W,H)*0.16,
+  rodaOk:true,
   lab:e.target.closest('.blab'),elab:e.target.closest('.elab')};
  $('stage').classList.add('grabbing');
  dragging=true;
@@ -2223,16 +2262,22 @@ $('stage').addEventListener('pointermove',function(e){
    /* dentro: pinça aproxima/afasta entre entidades; centro voa; só
       fechar muito já no mínimo sai — sem parede no meio do caminho */
    var zAntes=innerZoomT;
-   innerZoomT=clamp((pinch.zoom0||1)*ratio,0.42,3.4);
+   innerZoomT=clamp((pinch.zoom0||1)*ratio,0.42,7);
    var zr=innerZoomT/zAntes;
    innerRaioLivre=Math.max(innerRaioLivre,Math.hypot(innerNavTX,innerNavTY));
    innerNavTX=(cx-W/2)-(cx-W/2-innerNavTX)*zr+(cx-pinch.cx)*0.95;
    innerNavTY=(cy-H/2)-(cy-H/2-innerNavTY)*zr+(cy-pinch.cy)*0.95;
    if(ratio<0.52&&innerZoomT<=0.45&&!pinch.exited){pinch.exited=true;exitDept()}
   }else{
-   var imAntes2=immerseTarget;
-   setImmerseTarget(pinch.target0+Math.log2(ratio)*0.62);
-   var zr2=Math.pow(1.9,immerseTarget-imAntes2);
+   var imAntes2=immerseTarget,zfAntes=zoomForaT;
+   if(pinch.target0>=0.99||zoomForaT>1.01){
+    zoomForaT=clamp((pinch.zoomFora0||1)*ratio,1,6);
+    if(zoomForaT<=1.01&&ratio<1)setImmerseTarget(pinch.target0+Math.log2(ratio)*0.62);
+   }else{
+    setImmerseTarget(pinch.target0+Math.log2(ratio)*0.62);
+    if(immerseTarget>=1&&ratio>1.15)zoomForaT=clamp(zoomForaT*ratio,1,6);
+   }
+   var zr2=Math.pow(1.9,immerseTarget-imAntes2)*(zoomForaT/zfAntes);
    navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
    navTX=(cx-W/2)-(cx-W/2-navTX)*zr2+(cx-pinch.cx)*1.0;
    navTY=(cy-H/2)-(cy-H/2-navTY)*zr2+(cy-pinch.cy)*1.0;
@@ -2268,23 +2313,38 @@ $('stage').addEventListener('pointermove',function(e){
      tangencial em torno do foco agora roda a constelação no plano da
      tela, horário e anti-horário, volta completa, ancorado: qualquer
      departamento chega na frente sem o cérebro sair da tela. */
+  /* GIRO ÓBVIO (João 28/12 15:02: "não tem como eu virar"): antes só
+     girava pegando perto da borda e o yaw era fraco — arrasto pelo
+     centro não girava nada e no celular um arrasto de tela inteira
+     movia o departamento ~10px. Agora qualquer arrasto gira: a
+     componente tangencial roda o ciclo (qualquer ponto de partida,
+     inclusive centro/rótulo/fora do anel) e o arrasto reto gira o
+     globo (yaw/pitch fortes), trazendo o departamento do outro lado
+     pra frente sem o cérebro sair da tela. */
+  drag.tangK=0;
   if(!soDesloca){
    var fcx=diveTarget===1?W/2+innerNavX:W/2+navX;
    var fcy=diveTarget===1?H/2+innerNavY:center().y+navY;
-   var rr=Math.hypot(e.clientX-fcx,e.clientY-fcy);
-   var ang=Math.atan2(e.clientY-fcy,e.clientX-fcx);
-   if(drag.rodaOk&&drag.ang!==null&&rr>42){
-    var da2=ang-drag.ang;
-    while(da2>Math.PI)da2-=Math.PI*2;
-    while(da2<-Math.PI)da2+=Math.PI*2;
-    rollT+=da2*0.96;rollInertia=clamp(da2*0.96/Math.max(1,dtN)*16,-0.01,0.01);
-    drag.lookK=Math.abs(da2)*rr>(Math.abs(dx)+Math.abs(dy))*0.45?0.18:1;
-   }
-   drag.ang=ang;
-  }else drag.ang=null;
+   var rx=e.clientX-fcx,ry=e.clientY-fcy;
+   var rr=Math.hypot(rx,ry),rMin=Math.min(W,H)*0.30;
+   var cruz=rx*dy-ry*dx;
+   var da2=cruz/Math.max(rr*rr,rMin*rMin)*1.15;
+   /* arrasto pelo centro empurra o ciclo como carrossel: pra direita
+      ou pra baixo gira horário, esquerda/cima anti-horário */
+   var centroK=clamp(1-rr/(Math.min(W,H)*0.45),0,1);
+   da2+=(dx+dy)/1.4142*(1.35/Math.min(W,H))*centroK;
+   da2/=1+Math.max(0,(diveTarget===1?innerZoom:zoomFora)-1)*0.38;
+   rollT+=da2;rollInertia=clamp(da2/Math.max(1,dtN)*16,-0.012,0.012);
+   giroAcumulado+=Math.abs(da2);
+   if(!giroAprendido&&giroAcumulado>0.25){giroAprendido=true;
+    try{localStorage.setItem('cerebro-giro','1')}catch(e){}}
+   var dragLen=Math.hypot(dx,dy)||1;
+   drag.tangK=clamp(rr/(Math.min(W,H)*0.35),0,1)*
+    clamp(Math.abs(cruz)/(rr*dragLen||1),0,1);
+  }
   if(diveTarget===1){
    if(!soOlha){
-    var iGanho=soDesloca?1.25:0.06; /* girar orbita a constelação sem jogá-la fora */
+    var iGanho=soDesloca?1.25:0.06+clamp((innerZoom-1)/6,0,0.85); /* girar orbita a constelação sem jogá-la fora */
     var ip=panSuave(innerNavTX,innerNavTY,dx*iGanho,dy*iGanho,soDesloca?Math.max(W,H)*1.15:ancoraInnerRaio());
     if(soDesloca)innerRaioLivre=Math.min(Math.max(W,H)*1.15,Math.max(innerRaioLivre,Math.hypot(ip[0],ip[1])));
     innerNavTX=ip[0];innerNavTY=ip[1];
@@ -2293,17 +2353,17 @@ $('stage').addEventListener('pointermove',function(e){
     innerNavVY=(innerNavVY*iivy<0?iivy:innerNavVY*0.35+iivy*0.65);
    }
    if(!soDesloca){
-    var iLook=(soOlha?1:0.35)*(drag.lookK||1);
-    innerYawT+=dx*0.0036*iLook;
-    innerPitchT=clamp(innerPitchT+dy*0.0026*iLook,-1.05,1.05);
-    innerYawInertia=dx*0.0036*iLook/Math.max(1,dtN)*16;
-    innerPitchInertia=dy*0.0026*iLook/Math.max(1,dtN)*16;
+    var iLook=(soOlha?1:1-0.72*(drag.tangK||0))/(1+Math.max(0,innerZoom-1)*0.3);
+    innerYawT+=dx*0.0016*iLook;
+    innerPitchT=clamp(innerPitchT+dy*0.0018*iLook,-1.3,1.3);
+    innerYawInertia=clamp(dx*0.0016*iLook/Math.max(1,dtN)*16,-0.006,0.006);
+    innerPitchInertia=clamp(dy*0.0018*iLook/Math.max(1,dtN)*16,-0.006,0.006);
    }
   }else{
    if(!soOlha){
     /* fora é órbita ancorada (pan acoplado leve); mergulhando, o voo
        livre cresce com a profundidade; só-deslocar mantém ganho cheio */
-    var ganho=soDesloca?1.3:(0.03+immerse*0.95);
+    var ganho=soDesloca?1.3:(0.03+immerse*0.95+clamp((zoomFora-1)/6,0,0.8));
     var np=panSuave(navTX,navTY,dx*ganho,dy*ganho,soDesloca?Math.max(W,H)*1.15:ancoraRaio());
     if(soDesloca)navRaioLivre=Math.min(Math.max(W,H)*1.15,Math.max(navRaioLivre,Math.hypot(np[0],np[1])));
     navTX=np[0];navTY=np[1];
@@ -2312,11 +2372,11 @@ $('stage').addEventListener('pointermove',function(e){
     navVY=(navVY*ivy<0?ivy:navVY*0.35+ivy*0.65);
    }
    if(!soDesloca){
-    var look=(soOlha?1:0.3)*(1-immerse*0.3)*(drag.lookK||1);
-    yawT+=dx*0.0036*look;
-    pitchT=clamp(pitchT+dy*0.0026*look,-1.12,1.12);
-    yawInertia=dx*0.0036*look/Math.max(1,dtN)*16;
-    pitchInertia=dy*0.0026*look/Math.max(1,dtN)*16;
+    var look=(soOlha?1:1-0.72*(drag.tangK||0))*(1-immerse*0.25)/(1+Math.max(0,zoomFora-1)*0.3);
+    yawT+=dx*0.0016*look;
+    pitchT=clamp(pitchT+dy*0.0018*look,-1.3,1.3);
+    yawInertia=clamp(dx*0.0016*look/Math.max(1,dtN)*16,-0.006,0.006);
+    pitchInertia=clamp(dy*0.0018*look/Math.max(1,dtN)*16,-0.006,0.006);
    }
   }
   ultimoUso=agoraN;
@@ -2408,7 +2468,7 @@ $('stage').addEventListener('wheel',function(e){
   if(e.shiftKey){innerNavTX-=dxw;innerNavTY-=d}
   else{
    var zA=innerZoomT;
-   innerZoomT=clamp(innerZoomT*Math.exp(-d*0.0011),0.42,3.4);
+   innerZoomT=clamp(innerZoomT*Math.exp(-d*0.0011),0.42,7);
    var zr3=innerZoomT/zA;
    innerNavTX=(e.clientX-W/2)-(e.clientX-W/2-innerNavTX)*zr3-dxw;
    innerNavTY=(e.clientY-H/2)-(e.clientY-H/2-innerNavTY)*zr3;
@@ -2420,9 +2480,11 @@ $('stage').addEventListener('wheel',function(e){
  else{
   /* roda/trackpad voa pra frente/trás em direção ao cursor, e o
      deslocamento lateral do trackpad voa de lado — sem parede */
-  var imA=immerseTarget;
-  setImmerseTarget(immerseTarget-d*(e.ctrlKey?0.007:0.00145));
-  var zr4=Math.pow(1.9,immerseTarget-imA);
+  var imA=immerseTarget,zfA=zoomForaT;
+  if(d<0&&immerseTarget>=1)zoomForaT=clamp(zoomForaT*Math.exp(-d*0.0016),1,6);
+  else if(d>0&&zoomForaT>1.01)zoomForaT=clamp(zoomForaT*Math.exp(-d*0.0016),1,6);
+  else setImmerseTarget(immerseTarget-d*(e.ctrlKey?0.007:0.00145));
+  var zr4=Math.pow(1.9,immerseTarget-imA)*(zoomForaT/zfA);
   navTX=(e.clientX-W/2)-(e.clientX-W/2-navTX)*zr4-dxw;
   navTY=(e.clientY-H/2)-(e.clientY-H/2-navTY)*zr4;
  }
@@ -2438,8 +2500,8 @@ document.addEventListener('keydown',function(e){
   else if(immerseTarget>0.02)exitImmerse();
   else if(trace||selDot||focused)unfocus();else centerView()}
  if(e.key==='0'||e.key==='Home')centerView();
- if(e.key==='+'||e.key==='='){if(diveTarget===1)innerZoomT=clamp(innerZoomT*1.25,0.42,3.4);else setImmerseTarget(immerseTarget+0.18)}
- if(e.key==='-'||e.key==='_'){if(diveTarget===1)innerZoomT=clamp(innerZoomT/1.25,0.42,3.4);else setImmerseTarget(immerseTarget-0.18)}
+ if(e.key==='+'||e.key==='='){if(diveTarget===1)innerZoomT=clamp(innerZoomT*1.25,0.42,7);else if(immerseTarget>=1)zoomForaT=clamp(zoomForaT*1.3,1,6);else setImmerseTarget(immerseTarget+0.18)}
+ if(e.key==='-'||e.key==='_'){if(diveTarget===1)innerZoomT=clamp(innerZoomT/1.25,0.42,7);else if(zoomForaT>1.01)zoomForaT=clamp(zoomForaT/1.3,1,14);else setImmerseTarget(immerseTarget-0.18)}
  /* impulso imediato nas setas (o voo contínuo mora no loop) */
  var passo=e.shiftKey?2.6:1.5;
  if(k==='arrowleft'||k==='a'){if(diveTarget===1)innerNavVX=passo;else navVX=passo}
@@ -2539,11 +2601,11 @@ function loop(now){
   var kx=(keysDown.has('a')||keysDown.has('arrowleft')?vel:0)-(keysDown.has('d')||keysDown.has('arrowright')?vel:0);
   var ky=(keysDown.has('r')?vel:0)-(keysDown.has('f')?vel:0);
   if(diveTarget===1){innerNavTX+=kx*3.4;innerNavTY+=ky*3.4;innerRaioLivre=Math.max(innerRaioLivre,Math.hypot(innerNavTX,innerNavTY));
-   if(keysDown.has('w'))innerZoomT=clamp(innerZoomT*Math.exp(0.012*vel),0.42,3.4);
-   if(keysDown.has('s'))innerZoomT=clamp(innerZoomT*Math.exp(-0.012*vel),0.42,3.4);
+   if(keysDown.has('w'))innerZoomT=clamp(innerZoomT*Math.exp(0.012*vel),0.42,7);
+   if(keysDown.has('s'))innerZoomT=clamp(innerZoomT*Math.exp(-0.012*vel),0.42,7);
   }else{navTX+=kx*3.4;navTY+=ky*3.4;navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
-   if(keysDown.has('w'))setImmerseTarget(immerseTarget+0.008*vel);
-   if(keysDown.has('s'))setImmerseTarget(immerseTarget-0.008*vel);
+   if(keysDown.has('w')){if(immerseTarget>=1)zoomForaT=clamp(zoomForaT*Math.exp(0.012*vel),1,6);else setImmerseTarget(immerseTarget+0.008*vel)}
+   if(keysDown.has('s')){if(zoomForaT>1.01)zoomForaT=clamp(zoomForaT*Math.exp(-0.012*vel),1,14);else setImmerseTarget(immerseTarget-0.008*vel)}
   }
   if(keysDown.has('q'))rollT-=0.0035*vel;
   if(keysDown.has('e'))rollT+=0.0035*vel;
@@ -2560,11 +2622,11 @@ function loop(now){
    innerNavVX*=dec;innerNavVY*=dec;
    if(Math.abs(innerNavVX)<0.008)innerNavVX=0;if(Math.abs(innerNavVY)<0.008)innerNavVY=0}
   /* inércia de olhar: soltar continua o giro e assenta, sem tranco */
-  yawInertia=clamp(yawInertia,-0.012,0.012);pitchInertia=clamp(pitchInertia,-0.008,0.008);
-  yawT+=yawInertia*Math.min(50,bruto)/16;pitchT=clamp(pitchT+pitchInertia*Math.min(50,bruto)/16,-1.12,1.12);
-  innerYawInertia=clamp(innerYawInertia,-0.012,0.012);innerPitchInertia=clamp(innerPitchInertia,-0.008,0.008);
+  yawInertia=clamp(yawInertia,-0.016,0.016);pitchInertia=clamp(pitchInertia,-0.012,0.012);
+  yawT+=yawInertia*Math.min(50,bruto)/16;pitchT=clamp(pitchT+pitchInertia*Math.min(50,bruto)/16,-1.3,1.3);
+  innerYawInertia=clamp(innerYawInertia,-0.016,0.016);innerPitchInertia=clamp(innerPitchInertia,-0.012,0.012);
   innerYawT+=innerYawInertia*Math.min(50,bruto)/16;
-  innerPitchT=clamp(innerPitchT+innerPitchInertia*Math.min(50,bruto)/16,-1.05,1.05);
+  innerPitchT=clamp(innerPitchT+innerPitchInertia*Math.min(50,bruto)/16,-1.3,1.3);
   rollInertia=clamp(rollInertia,-0.01,0.01);
   rollT+=rollInertia*Math.min(50,bruto)/16;
   yawInertia*=dec;pitchInertia*=dec;innerYawInertia*=dec;innerPitchInertia*=dec;rollInertia*=dec;
@@ -2577,6 +2639,7 @@ function loop(now){
  innerYaw+=(innerYawT-innerYaw)*kLook;innerPitch+=(innerPitchT-innerPitch)*kLook;
  roll+=(rollT-roll)*kLook;
  innerZoom+=(innerZoomT-innerZoom)*(reduced?1:1-Math.exp(-Math.min(250,bruto)/90));
+ zoomFora+=(zoomForaT-zoomFora)*(reduced?1:1-Math.exp(-Math.min(250,bruto)/90));
  /* fronteira elástica só muito longe (3,2× a tela): resiste e volta
     como borracha, nunca parede seca; ◎/0/dois toques recentram */
  /* fronteira elástica cedo (antes 3,2× a tela = assunto já sumido):
@@ -2594,7 +2657,7 @@ function loop(now){
   innerNavVX*=0.9;innerNavVY*=0.9}
  document.body.classList.toggle('displaced',
   Math.hypot(navTX,navTY)>60||Math.hypot(innerNavTX,innerNavTY)>60||
-  Math.abs(((rollT+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI)>0.08||innerZoomT>1.25||innerZoomT<0.8);
+  Math.abs(((rollT+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI)>0.08||innerZoomT>1.25||innerZoomT<0.8||zoomForaT>1.25);
  stepGrab(bruto);
  try{draw(now)}catch(err){/* desenho nunca mata o loop: voltar sempre vive */}
  requestAnimationFrame(loop);
