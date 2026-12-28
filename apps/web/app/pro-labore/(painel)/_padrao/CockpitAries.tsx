@@ -132,6 +132,15 @@ export function CockpitAries({ saudacao, perguntar, carregando }: {
     else if (temCentro) setFoco(centro)
   }
 
+  // Ordem do João (28/12/2026): na home do dono fica SÓ o cérebro. Sem cabeçalho,
+  // saudação, dica, botão Conhecimento, busca ou painel ao redor — tirar tudo.
+  // Rollback imediato: ?cerebro=antigo volta à tela anterior completa.
+  if (cerebroNovo) return (
+    <section aria-label="Segundo Cérebro" data-so-cerebro-home style={{ height: '100dvh', background: '#050506' }}>
+      <CerebroPrototipo />
+    </section>
+  )
+
   return (
     <section className="ar-cockpit" data-cockpit data-novas-abas={novas ? 'ligadas' : undefined} data-foco={foco ?? undefined} aria-label="Visão geral do ARIES">
       <div className="ar-ck-grade" aria-hidden />
