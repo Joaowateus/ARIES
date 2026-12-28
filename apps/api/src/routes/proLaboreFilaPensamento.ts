@@ -17,6 +17,7 @@ import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
 import { lerComercial } from '../lib/cerebroComercial'
 import { lerRetencao } from '../lib/cerebroRetencao'
+import { lerOperacao } from '../lib/cerebroProcessos'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -195,6 +196,11 @@ router.get('/fila-pensamento/servico/comercial/funil', servico, async (req: Requ
 // Departamento 06 · Retenção (28/12): o agente de retenção lê o pós-venda e cobra o atrasado (não fala com o cliente).
 router.get('/fila-pensamento/servico/retencao/pos-venda', servico, async (req: Request, res: Response) => {
   try { res.json(await lerRetencao(String(req.query.usuarioId ?? ''), 'AGENTE')) } catch (e) { falha(res, e) }
+})
+
+// Departamento 07 · Operações (28/12): o agente de operação lê o processo e cobra o que travou (sem placa, sem cliente).
+router.get('/fila-pensamento/servico/operacao/processo', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerOperacao(String(req.query.usuarioId ?? ''), 'AGENTE')) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------

@@ -292,3 +292,26 @@ Diferenças do PR 1 em relação ao texto acima:
   - "Leads por indicação" passa a contar também a origem "Indicação" do cadastro (`origemLista`).
   - Satisfação e Reclamações seguem em construção, porque ainda não há fonte.
 - **Sem migração.**
+
+## 14. PR 7: Departamento 07 · Operações e Processos (28/12)
+
+- **Indicador principal**: `entregas_no_prazo_sem_pendencia` (PCT, maior é melhor), a métrica do motor 07 da USE ("cumprimos o que prometemos?"). A janela é de 90 dias, como no 06.
+  - Conta as vendas confirmadas cuja entrega venceu no período (o contato de entrega do pós-venda, com prazo padrão de 3 dias após a confirmação).
+  - No prazo e sem pendência = entrega feita até 1 dia depois do prazo, com placa, modelo e cidade registrados na venda.
+- **Processo** (`lib/cerebroProcessos.ts`), só leitura. Mostra onde o processo da venda até a entrega trava:
+  - venda esperando a confirmação do dono há mais de 2 dias, porque sem confirmação o pós-venda não nasce;
+  - entrega e documentação atrasadas, e o que vence em 7 dias;
+  - vendas dos últimos 90 dias com o registro incompleto, por campo;
+  - os agentes do resgate (núcleo 04);
+  - os próximos passos, na ordem do processo.
+  - O nome do arquivo não é `cerebroOperacao.ts` porque esse já existe: é o conhecimento da operação, e não mudou.
+- **Fronteira com o 06**: o 06 cuida do contato com o cliente (relacionamento, revisão, indicação). O 07 cuida de a entrega e o papel acontecerem no prazo e de a venda estar registrada por inteiro.
+- **Sem R$, sem nome de cliente e sem placa**, para o dono e para o agente.
+  - Dono: `GET /pro-labore/cerebro/operacao-processos`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/operacao/processo?usuarioId=`.
+- **Agente**: o que já existe, `carta-agente-detectores-operacao`, sem carta nova.
+- **Carta herdada** `carta-dep-operacao`: o texto não mudou (decisão 3). Ela ainda diz "falta medir o prazo por venda"; a correção fica para a renomeação depois dos 12.
+- **Correção da estrutura**: as **Ocorrências** saíram do 07 e foram para o 09 Pessoas. São disciplina e feedback da equipe: agem sobre a pessoa, não sobre o processo.
+  - Entidades novas do 07: Entregas atrasadas, Documentação atrasada, Vendas com registro incompleto (90 dias) e Vendas aguardando confirmação.
+  - Rotinas segue em construção: a tabela de rotinas é de outro módulo, ligado à empresa.
+- **Sem migração.**
