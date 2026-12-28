@@ -27,6 +27,7 @@ import { lerComercial } from '../lib/cerebroComercial'
 import { lerRetencao } from '../lib/cerebroRetencao'
 import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
+import { lerPessoas } from '../lib/cerebroPessoas'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -298,6 +299,11 @@ router.get('/cerebro/operacao-processos', ...baseSessao, async (req: Request, re
 router.get('/cerebro/controladoria', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerControladoria(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 09 · Pessoas (28/12): ritmo de cada vendedor na própria meta, ausências e ocorrências em aberto.
+router.get('/cerebro/pessoas', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerPessoas(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

@@ -165,6 +165,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('entregas_no_prazo_sem_pendencia', 7, 'Entregas no prazo sem pendência', 'Quantas entregas devidas no período foram feitas no prazo e com o registro da venda completo', 'Vendas com a entrega devida no período (contato de entrega do pós-venda) feita até 1 dia depois do prazo e com placa, modelo e cidade registrados ÷ vendas com a entrega devida no período (sem as canceladas)', 'CRM e Vendas', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
   // Controle do 08 Financeiro e Controladoria: a comissão de cada venda é definida antes de pagar.
   f('vendas_com_comissao_definida', 7, 'Vendas com comissão definida', 'Quantas vendas confirmadas do período têm vendedor e comissão definidos', 'Vendas confirmadas do período com vendedor e valor de comissão registrados ÷ vendas confirmadas do período', 'Vendas', 'PCT', 'MAIOR', false, RESP_DONO, TODOS),
+  // Indicador do 09 Pessoas: quem está no ritmo da própria meta (a meta oficial da pessoa, metaDoMes).
+  f('vendedores_no_ritmo_da_meta', 7, 'Vendedores no ritmo da meta', 'Quantos vendedores estão no ritmo da própria meta do mês', 'Vendedores ativos com meta do mês cujo faturamento confirmado no mês já chega à meta × dias passados ÷ dias do mês ÷ vendedores ativos com meta (retrato do mês atual)', 'Vendas e Equipe', 'PCT', 'MAIOR', false, RESP_DONO, TODOS, { retrato: true, janela: 'Mês atual' }),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -221,6 +223,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  vendedores_no_ritmo_da_meta: ['vendedores na meta', 'ritmo da meta', 'quem está abaixo da meta', 'meta individual'],
   vendas_com_comissao_definida: ['comissão definida', 'venda sem comissão', 'comissão em branco'],
   entregas_no_prazo_sem_pendencia: ['entregas no prazo', 'entrega sem pendência', 'entrega atrasada', 'pendência da venda'],
   vendas_indicacao_recompra: ['vendas por indicação', 'recompra', 'indicação e recompra', 'cliente que volta'],
@@ -1003,6 +1006,11 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const [r] = await q<{ n: bigint; semVend: bigint; semCom: bigint; ok: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE v."vendedorId" IS NULL) "semVend", count(*) FILTER (WHERE v."valorComissao" IS NULL) "semCom", count(*) FILTER (WHERE v."vendedorId" IS NOT NULL AND v."valorComissao" IS NOT NULL) ok FROM pro_labore_vendas v WHERE v."usuarioId" = ${e.usuarioId} AND v.situacao = 'CONFIRMADA' AND v.data >= ${dataDia(p.inicio)} AND v.data < ${dataDia(maisDias(p.fim, 1))}${vend(e, Prisma.sql`v."vendedorId"`)}${sus(e, Prisma.sql`v.id`, 'pro_labore_vendas')}`)
     return { valor: pct(num(r.ok), num(r.n)), amostra: num(r.n), detalhe: { semVendedor: num(r.semVend), semComissao: num(r.semCom) } }
   },
+  async vendedores_no_ritmo_da_meta(e, _p, agora) {
+    const r = await ritmoDasPessoas(e, agora)
+    const comMeta = r.pessoas.filter(x => x.meta != null)
+    return { valor: pct(comMeta.filter(x => x.noRitmo).length, comMeta.length), amostra: comMeta.length, detalhe: { comMeta: comMeta.length, semMeta: r.pessoas.length - comMeta.length, noRitmo: comMeta.filter(x => x.noRitmo).length, fracaoDoMes: r.fracaoDoMes } }
+  },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)
     const rs = await q<{ resultado: string | null; n: bigint }>(Prisma.sql`SELECT pr.resultado, count(*) n FROM pro_labore_lead_propostas pr JOIN pro_labore_leads l ON l.id = pr."leadId" WHERE pr."usuarioId" = ${e.usuarioId} AND pr."criadoEm" >= ${ini} AND pr."criadoEm" < ${fim}${vend(e)} GROUP BY 1`)
@@ -1086,6 +1094,30 @@ export async function metaDoMes(e: Pick<Escopo, 'usuarioId' | 'vendedorId'>): Pr
   if (plan?.metaFaturamentoMensal && plan.metaFaturamentoMensal > 0) return r2(plan.metaFaturamentoMensal)
   const m = (p?.metaFaturamentoAnual ?? 0) / 12
   return m > 0 ? r2(m) : null
+}
+
+/**
+ * Ritmo de cada vendedor ativo na própria meta do mês (09 Pessoas): meta oficial (metaDoMes: a do vendedor ou o
+ * padrão da conta), faturamento e vendas confirmadas do mês, e se já chega à meta × dias passados ÷ dias do mês.
+ * Valores em R$ aqui; quem expõe decide (o agente nunca vê R$).
+ */
+export async function ritmoDasPessoas(e: Pick<Escopo, 'usuarioId' | 'vendedorId' | 'semSuspeitos' | 'papel'>, agora = new Date()) {
+  const mes = mesCorrente(agora)
+  const dm = ultimoDiaDoMes(Number(mes.inicio.slice(0, 4)), Number(mes.inicio.slice(5, 7)) - 1)
+  const fracaoDoMes = Math.round((diasDe(mes) / dm) * 1000) / 1000
+  const [vs, p, fat] = await Promise.all([
+    prisma.vendedor.findMany({ where: { usuarioId: e.usuarioId, ativo: true, papel: 'VENDEDOR', ...(e.vendedorId ? { id: e.vendedorId } : {}) }, select: { id: true, nome: true, metaMensal: true }, orderBy: { nome: 'asc' } }),
+    prisma.parametroLiquidez.findUnique({ where: { usuarioId: e.usuarioId }, select: { metaMensalPadrao: true } }),
+    q<{ v: string; s: number | null; n: bigint }>(Prisma.sql`SELECT v."vendedorId" v, sum(v."valorVenda") s, count(*) n FROM pro_labore_vendas v WHERE v."usuarioId" = ${e.usuarioId} AND v.situacao = 'CONFIRMADA' AND v."vendedorId" IS NOT NULL AND v.data >= ${dataDia(mes.inicio)} AND v.data < ${dataDia(maisDias(mes.fim, 1))}${sus(e as Escopo, Prisma.sql`v.id`, 'pro_labore_vendas')} GROUP BY 1`),
+  ])
+  const porV = new Map(fat.map(f => [f.v, { s: num(f.s), n: num(f.n) }]))
+  const pessoas = vs.map(v => {
+    const m = v.metaMensal ?? p?.metaMensalPadrao ?? null
+    const meta = m && m > 0 ? r2(m) : null
+    const f = porV.get(v.id) ?? { s: 0, n: 0 }
+    return { vendedorId: v.id, nome: v.nome, meta, faturamento: r2(f.s), vendas: f.n, pctDaMeta: meta ? Math.round((f.s / meta) * 1000) / 10 : null, noRitmo: meta ? f.s >= meta * fracaoDoMes : null }
+  })
+  return { pessoas, fracaoDoMes, mes: mes.inicio.slice(0, 7) }
 }
 
 export async function calcular(chave: string, e: Escopo, p: Periodo, agora = new Date()): Promise<Valor> {

@@ -19,6 +19,7 @@ import { lerComercial } from '../lib/cerebroComercial'
 import { lerRetencao } from '../lib/cerebroRetencao'
 import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
+import { lerPessoas } from '../lib/cerebroPessoas'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -207,6 +208,11 @@ router.get('/fila-pensamento/servico/operacao/processo', servico, async (req: Re
 // Departamento 08 · Controladoria (28/12): o agente confere comissão e pagamento sem nunca ver R$ (P1).
 router.get('/fila-pensamento/servico/financeiro/controladoria', servico, async (req: Request, res: Response) => {
   try { res.json(await lerControladoria(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
+})
+
+// Departamento 09 · Pessoas (28/12): o agente vê o ritmo da meta em %, nunca meta nem faturamento em R$ (P1).
+router.get('/fila-pensamento/servico/pessoas/ritmo', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerPessoas(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------
