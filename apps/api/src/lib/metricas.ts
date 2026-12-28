@@ -151,6 +151,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('perguntas_sem_resposta', 6, 'Perguntas sem resposta', 'Perguntas ao ARIES que a Central não soube responder', 'Perguntas do Pergunte ao ARIES (tela e WhatsApp) respondidas com "não sei" no período', 'Central de Conhecimento', 'QTD', 'MENOR', true, RESP_DONO, GESTAO),
   // Sétimo lote — estrutura dos 12 departamentos (28/12/2026): o indicador do 02 Pesquisa e Desenvolvimento.
   f('experimentos_com_resultado', 7, 'Experimentos com resultado', 'Melhorias testadas que terminaram com resultado medido', 'Experimentos dos núcleos concluídos no período (decisão de distribuir ou reverter) + melhorias aplicadas com o efeito medido aos 30 dias no período', 'Cérebro (experimentos e consensos)', 'QTD', 'MAIOR', true, RESP_DONO, GESTAO),
+  // Indicador do 03 Produtos, Serviços e Ofertas (motor 04 da USE: aceite por oferta).
+  f('aceite_propostas', 7, 'Aceite das propostas', 'Quantas propostas (oferta com preço e condição) o cliente aceitou', 'Propostas registradas no período com resultado Aceita ÷ propostas registradas no período', 'CRM (propostas)', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -206,6 +208,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   ocorrencias_abertas: ['ocorrencias', 'ocorrencia aberta', 'ocorrencias abertas'],
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
+  aceite_propostas: ['aceite das propostas', 'aceite por oferta', 'propostas aceitas', 'taxa de aceite'],
   experimentos_com_resultado: ['experimentos com resultado', 'experimentos concluidos', 'testes concluidos', 'laboratorio'],
 }
 for (const x of FICHAS_PADRAO) if (!x.sinonimos) x.sinonimos = SINONIMOS_PADRAO[x.chave] ?? []
@@ -928,6 +931,13 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const feitas = new Set((ids.length ? await prisma.atividade.findMany({ where: { id: { in: ids }, status: { in: ['EXECUTADA', 'CANCELADA'] } }, select: { id: true } }) : []).map(a => a.id))
     const pendentes = ds.filter(d => !d.atividadeIds.length || d.atividadeIds.some(id => !feitas.has(id)))
     return { valor: pendentes.length, detalhe: pendentes.slice(0, 10).map(d => ({ id: d.id, texto: d.texto.slice(0, 120), prazo: d.prazo })) }
+  },
+  async aceite_propostas(e, p) {
+    const { ini, fim } = instantes(p)
+    const rs = await q<{ resultado: string | null; n: bigint }>(Prisma.sql`SELECT pr.resultado, count(*) n FROM pro_labore_lead_propostas pr JOIN pro_labore_leads l ON l.id = pr."leadId" WHERE pr."usuarioId" = ${e.usuarioId} AND pr."criadoEm" >= ${ini} AND pr."criadoEm" < ${fim}${vend(e)} GROUP BY 1`)
+    const por = Object.fromEntries(rs.map(r => [r.resultado ?? 'ABERTA', num(r.n)])) as Record<string, number>
+    const total = Object.values(por).reduce((a, b) => a + b, 0)
+    return { valor: total ? r2(((por.ACEITA ?? 0) / total) * 100) : null, amostra: total, detalhe: { aceitas: por.ACEITA ?? 0, recusadas: por.RECUSADA ?? 0, semResposta: por.SEM_RESPOSTA ?? 0, abertas: por.ABERTA ?? 0 } }
   },
   async experimentos_com_resultado(e, p) {
     const { ini, fim } = instantes(p)

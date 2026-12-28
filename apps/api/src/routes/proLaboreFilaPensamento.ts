@@ -13,6 +13,7 @@ import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { ensinarAgente } from '../lib/cerebroNervos'
 import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
+import { lerVitrine } from '../lib/cerebroOfertas'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -171,6 +172,11 @@ router.get('/fila-pensamento/servico/cerebro/estrutura', servico, async (req: Re
 // Departamento 02 · P&D (28/12): o agente do laboratório lê o que está em teste e cobra o que falta (texto mascarado).
 router.get('/fila-pensamento/servico/pd/laboratorio', servico, async (req: Request, res: Response) => {
   try { res.json(await lerLaboratorio(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), true)) } catch (e) { falha(res, e) }
+})
+
+// Departamento 03 · Ofertas (28/12): o agente da vitrine lê o estoque e as propostas e cobra o que falta (sem R$).
+router.get('/fila-pensamento/servico/ofertas/vitrine', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerVitrine(String(req.query.usuarioId ?? ''), 'AGENTE')) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------
