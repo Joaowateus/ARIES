@@ -158,6 +158,9 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('leads_com_origem', 7, 'Leads com origem', 'Quantos leads novos entraram com a origem registrada', 'Leads novos do período com o tipo de origem registrado (não vazio e não Desconhecida) ÷ leads novos do período', 'CRM', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
   // Indicador da entrega do motor 06 (05 Comercial e Vendas): toda perda com motivo.
   f('perdas_com_motivo', 7, 'Perdas com motivo', 'Quantas perdas do período têm o motivo registrado', 'Leads perdidos no período com motivo registrado (sem contar "sem motivo") ÷ leads perdidos no período', 'CRM', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
+  // Indicadores do 06 Experiência, Atendimento e Retenção (motor 08 da USE: o cliente volta ou indica?).
+  f('vendas_indicacao_recompra', 7, 'Vendas por indicação e recompra', 'Quantas vendas vieram de indicação ou de cliente que já tinha comprado', 'Vendas confirmadas do período cujo lead veio por indicação ou cujo cliente já tinha outra venda confirmada antes ÷ vendas confirmadas do período', 'CRM e Vendas', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
+  f('pos_venda_em_dia', 7, 'Pós-venda em dia', 'Quantos contatos do pós-venda foram feitos no prazo', 'Contatos do pós-venda (entrega, documentação e revisão) com prazo no período feitos até 1 dia depois do prazo ÷ contatos do pós-venda com prazo no período (sem os cancelados)', 'CRM e Atividades', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -214,6 +217,8 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  vendas_indicacao_recompra: ['vendas por indicação', 'recompra', 'indicação e recompra', 'cliente que volta'],
+  pos_venda_em_dia: ['pós-venda em dia', 'pos venda', 'pós-venda atrasado'],
   perdas_com_motivo: ['perdas com motivo', 'motivo de perda', 'perda sem motivo'],
   leads_com_origem: ['leads com origem', 'origem registrada', 'leads sem origem'],
   aceite_propostas: ['aceite das propostas', 'aceite por oferta', 'propostas aceitas', 'taxa de aceite'],
@@ -958,6 +963,22 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const { ini, fim } = instantes(p)
     const [r] = await q<{ n: bigint; com: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE COALESCE(NULLIF(trim(l."motivoPerda"), ''), NULLIF(trim(l."motivoPerdaLegado"), '')) IS NOT NULL AND COALESCE(l."motivoPerda", l."motivoPerdaLegado") <> 'SEM_MOTIVO') com FROM pro_labore_leads l WHERE l."usuarioId" = ${e.usuarioId} AND l."perdidoEm" >= ${ini} AND l."perdidoEm" < ${fim}${vend(e)}${sus(e, Prisma.sql`l.id`, 'pro_labore_leads')}`)
     return { valor: pct(num(r.com), num(r.n)), amostra: num(r.n), detalhe: { comMotivo: num(r.com), semMotivo: num(r.n) - num(r.com) } }
+  },
+  async vendas_indicacao_recompra(e, p) {
+    const [r] = await q<{ n: bigint; ind: bigint; rec: bigint; algum: bigint }>(Prisma.sql`
+      SELECT count(*) n, count(*) FILTER (WHERE x.ind) ind, count(*) FILTER (WHERE x.rec) rec, count(*) FILTER (WHERE x.ind OR x.rec) algum FROM (
+        SELECT (COALESCE(l."origemLista", '') = 'INDICACAO' OR COALESCE(v.origem, '') = 'INDICACAO' OR COALESCE(l.origem, '') ILIKE '%indica%') ind,
+          (l."clienteId" IS NOT NULL AND EXISTS (SELECT 1 FROM pro_labore_leads l2 JOIN pro_labore_vendas v2 ON v2.id = l2."vendaId" WHERE l2."clienteId" = l."clienteId" AND l2.id <> l.id AND v2.situacao = 'CONFIRMADA' AND v2.data < v.data)) rec
+        FROM pro_labore_vendas v LEFT JOIN pro_labore_leads l ON l."vendaId" = v.id
+        WHERE v."usuarioId" = ${e.usuarioId} AND v.situacao = 'CONFIRMADA' AND v.data >= ${dataDia(p.inicio)} AND v.data < ${dataDia(maisDias(p.fim, 1))}${vend(e, Prisma.sql`v."vendedorId"`)}${sus(e, Prisma.sql`v.id`, 'pro_labore_vendas')}
+      ) x`)
+    return { valor: pct(num(r.algum), num(r.n)), amostra: num(r.n), detalhe: { indicacao: num(r.ind), recompra: num(r.rec), vendas: num(r.n) } }
+  },
+  async pos_venda_em_dia(e, p) {
+    const { ini, fim } = instantes(p)
+    const [r] = await q<{ n: bigint; dia: bigint; tarde: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE f.status = 'FEITO' AND f."feitoEm" <= f."agendadoPara" + interval '1 day') dia, count(*) FILTER (WHERE f.status = 'FEITO' AND f."feitoEm" > f."agendadoPara" + interval '1 day') tarde FROM pro_labore_lead_follows f WHERE f."usuarioId" = ${e.usuarioId} AND f.tipo = 'JORNADA' AND f.contexto->>'atividade' LIKE 'POS\_%' AND f.status <> 'CANCELADO' AND f."agendadoPara" >= ${ini} AND f."agendadoPara" < ${fim}${vend(e, Prisma.sql`f."vendedorId"`)}`)
+    const n = num(r.n), dia = num(r.dia), tarde = num(r.tarde)
+    return { valor: pct(dia, n), amostra: n, detalhe: { noPrazo: dia, atrasados: tarde, pendentes: n - dia - tarde } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)

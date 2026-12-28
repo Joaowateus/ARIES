@@ -9,7 +9,7 @@
  * norte de consensos, questionamentos e metas). Seis departamentos herdam uma carta de antes; seis têm carta nova
  * (rascunho para o OK do João). O CRM é ramificação forte do 05 Comercial, com agente e indicador próprios.
  *
- * O estado de cada departamento é calculado aqui, nunca fixo: ATIVO = indicador principal medido nos últimos 30 dias
+ * O estado de cada departamento é calculado aqui, nunca fixo: ATIVO = indicador principal medido na janela dele (30 dias; 90 no 06)
  * e pelo menos uma entidade com dado real; EM_CONSTRUCAO = alguma entidade com dado real (ou o indicador medido), mas
  * não as duas; SOMBRA = nada real ainda, só a carta e o conhecimento.
  */
@@ -35,7 +35,7 @@ export const NIVEIS = [
 type Contar = (usuarioId: string, agora: Date) => Promise<number>
 export interface EntidadeDef { nome: string; contar: Contar | null } // contar null = em construção (não existe no sistema)
 export type IndicadorDef =
-  | { tipo: 'METRICA'; rotulo: string; metrica: string }
+  | { tipo: 'METRICA'; rotulo: string; metrica: string; dias?: number } // dias: janela do indicador (padrão 30)
   | { tipo: 'BIG_META'; rotulo: string }
   | { tipo: 'CONTAGEM'; rotulo: string; contar: Contar }
   | { tipo: 'NAO_MEDIDO'; rotulo: string }
@@ -80,7 +80,9 @@ const c = {
   clientes: (u: string) => prisma.cliente.count({ where: { usuarioId: u } }),
   follows: (u: string) => prisma.leadFollow.count({ where: { usuarioId: u } }),
   vendas: (u: string) => prisma.venda.count({ where: { usuarioId: u } }),
-  indicacoes: (u: string) => prisma.lead.count({ where: { usuarioId: u, origem: { contains: 'indica', mode: 'insensitive' } } }),
+  indicacoes: (u: string) => prisma.lead.count({ where: { usuarioId: u, OR: [{ origemLista: 'INDICACAO' }, { origem: { contains: 'indica', mode: 'insensitive' } }] } }),
+  clientesRecompra: async (u: string) => Number((await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM (SELECT l."clienteId" FROM pro_labore_leads l JOIN pro_labore_vendas v ON v.id = l."vendaId" WHERE l."usuarioId" = ${u} AND l."clienteId" IS NOT NULL AND v.situacao = 'CONFIRMADA' GROUP BY 1 HAVING count(*) > 1) x`)[0].n),
+  posVendaAtrasado: (u: string, a: Date) => prisma.leadFollow.count({ where: { usuarioId: u, tipo: 'JORNADA', status: 'PENDENTE', agendadoPara: { lt: a }, contexto: { path: ['atividade'], string_starts_with: 'POS_' } } }),
   ocorrencias: (u: string) => prisma.ocorrencia.count({ where: { usuarioId: u } }),
   resgate: (u: string) => prisma.cerebroAgente.count({ where: { usuarioId: u, nucleo: '04' } }),
   lancamentos: (u: string) => prisma.lancamentoFinanceiro.count({ where: { usuarioId: u } }),
@@ -135,9 +137,10 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
       regra: 'Ramificação forte do Comercial: agente e indicador próprios; questiona só dentro do Comercial (CRM ↔ Comercial).' }] },
   { numero: '06', chave: 'experiencia', nome: 'Experiência, Atendimento e Retenção', carta: 'carta-dep-experiencia', herdada: false,
     motores: ['m08-retencao'], receitaPrevisivel: false, dono: 'João',
-    indicador: { tipo: 'NAO_MEDIDO', rotulo: 'Vendas por indicação e recompra' },
+    // Retenção anda devagar: a janela do indicador é de 90 dias (a mesma da leitura do 06, lib/cerebroRetencao.ts).
+    indicador: { tipo: 'METRICA', rotulo: 'Vendas por indicação e recompra (90 dias)', metrica: 'vendas_indicacao_recompra', dias: 90 },
     fronteira: 'Dono do cliente depois da venda: entrega, pós-venda, indicação e recompra.',
-    entidades: [e('Vendas no pós-venda', c.vendas), e('Leads por indicação', c.indicacoes), e('Recompra'), e('Satisfação'), e('Reclamações')],
+    entidades: [e('Vendas no pós-venda', c.vendas), e('Leads por indicação', c.indicacoes), e('Clientes com recompra', c.clientesRecompra), e('Pós-venda atrasado', c.posVendaAtrasado), e('Satisfação'), e('Reclamações')],
     ramificacoes: [] },
   { numero: '07', chave: 'operacoes', nome: 'Operações e Processos', carta: 'carta-dep-operacao', herdada: true,
     motores: ['m07-entrega'], receitaPrevisivel: false, dono: 'João',
@@ -240,13 +243,13 @@ export function destinoDaFicha(origemTabela: string, origemId: string, nucleo: s
 export type Estado = 'ATIVO' | 'EM_CONSTRUCAO' | 'SOMBRA'
 /** Regra do estado (pura). */
 export function estadoDe(indicadorMedido: boolean, entidadesComDado: number): { estado: Estado; motivo: string } {
-  if (indicadorMedido && entidadesComDado > 0) return { estado: 'ATIVO', motivo: 'Indicador medido nos últimos 30 dias e entidades com dado real.' }
+  if (indicadorMedido && entidadesComDado > 0) return { estado: 'ATIVO', motivo: 'Indicador medido na janela dele (30 dias; 90 na retenção) e entidades com dado real.' }
   if (indicadorMedido) return { estado: 'EM_CONSTRUCAO', motivo: 'Indicador medido, mas nenhuma entidade com dado real ainda.' }
   if (entidadesComDado > 0) return { estado: 'EM_CONSTRUCAO', motivo: 'Entidades com dado real, mas o indicador principal ainda não é medido.' }
   return { estado: 'SOMBRA', motivo: 'Só a carta e o conhecimento; nada real no sistema ainda.' }
 }
 
-const periodo30 = (agora: Date): Periodo => ({ inicio: hojeBrt(new Date(agora.getTime() - 29 * DIA)), fim: hojeBrt(agora) })
+const periodoDe = (agora: Date, dias = 30): Periodo => ({ inicio: hojeBrt(new Date(agora.getTime() - (dias - 1) * DIA)), fim: hojeBrt(agora) })
 
 async function medirIndicador(ind: IndicadorDef, usuarioId: string, agora: Date, comReais: boolean) {
   const base = { rotulo: ind.rotulo, metrica: ind.tipo === 'METRICA' ? ind.metrica : null }
@@ -261,7 +264,7 @@ async function medirIndicador(ind: IndicadorDef, usuarioId: string, agora: Date,
   const ficha = FICHAS_PADRAO.find(f => f.chave === ind.metrica)
   const emReais = ficha?.unidade === 'BRL'
   try {
-    const v = await calcular(ind.metrica, { usuarioId, papel: 'DONO', semSuspeitos: true }, periodo30(agora), agora)
+    const v = await calcular(ind.metrica, { usuarioId, papel: 'DONO', semSuspeitos: true }, periodoDe(agora, ind.dias), agora)
     const valor = v.valor == null ? null : Number(v.valor)
     // P1: valor em R$ só para o dono; para agente vai só "medido ou não".
     return { ...base, valor: emReais && !comReais ? null : valor, unidade: ficha?.unidade ?? null, medido: valor != null && Number.isFinite(valor), emReais }

@@ -270,3 +270,25 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Estrutura**: o 05 ganha a entidade "Perdas sem motivo (30 dias)".
 - **Cartas herdadas** `carta-dep-comercial` e `carta-dep-crm`: não mudaram.
 - **Sem migração.**
+
+## 13. PR 6: Departamento 06 · Experiência, Atendimento e Retenção (28/12)
+
+- **Indicador principal**: `vendas_indicacao_recompra` (PCT, maior é melhor), a métrica do motor 08 da USE ("o cliente volta ou indica?"). É o total de vendas confirmadas do período que vieram de indicação, ou cujo cliente já tinha outra venda confirmada antes, ÷ vendas confirmadas. A janela é de **90 dias**, porque retenção anda devagar. Para isso, a estrutura passou a aceitar uma janela por indicador; o padrão continua 30 dias.
+- **Segundo indicador**: `pos_venda_em_dia` (PCT). São os contatos do pós-venda (entrega, documentação e primeira revisão) com prazo no período feitos até 1 dia depois do prazo ÷ os com prazo no período, sem os cancelados.
+- **Retenção** (`lib/cerebroRetencao.ts`), só leitura:
+  - o pós-venda atrasado agora e o que vence em 7 dias, por atividade;
+  - as revisões dos próximos 30 dias;
+  - os leads por indicação e quantos compraram;
+  - os clientes com recompra;
+  - as vendas confirmadas sem pós-venda agendado;
+  - os próximos passos.
+- **Sem R$ e sem nome de cliente**, para o dono e para o agente. O agente lê e cobra, mas não fala com o cliente.
+  - Dono: `GET /pro-labore/cerebro/retencao`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/retencao/pos-venda?usuarioId=`.
+- **Agente novo**: `carta-agente-retencao`, acima de `carta-dep-experiencia`.
+- **Carta do departamento**: `carta-dep-experiencia` é nova, não herdada. O "medido por" foi completado; a sincronia a versiona e ela segue RECEBIDA.
+- **Estrutura**: o 06 passa a ser medido.
+  - Entra "Clientes com recompra" e "Pós-venda atrasado".
+  - "Leads por indicação" passa a contar também a origem "Indicação" do cadastro (`origemLista`).
+  - Satisfação e Reclamações seguem em construção, porque ainda não há fonte.
+- **Sem migração.**
