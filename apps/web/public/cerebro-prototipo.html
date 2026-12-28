@@ -349,9 +349,51 @@ var W=0,H=0,DPR=1;
 var cv=$('brain'),ctx=cv.getContext('2d');
 var flowIdx=0,flowStart=performance.now(),FLOW_MS=reduced?9000:5200;
 /* câmera: fora, o círculo gira devagar; dentro, gira o mapa */
+/* GLOBO DE VERDADE (João 28/12 16:51: "eu giro para a esquerda para a
+   direita ele dobra só que torto, ele gira de uma forma nada a ver";
+   "não tem liberdade para andar no globo, indo para qualquer direção").
+   Causa medida no notebook (iframe 1366x768, arquivo pós-#488): o
+   arrasto horizontal virava roll no plano da tela — o anel é uma elipse
+   inclinada (pitch 0,62) e girar a elipse no plano inclina o eixo maior
+   77 graus (largura/altura trocam 576x487 -> 481x580): é o "dobra torto".
+   E fora o arrasto não deslocava nada (dNav 0): sem andar no globo.
+   Agora a orientação é uma matriz de rotação RÍGIDA (arcball, como
+   Google Earth/OrbitControls): arrastar direita gira em torno do eixo
+   vertical (departamento lateral vem pra frente, o de trás vai pra
+   trás), arrastar baixo gira em torno do eixo horizontal (topo vem pra
+   frente), diagonal gira em torno do eixo diagonal — sem roll, sem
+   dobra, sem torção acumulada. yaw/pitch abaixo são só leitura
+   acumulada do giro (compatibilidade), quem manda é a matriz. */
 var yaw=0,pitch=0.62,yawVel=reduced?0:0.000031,dragging=false;
-var yawT=0,pitchT=0.62,yawInertia=0,pitchInertia=0;
+var yawInertia=0,pitchInertia=0;
 var roll=0,rollT=0,rollInertia=0;
+function matEixo(ax,ay,az,ang){ /* rotação em torno de eixo unitário (Rodrigues) */
+ var c=Math.cos(ang),sn=Math.sin(ang),t=1-c;
+ return [t*ax*ax+c,t*ax*ay-sn*az,t*ax*az+sn*ay,
+         t*ax*ay+sn*az,t*ay*ay+c,t*ay*az-sn*ax,
+         t*ax*az-sn*ay,t*ay*az+sn*ax,t*az*az+c];}
+function matMul(A,B){var o=new Array(9);
+ for(var i=0;i<3;i++)for(var j=0;j<3;j++)
+  o[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];
+ return o;}
+function matOrto(M){ /* reortonormaliza (lerp de matriz não pode deformar) */
+ var r0=[M[0],M[1],M[2]],r1=[M[3],M[4],M[5]];
+ var n0=Math.hypot(r0[0],r0[1],r0[2])||1;r0=r0.map(function(v){return v/n0});
+ var d=r0[0]*r1[0]+r0[1]*r1[1]+r0[2]*r1[2];
+ r1=[r1[0]-d*r0[0],r1[1]-d*r0[1],r1[2]-d*r0[2]];
+ var n1=Math.hypot(r1[0],r1[1],r1[2])||1;r1=r1.map(function(v){return v/n1});
+ var r2=[r0[1]*r1[2]-r0[2]*r1[1],r0[2]*r1[0]-r0[0]*r1[2],r0[0]*r1[1]-r0[1]*r1[0]];
+ return [r0[0],r0[1],r0[2],r1[0],r1[1],r1[2],r2[0],r2[1],r2[2]];}
+var ROT_BASE=matEixo(1,0,0,0.62); /* inclinação inicial aprovada do anel */
+var ROT_T=ROT_BASE.slice(),ROT=ROT_BASE.slice(),ROT_EFF=ROT_BASE.slice();
+var globoVel=null; /* inércia do globo: {ax,ay,az,vel} rad/frame */
+function giraGlobo(dx,dy,minL){ /* superfície segue a mão, sem roll */
+ var dist=Math.hypot(dx,dy);if(dist<0.01)return 0;
+ var ganho=1/(ringR()*1.18),ang=dist*ganho;
+ var ax=-dy/dist,ay=dx/dist;
+ ROT_T=matOrto(matMul(matEixo(ax,ay,0,ang),ROT_T));
+ yaw+=dx*ganho;pitch+=-dy*ganho;
+ return ang;}
 var innerYaw=0,innerPitch=0.38,innerVel=reduced?0:0.000028;
 var innerYawT=0,innerPitchT=0.38,innerYawInertia=0,innerPitchInertia=0;
 var innerNavX=0,innerNavY=0,innerNavTX=0,innerNavTY=0,innerNavVX=0,innerNavVY=0;
@@ -378,7 +420,7 @@ var keysDown=new Set(),spaceDown=false;
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
    focused = última entidade focada (pinça nela expande o detalhe). */
 var grab=null,focused=null,detailExpanded=false,lastTap=null,traceRecenter=false;
-window.__cerebro={versao:'giro-certeiro-28-12-1625',get immerse(){return immerse},
+window.__cerebro={versao:'globo-livre-28-12-1651',get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
  get yaw(){return yaw},get pitch(){return pitch},
@@ -406,7 +448,8 @@ window.__cerebro={versao:'giro-certeiro-28-12-1625',get immerse(){return immerse
  get estruturaFonte(){return estruturaFonte},
  get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
-  return{x:Math.round(p.x),y:Math.round(p.y)}})}};
+  return{x:Math.round(p.x),y:Math.round(p.y)}})},
+ get deptZ(){return lastDeptPos.map(function(p){return +(p.z||0).toFixed(3)})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[],lastCorePos=null;
 /* pontinho selecionado: {scope:'out'|'in',id} — nenhum é só enfeite */
 var selDot=null,ripples=[];
@@ -450,6 +493,13 @@ function addNeuron(kind,dept,bx,by,bz,ox,oy,oz,r,ent){
 }
 var MEM_TYPES=['registro','aprendizado','sinal','histórico','padrão','evidência','contexto','retorno'];
 function deptAngle(i){return -Math.PI/2+(i/DEPTS.length)*Math.PI*2}
+/* GLOBO (16:51): departamento mora na SUPERFÍCIE da esfera, em faixa
+   ondulada (latitude alterna frente/fundo a cada 3) — girar o globo em
+   qualquer direção traz quem estava do lado/atrás pra frente sem o anel
+   plano virar coluna de perfil nem dobrar torto. Ordem do ciclo mantida. */
+function deptPos3D(i){
+ var a=deptAngle(i),lat=-0.48*Math.sin(2*a),r=0.94;
+ return [Math.cos(lat)*Math.cos(a)*r,Math.cos(lat)*Math.sin(a)*r,Math.sin(lat)*r];}
 function linkNearest(ids,per,maxDist,w,dept,onlyId,onlyPer,store,pool){
  var seen={};
  store.forEach(function(l){seen[l.a+'_'+l.b]=1;seen[l.b+'_'+l.a]=1});
@@ -510,7 +560,7 @@ function linkNearest(ids,per,maxDist,w,dept,onlyId,onlyPer,store,pool){
 /* departamentos: constelação densa + entidades + cadeia até o centro */
 var ENT_IDS=DEPTS.map(function(){return[]});
 DEPTS.forEach(function(d,i){
- var a=deptAngle(i),bx=Math.cos(a),by=Math.sin(a);
+ var a=deptAngle(i),dp=deptPos3D(i),bx=dp[0],by=dp[1],bz=dp[2];
  var ids=[],j;
  /* entidades primeiro no papel: cada pontinho da esfera
     nasce pertencendo à entidade mais perto dele */
@@ -525,11 +575,11 @@ DEPTS.forEach(function(d,i){
    var dd2=Math.hypot(ox-eo.x,oy-eo.y,oz-eo.z);
    if(dd2<ownerD){ownerD=dd2;owner=ei}
   });
-  ids.push(addNeuron('cluster',i,bx,by,0,ox,oy,oz,0.5+rand()*0.55,owner));
+  ids.push(addNeuron('cluster',i,bx,by,bz,ox,oy,oz,0.5+rand()*0.55,owner));
  }
  linkNearest(ids,2,0.10,1,i,undefined,undefined,LINKS,NEURONS);
  for(j=0;j<d.ents.length;j++){
-  var eid=addNeuron('entity',i,bx,by,0,
+  var eid=addNeuron('entity',i,bx,by,bz,
    entOff[j].x,entOff[j].y,entOff[j].z,1.35+rand()*0.5,j);
   NEURONS[eid].gold=rand()<0.4;
   ENT_IDS[i][j]=eid;
@@ -543,7 +593,7 @@ DEPTS.forEach(function(d,i){
   var nid=addNeuron('branch',i,0,0,0,
    bx*t+px*bend+(rand()-0.5)*0.012,
    by*t+py*bend+(rand()-0.5)*0.012,
-   0.055*Math.sin(Math.PI*t+i)+(rand()-0.5)*0.012,
+   bz*t+0.055*Math.sin(Math.PI*t+i)+(rand()-0.5)*0.012,
    0.55+rand()*0.45);
   if(prev>=0)LINKS.push({a:prev,b:nid,w:0.85,dept:i});
   prev=nid;
@@ -624,11 +674,12 @@ function flowsOf(dept){
 
 /* projeção com câmera: no mergulho, o foco vira o centro
    e tudo amplia — você voa pra dentro da constelação */
-var FC={x:0,y:0},FR=1,FCY=1,FSY=0,FCP=1,FSP=0;
+var FC={x:0,y:0},FR=1;
 var CAM={fx:0,fy:0,zoom:1};
 function project(x,y,z,out,raw){
- var x1=x*FCY+z*FSY,z1=-x*FSY+z*FCY;
- var y1=y*FCP-z1*FSP,z2=y*FSP+z1*FCP;
+ var x1=ROT_EFF[0]*x+ROT_EFF[1]*y+ROT_EFF[2]*z;
+ var y1=ROT_EFF[3]*x+ROT_EFF[4]*y+ROT_EFF[5]*z;
+ var z2=ROT_EFF[6]*x+ROT_EFF[7]*y+ROT_EFF[8]*z;
  /* dolly: a distância da câmera cai exponencialmente com a imersão
     (2,94 fora = projeção original idêntica → ~0,47 dentro, passando
     a casca da esfera). Ponto que cruza o plano da câmera apaga —
@@ -777,11 +828,11 @@ function draw(now){
  var fl=FLOWS[flowIdx];
  /* câmera do mergulho: gira em espiral enquanto entra,
     como quem contorna a constelação e cai dentro dela */
- var yawEff=yaw+(focus>=0?Math.sin(t*Math.PI*0.5)*0.52*(focus%2?-1:1):0);
- var pitchEff=pitch-t*0.20;
- FCY=Math.cos(yawEff);FSY=Math.sin(yawEff);FCP=Math.cos(pitchEff);FSP=Math.sin(pitchEff);
+ /* mergulho contorna em espiral: rotação extra rígida sobre o globo */
+ ROT_EFF=focus>=0?matMul(matEixo(1,0,0,-t*0.20),
+  matMul(matEixo(0,1,0,Math.sin(t*Math.PI*0.5)*0.52*(focus%2?-1:1)),ROT)):ROT;
  var rawPos=DEPTS.map(function(_,i){
-  var a=deptAngle(i);return project(Math.cos(a),Math.sin(a),0,null,true)});
+  var dp=deptPos3D(i);return project(dp[0],dp[1],dp[2],null,true)});
  if(focus>=0){
   /* voo em curva, não em linha reta: a câmera contorna e entra */
   var sway=Math.sin(t*Math.PI)*FR*0.10;
@@ -794,7 +845,7 @@ function draw(now){
     e um respiro que passa um pouco e assenta no fim */
  CAM.zoom=(Math.pow(W<700?4.1:4.7,t)+Math.sin(Math.min(t*1.15,1)*Math.PI)*0.14*t)*(1+(Math.sqrt(zoomFora)-1)*1.2*(1-t));
  var pos=DEPTS.map(function(_,i){
-  var a=deptAngle(i);return project(Math.cos(a),Math.sin(a),0)});
+  var dp=deptPos3D(i);return project(dp[0],dp[1],dp[2])});
  var flowA=(1-t)*Math.max(1-smooth((immerse-0.22)/0.48),smooth((zoomFora-1.15)/0.9)); /* 28/12 15:35 notebook: fluxo apagava na imersao e o zoom no filamento nao mostrava informacao */
  lastDeptPos=pos;
  function isLit(dept){return dept===fl.f||dept===fl.t||dept===focus}
@@ -819,8 +870,12 @@ function draw(now){
  /* anel que costura o círculo */
  if(t<0.98){
   ctx.beginPath();
-  for(var s=0;s<=90;s++){
-   var ra=(s/90)*Math.PI*2,rp=project(Math.cos(ra),Math.sin(ra),0);
+  for(var s=0;s<=96;s++){
+   var fi=(s/96)*DEPTS.length,i0=Math.floor(fi)%DEPTS.length,i1=(i0+1)%DEPTS.length,ft=fi-Math.floor(fi);
+   var pa=deptPos3D(i0),pb=deptPos3D(i1);
+   var vx=lerp(pa[0],pb[0],ft),vy=lerp(pa[1],pb[1],ft),vz=lerp(pa[2],pb[2],ft);
+   var vn=Math.hypot(vx,vy,vz)||1;
+   var rp=project(vx/vn*0.94,vy/vn*0.94,vz/vn*0.94);
    if(s===0)ctx.moveTo(rp.x,rp.y);else ctx.lineTo(rp.x,rp.y);
   }
   ctx.strokeStyle='rgba(217,220,227,'+(0.035*flowA)+')';
@@ -2135,7 +2190,8 @@ function centerView(){ /* ◎ enquadra o foco; já enquadrado, volta ao todo */
  if(diveTarget===0&&(Math.hypot(navTX,navTY)>36||zoomForaT>1.25)){
   navTX=0;navTY=0;zoomForaT=1;return} /* enquadra o cérebro, mantém giro e profundidade */
  navTX=0;navTY=0;
- yawT=Math.round(yawT/(Math.PI*2))*Math.PI*2;pitchT=0.62;rollT=Math.round(rollT/(Math.PI*2))*Math.PI*2;navRaioLivre=0;innerRaioLivre=0;
+ ROT_T=ROT_BASE.slice();yaw=0;pitch=0.62;globoVel=null;
+ rollT=Math.round(rollT/(Math.PI*2))*Math.PI*2;navRaioLivre=0;innerRaioLivre=0;
  innerNavTX=0;innerNavTY=0;innerZoomT=1;
  innerYawT=Math.round(innerYawT/(Math.PI*2))*Math.PI*2;innerPitchT=0.38;
  if(diveTarget===0){immerseTarget=0;zoomForaT=1}
@@ -2280,7 +2336,7 @@ $('stage').addEventListener('pointermove',function(e){
    navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
    navTX=(cx-W/2)-(cx-W/2-navTX)*zr2+(cx-pinch.cx)*1.0;
    navTY=(cy-H/2)-(cy-H/2-navTY)*zr2+(cy-pinch.cy)*1.0;
-   navTX=clamp(navTX,-W/2,W/2);navTY=clamp(navTY,-center().y,H-center().y);
+   navTX=clamp(navTX,-W/2+28,W/2-28);navTY=clamp(navTY,-center().y+28,H-center().y-28);
    if(ratio>1)endireitaZoom(clamp((ratio-1)*0.5,0,0.2));
   }
   ultimoUso=performance.now();
@@ -2336,32 +2392,43 @@ $('stage').addEventListener('pointermove',function(e){
      sem girar nada); Alt/botão direito olha (dx yaw, dy pitch, sem
      roll); Shift/Espaço/meio desloca. Direção da mão = direção na
      tela, centro ancorado fora, reversão mata a inércia contrária. */
-  if(!drag.modo)drag.modo=soOlha?'olha':(soDesloca||diveTarget===1||immerseTarget>0.35||zoomForaT>1.05)?'anda':'orbita';
+  if(!drag.modo)drag.modo=(soOlha&&diveTarget===1)?'olha':(soDesloca||diveTarget===1||immerseTarget>0.35||zoomForaT>1.05)?'anda':'orbita';
   var minL=Math.min(W,H);
   if(drag.modo==='orbita'){
-   var dRoll=dx*(2.2/minL),dPitch=dy*(1.7/Math.max(W,H));
-   rollT+=dRoll;pitchT=clamp(pitchT+dPitch,-1.3,1.3);
-   rollInertia=dx?clamp(dRoll/Math.max(1,dtN)*16,-0.012,0.012):0;
-   pitchInertia=dy?clamp(dPitch/Math.max(1,dtN)*16,-0.008,0.008):0;
-   yawInertia=0;navVX=0;navVY=0;
-   giroAcumulado+=Math.abs(dRoll);
+   /* GLOBO LIVRE (16:51): gira rígido em qualquer direção E viaja junto
+      (pan acoplado 0,22 com borracha no raio-âncora: anda pelo globo sem
+      o assunto fugir da tela; Shift continua voo livre sem teto).
+      Alt/botão direito fora gira sem viajar. Reversão mata a inércia. */
+   var angG=giraGlobo(dx,dy,minL);
+   var distG=Math.hypot(dx,dy)||1;
+   globoVel={ax:-dy/distG,ay:dx/distG,
+    vel:clamp(angG/Math.max(1,dtN)*16,-0.008,0.008)};
+   if(!soOlha){
+    var panG=panSuave(navTX,navTY,dx*0.22,dy*0.22,ancoraRaio());
+    navTX=panG[0];navTY=panG[1];
+    var ivxG=dx*0.22/dtN,ivyG=dy*0.22/dtN;
+    navVX=(navVX*ivxG<0?ivxG:navVX*0.35+ivxG*0.65);
+    navVY=(navVY*ivyG<0?ivyG:navVY*0.35+ivyG*0.65);
+   }else{navVX=0;navVY=0}
+   rollInertia=0;
+   giroAcumulado+=Math.abs(angG);
    if(!giroAprendido&&giroAcumulado>0.25){giroAprendido=true;
     try{localStorage.setItem('cerebro-giro','1')}catch(e){}}
   }else if(drag.modo==='olha'){
    if(diveTarget===1){
     innerYawT+=dx*(1.9/minL);
-    innerPitchT=clamp(innerPitchT+dy*(1.7/Math.max(W,H)),-1.3,1.3);
+    innerPitchT=clamp(innerPitchT-dy*(1.7/Math.max(W,H)),-1.3,1.3);
     innerYawInertia=dx?clamp(dx*(1.9/minL)/Math.max(1,dtN)*16,-0.008,0.008):0;
     innerPitchInertia=dy?clamp(dy*(1.7/Math.max(W,H))/Math.max(1,dtN)*16,-0.008,0.008):0;
-   }else{
-    yawT+=dx*(1.9/minL);pitchT=clamp(pitchT+dy*(1.7/Math.max(W,H)),-1.3,1.3);
-    yawInertia=dx?clamp(dx*(1.9/minL)/Math.max(1,dtN)*16,-0.008,0.008):0;
-    pitchInertia=dy?clamp(dy*(1.7/Math.max(W,H))/Math.max(1,dtN)*16,-0.008,0.008):0;
    }
    rollInertia=0;
   }else{ /* anda: pan proporcional e imediato, sem parede nem giro */
    var ganho=1.6;
    if(diveTarget===1){
+    /* departamento também é globo: anda E gira rígido junto (sem roll),
+       superfície segue a mão em qualquer direção, sem parede */
+    innerYawT+=dx*(0.85/minL);
+    innerPitchT=clamp(innerPitchT-dy*(0.85/minL),-1.25,1.25);
     innerNavTX+=dx*ganho;innerNavTY+=dy*ganho;
     innerRaioLivre=Math.max(innerRaioLivre,Math.hypot(innerNavTX,innerNavTY));
     var ivx2=dx*ganho/dtN,ivy2=dy*ganho/dtN;
@@ -2469,8 +2536,9 @@ function endireitaZoom(k){
   var alvoI=Math.round(innerYawT/(Math.PI*2))*Math.PI*2;
   innerYawT+=(alvoI-innerYawT)*k;innerPitchT+=(0.38-innerPitchT)*k;
  }else{
-  var alvoY=Math.round(yawT/(Math.PI*2))*Math.PI*2;
-  yawT+=(alvoY-yawT)*k;pitchT+=(0.62-pitchT)*k*0.6;
+  ROT_T=matOrto(ROT_T.map(function(v,i){return v+(ROT_BASE[i]-v)*k*0.7}));
+  yaw*=1-k*0.7;pitch+=(0.62-pitch)*k*0.7;
+  if(globoVel)globoVel.vel*=1-k;
  }
 }
 $('stage').addEventListener('wheel',function(e){
@@ -2478,7 +2546,7 @@ $('stage').addEventListener('wheel',function(e){
  var d=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);
  var dxw=e.deltaX*(e.deltaMode===1?33:1);
  ultimoUso=performance.now();
- if(e.altKey){rollT+=d*0.00045;suppressClickUntil=Date.now()+250;return}
+ if(e.altKey){giraGlobo(d*0.6,0,Math.min(W,H));suppressClickUntil=Date.now()+250;return}
  if(diveTarget===1){
   if(e.shiftKey){innerNavTX-=dxw;innerNavTY-=d}
   else{
@@ -2504,7 +2572,7 @@ $('stage').addEventListener('wheel',function(e){
   var zr4=Math.pow(1.9,immerseTarget-imA)*(zoomForaT/zfA);
   navTX=(e.clientX-W/2)-(e.clientX-W/2-navTX)*zr4-dxw;
   navTY=(e.clientY-H/2)-(e.clientY-H/2-navTY)*zr4;
-  navTX=clamp(navTX,-W/2,W/2);navTY=clamp(navTY,-center().y,H-center().y);
+  navTX=clamp(navTX,-W/2+28,W/2-28);navTY=clamp(navTY,-center().y+28,H-center().y-28);
   navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
   if(d<0)endireitaZoom(0.16);
  }
@@ -2528,8 +2596,8 @@ document.addEventListener('keydown',function(e){
  if(k==='arrowright'||k==='d'){if(diveTarget===1)innerNavVX=-passo;else navVX=-passo}
  if(k==='arrowup'){if(diveTarget===1)innerNavVY=passo;else navVY=passo}
  if(k==='arrowdown'){if(diveTarget===1)innerNavVY=-passo;else navVY=-passo}
- if(k==='q')rollT-=0.12;
- if(k==='e')rollT+=0.12;
+ if(k==='q')giraGlobo(-Math.min(W,H)*0.05,0,Math.min(W,H));
+ if(k==='e')giraGlobo(Math.min(W,H)*0.05,0,Math.min(W,H));
 });
 document.addEventListener('keyup',function(e){
  var k=e.key.toLowerCase();keysDown.delete(k);
@@ -2602,7 +2670,8 @@ function loop(now){
    innerYawT+=innerVel*dt;
   }else if(dive===0&&immerse<0.2&&Math.hypot(navTX,navTY)<30){
    yawVel=clamp(yawVel,-0.00012,0.00012);yawVel+=(0.000031-yawVel)*kRot;
-   yawT+=yawVel*dt*(1-immerse*3>0?1-immerse*3:0);
+   var angAuto=yawVel*dt*(1-immerse*3>0?1-immerse*3:0);
+   ROT_T=matOrto(matMul(matEixo(0,1,0,angAuto),ROT_T));yaw+=angAuto;
   }
  }
  if(diveTarget===0&&now-flowStart>=FLOW_MS){
@@ -2627,8 +2696,8 @@ function loop(now){
    if(keysDown.has('w')){if(immerseTarget>=1)zoomForaT=clamp(zoomForaT*Math.exp(0.012*vel),1,6);else setImmerseTarget(immerseTarget+0.008*vel)}
    if(keysDown.has('s')){if(zoomForaT>1.01)zoomForaT=clamp(zoomForaT*Math.exp(-0.012*vel),1,14);else setImmerseTarget(immerseTarget-0.008*vel)}
   }
-  if(keysDown.has('q'))rollT-=0.0035*vel;
-  if(keysDown.has('e'))rollT+=0.0035*vel;
+  if(keysDown.has('q'))giraGlobo(-2.2*vel,0,Math.min(W,H));
+  if(keysDown.has('e'))giraGlobo(2.2*vel,0,Math.min(W,H));
   ultimoUso=now;
  }
  if(!dragging){
@@ -2642,20 +2711,24 @@ function loop(now){
    innerNavVX*=dec;innerNavVY*=dec;
    if(Math.abs(innerNavVX)<0.008)innerNavVX=0;if(Math.abs(innerNavVY)<0.008)innerNavVY=0}
   /* inércia de olhar: soltar continua o giro e assenta, sem tranco */
-  yawInertia=clamp(yawInertia,-0.016,0.016);pitchInertia=clamp(pitchInertia,-0.012,0.012);
-  yawT+=yawInertia*Math.min(50,bruto)/16;pitchT=clamp(pitchT+pitchInertia*Math.min(50,bruto)/16,-1.3,1.3);
+  if(globoVel&&Math.abs(globoVel.vel)>0.0004){
+   var angI=globoVel.vel*Math.min(50,bruto)/16;
+   ROT_T=matOrto(matMul(matEixo(globoVel.ax,globoVel.ay,0,angI),ROT_T));
+   yaw+=globoVel.ay*angI;pitch+=globoVel.ax*angI;
+   globoVel.vel*=Math.exp(-Math.min(250,bruto)/180);
+  }else globoVel=null;
   innerYawInertia=clamp(innerYawInertia,-0.016,0.016);innerPitchInertia=clamp(innerPitchInertia,-0.012,0.012);
   innerYawT+=innerYawInertia*Math.min(50,bruto)/16;
   innerPitchT=clamp(innerPitchT+innerPitchInertia*Math.min(50,bruto)/16,-1.3,1.3);
   rollInertia=clamp(rollInertia,-0.01,0.01);
   rollT+=rollInertia*Math.min(50,bruto)/16;
-  yawInertia*=dec;pitchInertia*=dec;innerYawInertia*=dec;innerPitchInertia*=dec;rollInertia*=dec;
+  innerYawInertia*=dec;innerPitchInertia*=dec;rollInertia*=dec;
  }
  var kNavP=reduced?1:1-Math.exp(-Math.min(250,bruto)/62);
  navX+=(navTX-navX)*kNavP;navY+=(navTY-navY)*kNavP;
  innerNavX+=(innerNavTX-innerNavX)*kNavP;innerNavY+=(innerNavTY-innerNavY)*kNavP;
  var kLook=reduced?1:1-Math.exp(-Math.min(250,bruto)/58);
- yaw+=(yawT-yaw)*kLook;pitch+=(pitchT-pitch)*kLook;
+ ROT=matOrto(ROT.map(function(v,i){return v+(ROT_T[i]-v)*kLook}));
  innerYaw+=(innerYawT-innerYaw)*kLook;innerPitch+=(innerPitchT-innerPitch)*kLook;
  roll+=(rollT-roll)*kLook;
  innerZoom+=(innerZoomT-innerZoom)*(reduced?1:1-Math.exp(-Math.min(250,bruto)/90));
