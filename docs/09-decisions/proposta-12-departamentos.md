@@ -358,3 +358,24 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Carta herdada** `carta-dep-equipe`: não mudou.
 - **Estrutura**: o 09 passa a ser medido, com as entidades "Vendedores sem meta" e "Ocorrências abertas". Treinamentos segue em construção: a tabela de treinamentos é de outro módulo, ligado à empresa.
 - **Sem migração.**
+
+## 17. PR 10: Departamento 10 · Tecnologia, Sistemas e Automação (28/12)
+
+- **Indicador principal**: `falhas_automacao` (QTD, menor é melhor), nos últimos 7 dias. É a proposta da seção 2: "falhas de automação por semana".
+  - Soma os envios do disparo que falharam (pela data da falha), as respostas automáticas do robô que falharam e os pedidos da fila do pensamento que expiraram sem resposta.
+  - A leitura também mostra a semana anterior, para comparar.
+- **Tecnologia** (`lib/cerebroTecnologia.ts`), só leitura. Mostra:
+  - o banco como base: se respondeu e em quanto tempo;
+  - as falhas do disparo por classe de erro;
+  - o desfecho das respostas do robô e a taxa de falha;
+  - a fila do pensamento: aberta, atrasada e expirada;
+  - a saúde das sessões do WhatsApp, pela mesma regra do resto do sistema (`avaliarSaudeSessao`: status gravado não é verdade).
+  - Próximos passos: o que está parado agora vem primeiro (banco, sessão com alerta, fila atrasada); depois o que falhou.
+- **Limite declarado**: a integração com bancos não tem fonte. O sistema não registra chamada nem retorno dos bancos, então não há medida.
+- **P1 e privacidade**: não há valor em R$ aqui. Telefone, conteúdo de mensagem e texto de erro do provedor nunca saem; só contagens, classes de erro e o nome de quem é dono da sessão. A leitura é igual para o dono e para o agente.
+  - Dono: `GET /pro-labore/cerebro/tecnologia`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/tecnologia/saude?usuarioId=`.
+- **Agente novo**: `carta-agente-tecnologia`, acima de `carta-dep-tecnologia`. Ele lê e cobra; não reenvia, não repareia sessão, não religa robô e não muda configuração. Reparear o WhatsApp só com a pessoa presente.
+- **Carta do departamento**: `carta-dep-tecnologia` é nova (não herdada), então pôde ser completada. O `medidoPor` agora aponta para a métrica; a carta foi versionada.
+- **Estrutura**: o 10 passa a ser medido, com as entidades "Pedidos da fila atrasados" e "Sessões do WhatsApp com alerta". O texto do estado ATIVO foi generalizado: "de 7 a 90 dias, conforme o departamento".
+- **Sem migração.**

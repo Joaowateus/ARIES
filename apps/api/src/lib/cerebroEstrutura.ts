@@ -15,6 +15,7 @@
  */
 import { prisma } from './prisma'
 import { calcular, FICHAS_PADRAO, hojeBrt, ritmoDasPessoas, type Periodo } from './metricas'
+import { avaliarSaudeSessao } from './whatsappSaudeRegras'
 // Ocorrência ainda em aberto (sem resolução): o 09 cobra a verificação da correção.
 export const OCORRENCIA_ABERTA = ['ABERTA', 'EM_PRAZO', 'EM_VERIFICACAO', 'REINCIDENTE', 'ESCALONADA']
 import { ErroCerebro } from './cerebroMemoria'
@@ -101,6 +102,8 @@ const c = {
   semMeta: async (u: string, a: Date) => (await ritmoDasPessoas({ usuarioId: u, papel: 'DONO' }, a)).pessoas.filter(x => x.meta == null).length,
   ocorrenciasAbertas: (u: string) => prisma.ocorrencia.count({ where: { usuarioId: u, status: { in: OCORRENCIA_ABERTA } } }),
   fila: (u: string) => prisma.filaPensamento.count({ where: { usuarioId: u } }),
+  filaAtrasada: (u: string, a: Date) => prisma.filaPensamento.count({ where: { usuarioId: u, situacao: { in: ['ABERTA', 'EM_ANDAMENTO'] }, prazoEm: { lt: a } } }),
+  sessoesComAlerta: async (u: string, a: Date) => (await prisma.assistenteComercial.findMany({ where: { vendedor: { usuarioId: u } }, select: { status: true, conectadoEm: true, ultimoEventoEm: true } })).filter(x => avaliarSaudeSessao(x, a).alerta).length,
   detectores: (u: string) => prisma.detector.count({ where: { usuarioId: u, ativo: true } }),
   versoesMetrica: (u: string) => prisma.metricaVersao.count({ where: { usuarioId: u } }),
   divergencias: (u: string) => prisma.centralDivergencia.count({ where: { usuarioId: u } }),
@@ -174,9 +177,9 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     ramificacoes: [] },
   { numero: '10', chave: 'tecnologia', nome: 'Tecnologia, Sistemas e Automação', carta: 'carta-dep-tecnologia', herdada: false,
     motores: [], receitaPrevisivel: false, dono: 'João',
-    indicador: { tipo: 'NAO_MEDIDO', rotulo: 'Falhas de automação por semana' },
+    indicador: { tipo: 'METRICA', rotulo: 'Falhas de automação (7 dias)', metrica: 'falhas_automacao', dias: 7 },
     fronteira: 'Dono do sistema que executa o processo (robô, disparo, fila, integrações). O processo é do 07.',
-    entidades: [e('Fila do pensamento', c.fila), e('Robô do WhatsApp', c.robo), e('Disparo (envio)', c.campanhas), e('Integração com bancos')],
+    entidades: [e('Fila do pensamento', c.fila), e('Pedidos da fila atrasados', c.filaAtrasada), e('Robô do WhatsApp', c.robo), e('Sessões do WhatsApp com alerta', c.sessoesComAlerta), e('Disparo (envio)', c.campanhas), e('Integração com bancos')],
     ramificacoes: [] },
   { numero: '11', chave: 'dados', nome: 'Dados, Inteligência e Performance', carta: 'carta-dep-dados', herdada: false,
     motores: ['m09-gestao', 'm01-inteligencia'], receitaPrevisivel: false, dono: 'João',
@@ -255,7 +258,7 @@ export function destinoDaFicha(origemTabela: string, origemId: string, nucleo: s
 export type Estado = 'ATIVO' | 'EM_CONSTRUCAO' | 'SOMBRA'
 /** Regra do estado (pura). */
 export function estadoDe(indicadorMedido: boolean, entidadesComDado: number): { estado: Estado; motivo: string } {
-  if (indicadorMedido && entidadesComDado > 0) return { estado: 'ATIVO', motivo: 'Indicador medido na janela dele (30 dias; 90 na retenção) e entidades com dado real.' }
+  if (indicadorMedido && entidadesComDado > 0) return { estado: 'ATIVO', motivo: 'Indicador medido na janela dele (de 7 a 90 dias, conforme o departamento) e entidades com dado real.' }
   if (indicadorMedido) return { estado: 'EM_CONSTRUCAO', motivo: 'Indicador medido, mas nenhuma entidade com dado real ainda.' }
   if (entidadesComDado > 0) return { estado: 'EM_CONSTRUCAO', motivo: 'Entidades com dado real, mas o indicador principal ainda não é medido.' }
   return { estado: 'SOMBRA', motivo: 'Só a carta e o conhecimento; nada real no sistema ainda.' }

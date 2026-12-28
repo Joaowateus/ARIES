@@ -167,6 +167,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('vendas_com_comissao_definida', 7, 'Vendas com comissão definida', 'Quantas vendas confirmadas do período têm vendedor e comissão definidos', 'Vendas confirmadas do período com vendedor e valor de comissão registrados ÷ vendas confirmadas do período', 'Vendas', 'PCT', 'MAIOR', false, RESP_DONO, TODOS),
   // Indicador do 09 Pessoas: quem está no ritmo da própria meta (a meta oficial da pessoa, metaDoMes).
   f('vendedores_no_ritmo_da_meta', 7, 'Vendedores no ritmo da meta', 'Quantos vendedores estão no ritmo da própria meta do mês', 'Vendedores ativos com meta do mês cujo faturamento confirmado no mês já chega à meta × dias passados ÷ dias do mês ÷ vendedores ativos com meta (retrato do mês atual)', 'Vendas e Equipe', 'PCT', 'MAIOR', false, RESP_DONO, TODOS, { retrato: true, janela: 'Mês atual' }),
+  // Indicador do 10 Tecnologia: falhas das automações que executam o processo (disparo, robô, fila do pensamento).
+  f('falhas_automacao', 7, 'Falhas de automação', 'Quantas vezes as automações falharam no período', 'Envios do disparo que falharam + respostas automáticas do robô que falharam + pedidos da fila do pensamento que expiraram sem resposta, no período', 'Disparo, Robô e Fila', 'QTD', 'MENOR', false, RESP_DONO, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -223,6 +225,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  falhas_automacao: ['falha de automação', 'robô falhou', 'disparo falhou', 'fila expirada', 'automação quebrada'],
   vendedores_no_ritmo_da_meta: ['vendedores na meta', 'ritmo da meta', 'quem está abaixo da meta', 'meta individual'],
   vendas_com_comissao_definida: ['comissão definida', 'venda sem comissão', 'comissão em branco'],
   entregas_no_prazo_sem_pendencia: ['entregas no prazo', 'entrega sem pendência', 'entrega atrasada', 'pendência da venda'],
@@ -1010,6 +1013,15 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const r = await ritmoDasPessoas(e, agora)
     const comMeta = r.pessoas.filter(x => x.meta != null)
     return { valor: pct(comMeta.filter(x => x.noRitmo).length, comMeta.length), amostra: comMeta.length, detalhe: { comMeta: comMeta.length, semMeta: r.pessoas.length - comMeta.length, noRitmo: comMeta.filter(x => x.noRitmo).length, fracaoDoMes: r.fracaoDoMes } }
+  },
+  async falhas_automacao(e, p) {
+    const de = dataDia(p.inicio), ate = dataDia(maisDias(p.fim, 1))
+    const [disparo, robo, fila] = await Promise.all([
+      prisma.disparoMensagem.count({ where: { status: 'FALHOU', falhouEm: { gte: de, lt: ate }, campanha: { usuarioId: e.usuarioId } } }),
+      prisma.respostaAutomaticaClaim.count({ where: { usuarioId: e.usuarioId, status: 'FALHA', criadoEm: { gte: de, lt: ate } } }),
+      prisma.filaPensamento.count({ where: { usuarioId: e.usuarioId, situacao: 'EXPIRADA', expiradoEm: { gte: de, lt: ate } } }),
+    ])
+    return { valor: disparo + robo + fila, detalhe: { disparo, robo, fila } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)
