@@ -28,6 +28,7 @@ import { lerRetencao } from '../lib/cerebroRetencao'
 import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
+import { lerTecnologia } from '../lib/cerebroTecnologia'
 import { arquivarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
 
 const router = Router()
@@ -322,6 +323,11 @@ router.get('/cerebro/controladoria', ...baseSessao, async (req: Request, res: Re
 router.get('/cerebro/pessoas', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerPessoas(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 10 · Tecnologia (28/12): falhas de automação, fila, robô, sessões do WhatsApp e o banco como base.
+router.get('/cerebro/tecnologia', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerTecnologia(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

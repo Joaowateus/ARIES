@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-tecnologia', tipo: 'AGENTE', nome: 'Tecnologia (saúde das automações)', nucleo: null, acima: 'carta-dep-tecnologia',
+    missao: 'Mostrar no mesmo dia onde a automação falhou (disparo, robô, fila, sessão do WhatsApp) e cobrar o conserto de quem é dono.',
+    visao: 'Automação que não falha em silêncio.',
+    valores: ['Lê e cobra; não reenvia, não repareia sessão, não religa robô e não muda configuração.', 'Reparear WhatsApp só com a pessoa presente, nunca automático.', 'Nunca vê número de telefone nem conteúdo de mensagem: só contagens e classes de erro.', 'Executado pelo Ultron e pelo Claude pela rota de serviço de tecnologia.'],
+    objetivo: 'Reduzir as falhas de automação.', medidoPor: 'Falhas de automação (dicionário: falhas_automacao)' },
   { chave: 'carta-agente-pessoas', tipo: 'AGENTE', nome: 'Pessoas (meta e plano)', nucleo: '05', acima: 'carta-dep-equipe',
     missao: 'Mostrar quem está fora do ritmo da própria meta e cobrar o plano com número para cada pessoa.',
     visao: 'Ninguém abaixo da meta sem plano e ninguém sem meta definida.',
@@ -141,7 +146,7 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
     missao: 'Manter de pé os sistemas que executam o processo: robô, disparo, fila e integrações.',
     visao: 'Automação que não falha em silêncio.',
     valores: ['Falha de automação aparece para quem decide, no mesmo dia.'],
-    objetivo: 'Reduzir as falhas de automação.', medidoPor: 'Falhas de automação por semana (ainda não medido)' },
+    objetivo: 'Reduzir as falhas de automação.', medidoPor: 'Falhas de automação nos últimos 7 dias: disparo, robô e fila (dicionário: falhas_automacao)' },
   { chave: 'carta-dep-dados', tipo: 'DEPARTAMENTO', nome: 'Departamento 11 · Dados, Inteligência e Performance', nucleo: '05', acima: null,
     missao: 'Ser a única fonte de número da loja: dicionário de métricas, funil, previsão e detectores.',
     visao: 'O mesmo número em todas as telas, e a previsão do mês confiável.',
