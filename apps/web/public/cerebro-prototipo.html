@@ -37,6 +37,10 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
  text-shadow:0 1px 12px rgba(0,0,0,.95)}
 .blab .st:empty{display:none}
 .blab .st.red{color:var(--red)}
+.blab .st.construcao{color:#E8B34B}
+.blab .st.sombra{color:rgba(217,220,227,.55)}
+.blab.sombra .nm{opacity:.55}
+.blab.construcao .nm{color:var(--gold2)}
 .blab:hover .nm{color:var(--gold2)}
 .blab.center{pointer-events:none}
 .blab.center .nm{font-size:20px;font-weight:600;color:var(--gold2)}
@@ -121,8 +125,8 @@ body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ea
  #info{bottom:calc(72px + var(--safe-b));padding:13px 14px 11px}
  #info h2{font-size:17px}
  #info p{font-size:12.5px}
- .blab{padding:12px 8px}
- .blab .nm{font-size:14px}
+ .blab{padding:10px 5px}
+ .blab .nm{font-size:12.5px}
  .blab.center .nm{font-size:17px}
  .blab .st{font-size:7.5px}
  .elab .nm{font-size:12px}
@@ -138,7 +142,7 @@ body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ea
 </style></head>
 <body>
 <div id="stage">
- <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, sete departamentos em círculo — Hoje, CRM, Oferta, Marketing, Comercial, Equipe e Operação — cada um uma constelação densa de neurônios ligados por fios finos, com entidades aneladas. Pontinhos dourados viajam entre departamentos. Pinça ou roda do mouse para mergulhar para dentro da esfera e navegar entre os neurônios; pinça fechando, Esc ou botão voltar para sair. Arraste o fundo para girar e torça dois dedos para girar o conjunto. Segure um pontinho ou entidade para pegar na mão, arraste e solte com inércia e mola; pinça sobre a entidade focada expande o detalhe; dois toques focam e acendem o caminho numerado; dois toques no fundo desfocam. Toque num departamento para entrar dentro dele e ver suas entidades."></canvas>
+ <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, doze departamentos em círculo — Estratégia e Inteligência Empresarial, Pesquisa e Desenvolvimento, Produtos Serviços e Ofertas, Marketing e Aquisição, Comercial e Vendas, Experiência Atendimento e Retenção, Operações e Processos, Financeiro e Controladoria, Pessoas e Desenvolvimento Organizacional, Tecnologia Sistemas e Automação, Dados Inteligência e Performance, Qualidade Riscos e Governança — cada um uma constelação de neurônios ligados por fios finos, com entidades aneladas e estado honesto: ativo, em construção ou em sombra. Pontinhos dourados viajam entre departamentos. Pinça ou roda do mouse para mergulhar para dentro da esfera e navegar entre os neurônios; Esc ou botão voltar para sair. Segure uma entidade para pegar na mão; dois toques focam o caminho numerado. Toque num departamento para entrar dentro dele."></canvas>
  <div id="labels"></div>
  <div id="entLabels"></div>
  <div id="insideHead">
@@ -166,93 +170,156 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function lerp(a,b,t){return a+(b-a)*t}
 function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t)}
 
-/* sete ramificações; dentro de cada uma, as entidades reais dela */
+/* 12 departamentos universais (reestruturação João 28/12/2026):
+   cérebro = conhecimento (nível 1), Ultron = orquestração (nível 2),
+   departamentos = execução especializada (nível 3). A metodologia USE
+   fica inteira no cérebro; cada departamento aplica a sua parte.
+   Estado honesto: ativo / em construção / em sombra — sem falsa maturidade.
+   Construção na ordem do João: Estratégia primeiro. */
 var DEPTS=[
- {nome:'Hoje',sub:'A fila do dia que o cérebro monta sozinho, na ordem do que vende.',
-  ents:[['Fila do dia','Quem chamar primeiro, na ordem do dinheiro.'],
-        ['Gargalo','Onde a operação está travando hoje.'],
-        ['Meta do dia','A micrometa de hoje, ligada à Big Meta.'],
-        ['Áudio do dia','O dia em áudio e esfera, sem relatório solto.'],
-        ['Prioridades','O que não pode esperar até amanhã.'],
-        ['Alertas','Só o que travou. Silêncio no resto.']]},
- {nome:'CRM',sub:'Cada cliente com origem, crédito e histórico — nada se perde.',
-  ents:[['Leads','Entram com a origem rastreada do anúncio.'],
-        ['Crédito','Aprovado destrava a proposta na hora.'],
-        ['Pós-venda','Venda vira acompanhamento e indicação.'],
-        ['Indicação','Cliente que indica volta como lead quente.'],
-        ['Opt-out','Quem pediu pra parar, para. Linha dura.'],
-        ['Histórico','Toda conversa guardada na ficha do cliente.']]},
- {nome:'Oferta',sub:'Estoque, preço e condição prontos antes da conversa começar.',
-  ents:[['Estoque','As motos reais, com foto e vídeo.'],
-        ['Preço','Preço conferido, sem número inventado.'],
-        ['Condição','Entrada e parcela prontas pra proposta.'],
-        ['Fotos das motos','Foto da moto real, nunca de catálogo.'],
-        ['Trade-in','A usada do cliente entra na conta.'],
-        ['Validade','Oferta vencida não chega no cliente.']]},
- {nome:'Marketing',sub:'Demanda gerada todo dia, aprendendo com a objeção real.',
-  ents:[['Anúncio','Criativo ajustado pelo estoque e pelo preço.'],
-        ['Origem do lead','Cada lead sabe de onde veio.'],
-        ['Criativo','O que para o dedo de quem quer moto.'],
-        ['Demanda por modelo','O que o povo pede diz qual moto priorizar.'],
+ {nome:'Estratégia',completo:'Estratégia e Inteligência Empresarial',estado:'sombra',
+  sub:'Onde jogar: direção, mercado, ICP e a Big Meta proposta a partir de número conferido. Primeiro da construção.',
+  ents:[['Direção USE','Identidade e posicionamento da metodologia aplicados ao negócio.'],
+        ['ICP vivo','Quem é, como se sente e como responde — em 3 camadas.'],
+        ['Mercado','Inteligência competitiva e oportunidades reais.'],
+        ['Big Meta','Meta proposta daqui, aprovada pelo João, medida por Dados.'],
+        ['Plano de ação','Objetivo vira plano com dono e prazo.'],
+        ['Expansão','Onde crescer sem perder consistência.']]},
+ {nome:'P&D',completo:'Pesquisa e Desenvolvimento',estado:'construcao',
+  sub:'Biblioteca viva das referências e experimentos: princípio, aplicação, limitação e procedimento testado.',
+  ents:[['Biblioteca viva','Receita Previsível e referências com limitação declarada.'],
+        ['Experimentos','Hipótese, janela e veredito registrados.'],
+        ['Benchmarking','O que funciona fora, traduzido pra nossa operação.'],
+        ['Inovação de método','Método novo só entra testado.'],
+        ['Protótipos','Testa pequeno antes de virar processo.'],
+        ['Aprendizado','Resultado sobe pro cérebro com evidência.']]},
+ {nome:'Produtos',completo:'Produtos, Serviços e Ofertas',estado:'ativo',
+  sub:'O que se vende: proposta de valor, portfólio e pacote de contexto pronto antes da conversa.',
+  ents:[['Proposta de valor','Por que comprar aqui, dito em uma frase.'],
+        ['Pacote de contexto','Oferta, canal, ciclo e ticket trocáveis por produto.'],
+        ['Portfólio','O que está à venda, provado e válido.'],
+        ['Precificação-base','Preço-base definido aqui, margem validada no Financeiro.'],
+        ['Diferenciais','O que só a gente entrega.'],
+        ['Validade da oferta','Oferta vencida não chega no cliente.']]},
+ {nome:'Marketing',completo:'Marketing e Aquisição',estado:'ativo',
+  sub:'Demanda qualificada todo dia, com origem fechada até a venda.',
+  ents:[['Aquisição','Tráfego por intenção e atenção, com consentimento.'],
+        ['Origem do lead','Cada lead sabe de onde veio, até a venda.'],
+        ['Criativo','O que para o dedo de quem quer comprar.'],
+        ['Conteúdo e social','Demanda construída, não só comprada.'],
         ['Objeção real','O que o cliente falou melhora o anúncio.'],
-        ['Campanha','Automática, dentro do envelope aprovado.']]},
- {nome:'Comercial',travado:true,sub:'A conversa que vende — com um ponto esperando você.',
-  ents:[['Conversa','Resposta em segundos, a qualquer hora.'],
-        ['Proposta','Preço e condição na mão do vendedor.'],
-        ['Objeção','Respondida com o que já funcionou.'],
-        ['Fechamento','Cliente pronto não espera fila.'],
-        ['Fila do vendedor','Quem está aguardando, por tempo de espera.'],
-        ['Precisa de você','Decisão que só você toma. Está travada aqui.']]},
- {nome:'Equipe',sub:'Cada pessoa com seu agente, seu número e seu treino. Toque em Treino pra ver o que ele faz.',
-  ents:[['Ellen','O agente dela responde os leads dela, com o treino dela.',
-         'Leads dela vindos do CRM, fila do dia e o treino aprovado no cérebro.',
-         'Responde no WhatsApp dela em segundos, qualifica, chama ela quando é preço, documento ou fechamento — e devolve cada objeção real pro cérebro.',
-         'Conversa andando sem ela precisar estar no celular, e aprendizado novo voltando pra ramificação.'],
-        ['Naiza','O agente dela toca o funil dela, do jeito que você aprovou.',
-         'Leads dela com origem rastreada, oferta pronta e o treino aprovado no cérebro.',
-         'Responde, qualifica e empurra o funil dela sem mudar a ordem que você aprovou; travou em decisão, chama ela.',
-         'Funil andando sozinho e o que o cliente falou voltando como aprendizado.'],
-        ['João Tavares','Vídeo e social da operação, alimentando o Marketing.',
-         'Estoque real, demanda por modelo e o que o cliente mais pergunta.',
-         'Transforma moto real e dúvida real em vídeo e post que gera lead com origem.',
-         'Demanda nova entrando no Marketing, já sabendo de onde veio.'],
-        ['Capacidade','Quanto cada uma aguenta hoje, de verdade — não no chute.',
-         'Leads ativos da Ellen e da Naiza, fila aguardando, tempo de resposta e gargalo do dia.',
-         'Mede a carga real de cada uma, mostra quem está estourando e reorganiza a fila do Hoje antes de travar.',
-         'Dia reorganizado: quem aguenta recebe, quem travou respira — e você vê o gargalo por pessoa.'],
-        ['Agentes pessoais','Um Muse pra cada um, no WhatsApp de cada um, com a memória de cada um.',
-         'Diretriz do Ultron, conhecimento aprovado do cérebro e o contexto só daquela pessoa.',
-         'Cada agente responde, lembra e aprende dentro do acesso da dona dele — Ellen não vê o da Naiza, e os dois aprendem do mesmo cérebro.',
-         'Time inteiro respondendo em segundos, sem misturar cliente, número nem memória.'],
-        ['Treino','O cérebro ensina os agentes da Ellen e da Naiza com o caso real.',
-         'Conversa que travou, objeção que repetiu, venda que fechou e a correção que você fez.',
-         'Separa o que funcionou do que travou, transforma em regra aprovada, distribui pros agentes das duas e mede se a conversa seguinte melhorou. Não é curso genérico: é treino no caso da sua operação.',
-         'Agente da Ellen e da Naiza respondendo melhor na próxima conversa — e o cérebro sabendo provar o que mudou.']]},
- {nome:'Operação',sub:'O motor por trás: número conferido, erro que não repete.',
-  ents:[['Números conferidos','Resultado vira número que bate com a fonte.'],
-        ['Motores WhatsApp','Conectados, respondendo em segundos.'],
-        ['Backup','Cópia do cérebro fora daqui, soberana.'],
-        ['Erros que não repetem','Cada erro registrado, corrigido na origem.'],
-        ['Fila de pensamento','Pergunta espera Ultron ou Claude, sem API paga.'],
-        ['Auditoria 04h','O sistema inteiro conferido de madrugada.']]}
+        ['Custo por venda','Gasto dividido por venda ligada à origem.']]},
+ {nome:'Comercial',completo:'Comercial e Vendas',estado:'ativo',
+  sub:'Transforma oportunidade em receita: CRM forte, conversa, proposta e conversão.',
+  ents:[['CRM — fila e SLA','Nenhum lead sem dono, prazo e próxima ação.'],
+        ['Qualificação','Quem está pronto entra na conversa primeiro.'],
+        ['Conversa e negociação','Resposta em segundos, fluxos padrão, intenção detectada.'],
+        ['Proposta','Preço e condição na mão, sem número inventado.'],
+        ['Conversão por etapa','Avanço medido etapa a etapa, perda só com motivo.'],
+        ['Playbook','Processo repetível: resposta, processo, consistência.']]},
+ {nome:'Experiência',completo:'Experiência, Atendimento e Retenção',estado:'construcao',
+  sub:'Antes, durante e depois da venda: satisfação, recompra e indicação.',
+  ents:[['Pós-venda','Venda vira acompanhamento no prazo.'],
+        ['Indicação','Cliente que indica volta como lead quente.'],
+        ['Suporte','Problema resolvido sem virar reclamação.'],
+        ['Retenção','Quem comprou continua perto.'],
+        ['Satisfação','Medida no caso real, não em pesquisa genérica.'],
+        ['Recompra','Retorno por coorte, acompanhado.']]},
+ {nome:'Operações',completo:'Operações e Processos',estado:'construcao',
+  sub:'Estratégia virando processo: estoque, entrega e eficiência com dono.',
+  ents:[['Estoque × demanda','Giro e idade do estoque contra o que o povo pede.'],
+        ['Processos e SOPs','Jeito certo escrito, repetível e auditável.'],
+        ['Entrega','Prometido entregue no prazo.'],
+        ['Produtividade','Recurso certo na tarefa certa.'],
+        ['Logística','O produto certo no lugar certo.'],
+        ['Gargalo','Onde a operação trava, nomeado.']]},
+ {nome:'Financeiro',completo:'Financeiro e Controladoria',estado:'construcao',
+  sub:'Receita, custo, margem e caixa — em sombra leve até o João religar margem.',
+  ents:[['Margem da venda','Indicador declarado indisponível até religar — nunca estimado.'],
+        ['Fluxo de caixa','Dinheiro que entra e sai, sem surpresa.'],
+        ['Contas','Pagar e receber sob controle.'],
+        ['Orçamento','Limite aprovado antes do gasto.'],
+        ['DRE','Resultado lido sem maquiagem.'],
+        ['Controladoria','Número financeiro conferido na fonte.']]},
+ {nome:'Pessoas',completo:'Pessoas e Desenvolvimento Organizacional',estado:'construcao',
+  sub:'Capacidade e competência da equipe — em sombra leve, crescendo com a operação.',
+  ents:[['Capacidade','Quanto cada um aguenta hoje, de verdade.'],
+        ['Treinamento','Treino no caso real da operação.'],
+        ['Desempenho','Score único com fórmula visível.'],
+        ['Cargos e papéis','Quem faz o quê, sem sobreposição.'],
+        ['Recrutamento','Gente certa pro papel certo.'],
+        ['Cultura','Jeito de trabalhar que sustenta o resto.']]},
+ {nome:'Tecnologia',completo:'Tecnologia, Sistemas e Automação',estado:'construcao',
+  sub:'O sistema nervoso: automações, integrações e segurança que sustentam todos.',
+  ents:[['Sistema nervoso','CRM, WhatsApp e IA ligados num corpo só.'],
+        ['Automações','Só depois de entender o processo.'],
+        ['Integrações','Sistemas conversando sem retrabalho.'],
+        ['Infraestrutura','Motor no ar, queda detectada e religada.'],
+        ['Segurança','Acesso mínimo, trava antes do erro.'],
+        ['Desenvolvimento','Construir o que a operação precisa.']]},
+ {nome:'Dados',completo:'Dados, Inteligência e Performance',estado:'construcao',
+  sub:'Define a fórmula e o diagnóstico; cada departamento responde pelo seu número.',
+  ents:[['Dicionário oficial','Indicador com fórmula, fonte, dono e janela.'],
+        ['Divergências','Número que não bate é detectado e corrigido.'],
+        ['Diagnóstico','Gargalo provado por número, não por opinião.'],
+        ['Previsibilidade','Fluxo, conversão e ciclo com série estável.'],
+        ['KPIs','Poucos números oficiais, todos definidos.'],
+        ['Otimização','Melhoria medida antes e depois.']]},
+ {nome:'Qualidade',completo:'Qualidade, Riscos e Governança',estado:'construcao',
+  sub:'Audita a entrega, trava os cinco princípios e impede erro conhecido de repetir.',
+  ents:[['Auditoria','Entrega conferida por quem não executou.'],
+        ['Regressão','Mudança de risco só com teste no caminho real.'],
+        ['Erro que não repete','Causa, correção na origem e monitoramento.'],
+        ['Riscos','Risco nomeado antes de virar prejuízo.'],
+        ['Conformidade','Regra cumprida e provada.'],
+        ['Controle de mudanças','Mudança versionada e reversível.']]}
 ];
+
+/* Ligação com o servidor (PR #477): estado real calculado em
+   GET /pro-labore/cerebro/estrutura (só dono). Se a leitura falhar
+   (sem login, fora do sistema, erro), fica a lista fixa acima —
+   desenho nunca quebra nem inventa maturidade. */
+var estruturaFonte='fallback',estruturaResumo=null;
+(function(){
+ try{
+  var token=null;
+  try{token=window.localStorage.getItem('pro_labore_token')}catch(e){}
+  if(!token||typeof fetch!=='function')return;
+  fetch('https://api.ariessalessystems.app/pro-labore/cerebro/estrutura',{
+   headers:{Authorization:'Bearer '+token},redirect:'error'
+  }).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+  .then(function(j){
+   if(!j||!Array.isArray(j.departamentos)||j.departamentos.length!==12)return;
+   var mapa={ATIVO:'ativo',EM_CONSTRUCAO:'construcao',SOMBRA:'sombra'};
+   j.departamentos.forEach(function(d,idx){
+    if(DEPTS[idx]&&mapa[d.estado]){
+     DEPTS[idx].estado=mapa[d.estado];
+     DEPTS[idx].real={numero:d.numero,estado:d.estado,motivo:d.motivoEstado||'',
+      indicador:d.indicador?d.indicador.rotulo:'',fichas:d.fichas||null};
+    }
+   });
+   estruturaFonte='rota';estruturaResumo=j.resumo||null;
+   if(typeof updateDeptStatus==='function')updateDeptStatus();
+  }).catch(function(){/* fallback silencioso: lista fixa honesta */});
+ }catch(e){}
+})();
 /* conversão: a saída de um vira entrada do outro, um pulso por vez */
 var FLOWS=[
- {f:3,t:1,te:0,de:'Marketing',para:'CRM',tag:'lead + origem',txt:'lead entra com a origem rastreada'},
- {f:1,t:4,te:0,de:'CRM',para:'Comercial',tag:'cliente pronto',txt:'cliente pronto entra na conversa'},
- {f:2,t:4,te:1,de:'Oferta',para:'Comercial',tag:'preço + condição',txt:'preço e condição prontos pra proposta'},
- {f:4,t:1,te:2,de:'Comercial',para:'CRM',tag:'venda fechada',txt:'venda vira pós-venda e indicação'},
+ {f:0,t:2,te:0,de:'Estratégia',para:'Produtos',tag:'direção + ICP',txt:'direção e ICP dizem o que vender'},
+ {f:1,t:0,te:2,de:'P&D',para:'Estratégia',tag:'evidência',txt:'experimento vira evidência pra direção'},
+ {f:2,t:3,te:2,de:'Produtos',para:'Marketing',tag:'oferta pronta',txt:'oferta pronta vira anúncio'},
+ {f:3,t:4,te:0,de:'Marketing',para:'Comercial',tag:'lead + origem',txt:'lead entra com a origem rastreada'},
+ {f:4,t:5,te:0,de:'Comercial',para:'Experiência',tag:'venda fechada',txt:'venda vira pós-venda e indicação'},
+ {f:5,t:3,te:3,de:'Experiência',para:'Marketing',tag:'indicação',txt:'indicação volta como demanda'},
  {f:4,t:3,te:4,de:'Comercial',para:'Marketing',tag:'objeção real',txt:'objeção real volta e melhora o anúncio'},
- {f:3,t:2,te:0,de:'Marketing',para:'Oferta',tag:'demanda por modelo',txt:'demanda por modelo diz qual moto priorizar'},
- {f:2,t:3,te:0,de:'Oferta',para:'Marketing',tag:'estoque + preço',txt:'estoque e preço ajustam o anúncio'},
- {f:1,t:4,te:1,de:'CRM',para:'Comercial',tag:'crédito aprovado',txt:'crédito aprovado destrava a proposta'},
- {f:4,t:6,te:0,de:'Comercial',para:'Operação',tag:'resultado',txt:'resultado vira número conferido'},
- {f:6,t:0,te:0,de:'Operação',para:'Hoje',tag:'número conferido',txt:'número conferido alimenta a fila do dia'},
- {f:0,t:5,te:3,de:'Hoje',para:'Equipe',tag:'gargalo por pessoa',txt:'a fila mostra o gargalo por pessoa'},
- {f:5,t:0,te:0,de:'Equipe',para:'Hoje',tag:'capacidade real',txt:'capacidade real reorganiza o dia'}
+ {f:6,t:2,te:2,de:'Operações',para:'Produtos',tag:'estoque × demanda',txt:'estoque e giro ajustam o portfólio'},
+ {f:4,t:10,te:2,de:'Comercial',para:'Dados',tag:'resultado',txt:'resultado vira número com fórmula'},
+ {f:10,t:0,te:3,de:'Dados',para:'Estratégia',tag:'diagnóstico',txt:'diagnóstico alimenta a Big Meta'},
+ {f:9,t:4,te:2,de:'Tecnologia',para:'Comercial',tag:'sistema nervoso',txt:'automação sustenta a conversa'},
+ {f:11,t:9,te:4,de:'Qualidade',para:'Tecnologia',tag:'regressão',txt:'mudança só sobe com teste verde'}
 ];
 /* quem conversa com quem dentro da esfera (além do anel) */
-var ENT_LINKS={5:{0:[5,3,4],1:[5,3,4],2:[4,5],3:[0,1,5],4:[0,1,5],5:[0,1,4,3]}};
+var ENT_LINKS={};
 function entLinks(dept,ent){
  if(ENT_LINKS[dept]&&ENT_LINKS[dept][ent])return ENT_LINKS[dept][ent];
  var n=DEPTS[dept].ents.length;
@@ -310,6 +377,10 @@ window.__cerebro={get immerse(){return immerse},
   ent:focused.ent,dept:focused.dept,label:focused.label}:null},
  get entPos(){return lastEntPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})},
+ get deptNames(){return DEPTS.map(function(d){return d.completo||d.nome})},
+ get deptEstados(){return DEPTS.map(function(d){return d.estado})},
+ get estruturaFonte(){return estruturaFonte},
+ get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[];
@@ -321,7 +392,7 @@ function easeDive(t){t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10)}
 function ripple(x,y){if(!reduced)ripples.push({x:x,y:y,start:performance.now()})}
 
 function center(){return{x:W/2,y:(W<700?H*0.44:H*0.46)}}
-function ringR(){return Math.min(W,H)*(W<700?0.315:0.375)}
+function ringR(){return Math.min(W,H)*(W<700?0.345:0.375)}
 function spreadK(){return Math.max(1,Math.min(1.4,300/ringR()))}
 
 /* ===== memória densa: centenas de neurônios minúsculos,
@@ -408,7 +479,7 @@ DEPTS.forEach(function(d,i){
   var ea2=(j2/d.ents.length)*6.2832+0.5,er2=0.115+rand()*0.04;
   return{x:Math.cos(ea2)*er2,y:Math.sin(ea2)*er2,z:(rand()-0.5)*0.1};
  });
- for(j=0;j<(MOBIL?85:135);j++){
+ for(j=0;j<(MOBIL?42:80);j++){
   var ox=gauss()*0.115,oy=gauss()*0.115,oz=gauss()*0.085;
   var owner=0,ownerD=9;
   entOff.forEach(function(eo,ei){
@@ -427,8 +498,8 @@ DEPTS.forEach(function(d,i){
   linkNearest([eid].concat(ids),0,0,0,i,eid,2,LINKS,NEURONS);
  }
  var px=-Math.sin(a),py=Math.cos(a),prev=-1;
- for(j=0;j<15;j++){
-  var t=0.16+(j/14)*0.68;
+ for(j=0;j<11;j++){
+  var t=0.16+(j/10)*0.68;
   var bend=0.20*Math.sin(Math.PI*t);
   var nid=addNeuron('branch',i,0,0,0,
    bx*t+px*bend+(rand()-0.5)*0.012,
@@ -907,13 +978,15 @@ function draw(now){
   var pulse=(i===fl.t&&!reduced)?1+Math.sin(now/300)*0.16:1;
   var sc=Math.min(p.scale,2.4);
   ctx.beginPath();ctx.arc(p.x,p.y,7.5*sc*pulse,0,6.2832);
-  ctx.strokeStyle=DEPTS[i].travado?'rgba(255,138,138,'+(0.55*fd)+')'
+  var estI=DEPTS[i].estado;
+  ctx.strokeStyle=estI==='construcao'?'rgba(232,179,75,'+(0.75*fd)+')'
+    :estI==='sombra'?'rgba(217,220,227,'+(0.16*fd)+')'
     :(lit?'rgba(238,217,160,'+(0.6*fd)+')'
          :'rgba(217,220,227,'+((0.14+depth*0.26)*fd)+')');
   ctx.lineWidth=0.9;ctx.stroke();
   ctx.beginPath();ctx.arc(p.x,p.y,3.7*sc*pulse,0,6.2832);
-  ctx.fillStyle=DEPTS[i].travado?'rgba(255,138,138,'+fd+')'
-    :(lit?'rgba(242,223,168,'+fd+')'
+  ctx.fillStyle=estI==='sombra'?'rgba(217,220,227,'+(0.30*fd)+')'
+    :(lit||estI==='construcao'?'rgba(242,223,168,'+fd+')'
          :'rgba(217,220,227,'+((0.45+depth*0.55)*fd)+')');
   ctx.fill();
  });
@@ -1802,8 +1875,8 @@ function buildLabels(){
  labelRecs.push({el:cen,dept:-1});
  DEPTS.forEach(function(d,i){
   var b=document.createElement('button');
-  b.type='button';b.className='blab';b.dataset.dept=i;
-  b.setAttribute('aria-label','Entrar em '+d.nome);
+  b.type='button';b.className='blab'+(d.estado?' '+d.estado:'');b.dataset.dept=i;
+  b.setAttribute('aria-label','Entrar em '+(d.completo||d.nome));
   b.innerHTML='<span class="nm">'+esc(d.nome)+'</span>'+
    (d.travado?'<span class="st red">precisa de você</span>':'<span class="st"></span>');
   b.addEventListener('click',function(ev){
@@ -1814,7 +1887,7 @@ function buildLabels(){
   labelRecs.push({el:b,dept:i,st:b.querySelector('.st')});
  });
 }
-/* o nome de cada departamento conta a conversa da vez */
+/* o nome conta a conversa da vez; sem fluxo, mostra o estado honesto */
 function updateDeptStatus(){
  var status={};
  activeFlows().slice().reverse().forEach(function(fi){
@@ -1824,14 +1897,11 @@ function updateDeptStatus(){
  });
  labelRecs.forEach(function(rec){
   if(rec.dept<0||!rec.st)return;
-  if(DEPTS[rec.dept].travado){
-   rec.st.textContent=status[rec.dept]?
-    status[rec.dept]+' · precisa de você':'precisa de você';
-   rec.st.className='st red';
-  }else{
-   rec.st.textContent=status[rec.dept]||'';
-   rec.st.className='st';
-  }
+  var est=DEPTS[rec.dept].estado;
+  if(status[rec.dept]){rec.st.textContent=status[rec.dept];rec.st.className='st';}
+  else if(est==='construcao'){rec.st.textContent='em construção';rec.st.className='st construcao';}
+  else if(est==='sombra'){rec.st.textContent='em sombra';rec.st.className='st sombra';}
+  else{rec.st.textContent='ativo';rec.st.className='st';}
  });
 }
 function buildEntLabels(){
@@ -1955,8 +2025,8 @@ function enterDept(i,fromX,fromY){
  var p=lastDeptPos[i];
  ripple(fromX!==undefined?fromX:(p?p.x:W/2),fromY!==undefined?fromY:(p?p.y:H/2));
  innerYaw=0;innerPitch=0.38;
- $('headPath').textContent=DEPTS[i].nome;
- $('headName').textContent=DEPTS[i].nome;
+ $('headPath').textContent=DEPTS[i].completo||DEPTS[i].nome;
+ $('headName').textContent=DEPTS[i].completo||DEPTS[i].nome;
  $('headSub').textContent=DEPTS[i].sub;
  document.body.classList.remove('exiting');
  document.body.classList.add('inside');
