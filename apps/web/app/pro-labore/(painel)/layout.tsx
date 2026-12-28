@@ -461,6 +461,14 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
       <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
       <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
         <AriesUi>{children}</AriesUi>
+        {/* Rota discreta de saída: ponto dourado no canto leva à tela
+            completa (menu, sair, tema) — dono nunca fica trancado. */}
+        <Link href="/pro-labore/pergunte?cerebro=antigo" aria-label="Abrir tela completa com menu"
+          title="Tela completa (menu, sair, tema)"
+          style={{ position: 'fixed', right: 6, bottom: 6, width: 44, height: 44, zIndex: 60,
+            display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#D9B45C', opacity: 0.4 }} />
+        </Link>
       </TelasContext.Provider>
       </ParaHojeContext.Provider>
       </NavAbasContext.Provider>

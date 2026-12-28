@@ -1725,7 +1725,10 @@ function loop(now){
    if(frameEma>40&&dprTeto>1){dprTeto=1;resize()}}}
  /* voo de entrada: ~2,1s, espiral + morph, sem corte */
  if(diveRaw!==diveTarget){
-  var step=dt/(diveTarget===1?2150:1550);
+  /* tempo real, não dt capado: em aparelho lento o frame demora >50ms e
+     com dt capado a saída levava 3s+ — painel sumia e a sub-esfera ficava
+     (travada reproduzida 28/12: voltar do Marketing não restaurava) */
+  var step=Math.min(250,bruto)/(diveTarget===1?2150:1550);
   diveRaw=diveTarget>diveRaw?Math.min(diveTarget,diveRaw+step)
                             :Math.max(diveTarget,diveRaw-step);
   dive=easeDive(diveRaw);
