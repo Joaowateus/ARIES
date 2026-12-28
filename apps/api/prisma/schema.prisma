@@ -6324,6 +6324,11 @@ model CerebroConsenso {
   // feito na reversão. Agente só reverte o que o cálculo diz que não compensou; o resto é do João.
   metricaEfeito   String?
   calculoReversao Json?
+  // Etapa 6 (sistemas nervosos): o estudo do agente antes de propor (consulta ao cérebro) e o efeito medido sozinho
+  // aos 30 dias da aplicação (janelas fixas antes × depois), guardado para virar lição.
+  consultaId      String?
+  calculoEfeito   Json?
+  efeitoMedidoEm  DateTime?
   criadoEm        DateTime  @default(now())
   atualizadoEm    DateTime  @updatedAt
 
@@ -6412,4 +6417,22 @@ model CerebroRelatorioAgentes {
 
   @@index([usuarioId, estado])
   @@map("pro_labore_cerebro_relatorios_agentes")
+}
+
+// Sistemas nervosos do cérebro (Etapa 6 do pacote de 25/12): cada vez que um agente consulta o cérebro antes de agir
+// (estudar), fica registrado o que foi ensinado e se havia cobertura. Sem cobertura, o tema vira lacuna na pauta da
+// pesquisa (buscar). Nada é apagado.
+model CerebroConsultaAgente {
+  id           String   @id @default(cuid())
+  usuarioId    String
+  agente       String // ULTRON | CLAUDE
+  tema         String
+  departamento String? // carta-dep-…
+  afirmacoes   String[] // ids das afirmações aprovadas entregues
+  licoes       Int      @default(0) // quantas eram lições do cérebro
+  cobertura    Boolean
+  criadoEm     DateTime @default(now())
+
+  @@index([usuarioId, criadoEm])
+  @@map("pro_labore_cerebro_consultas_agentes")
 }

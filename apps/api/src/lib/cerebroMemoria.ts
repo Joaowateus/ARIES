@@ -25,6 +25,7 @@ import { FICHAS_EXTERNAS, RELACOES_EXTERNAS, type FichaExterna } from './cerebro
 import { TODAS_FICHAS_METODOLOGIA, type FichaMetodologia } from './cerebroMetodologia'
 import { FICHAS_OPERACAO, NOME_AREA_OPERACAO, lerOperacaoDaConta, type FichaOperacao } from './cerebroOperacao'
 import { cartas, textoCarta, type Carta } from './cerebroCartas'
+import { licoesDaConta, medirEfeitos } from './cerebroLicoes'
 
 export const TIPOS = ['FATO', 'EVIDENCIA', 'HIPOTESE', 'EXTERNO', 'ENSINAMENTO', 'DECISAO', 'PREFERENCIA', 'EXPERIENCIA'] as const
 export const ESTADOS = ['RECEBIDA', 'INVESTIGADA', 'ANALISADA', 'HIPOTESE', 'EM_TESTE', 'VALIDADA', 'APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO', 'ARQUIVADA'] as const
@@ -58,6 +59,9 @@ export const FONTES = {
   // decisões do Daily e respostas do Social Media (lib/cerebroOperacao.ts). A aprovação do João fica na afirmação.
   OPERACAO: { chave: 'operacao', tipo: 'INTERNA', nome: 'Conhecimento da operação', tabela: 'cerebro_operacao' },
   CARTAS: { chave: 'cartas', tipo: 'INTERNA', nome: 'Cartas dos agentes', tabela: 'cerebro_cartas' },
+  // Etapa 6 (sistemas nervosos): lições tiradas do resultado real (efeito medido, reversões com cálculo,
+  // questionamentos fechados, micrometas que não fecham; lib/cerebroLicoes.ts). A aprovação do João fica na afirmação.
+  LICOES: { chave: 'licoes', tipo: 'INTERNA', nome: 'Lições do cérebro (resultado real)', tabela: 'cerebro_licoes' },
 } as const
 type ChaveFonte = keyof typeof FONTES
 
@@ -230,7 +234,7 @@ export function deOperacao(f: FichaOperacao): DadosAfirmacao {
   }
 }
 /** Fontes cuja origem é o próprio Cérebro: a aprovação do dono vive na afirmação. */
-const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA', 'OPERACAO', 'CARTAS']
+const FONTES_DO_CEREBRO: readonly ChaveFonte[] = ['EXTERNO', 'METODOLOGIA', 'OPERACAO', 'CARTAS', 'LICOES']
 
 /** Na ficha externa só o conteúdo conta para a versão: a aprovação do dono vive na afirmação. */
 function hashConteudo(d: DadosAfirmacao): string {
@@ -269,9 +273,9 @@ async function lerOrigens(usuarioId: string): Promise<DadosAfirmacao[]> {
     prisma.ultronDoutrinaVersao.findMany({ where: { usuarioId }, select: { id: true, versao: true, titulo: true, regras: true, diretrizes: true, informacoes: true, ativa: true, criadoEm: true } }),
     prisma.nota.findMany({ where: { usuarioId, vendedorId: null, categoria: { in: ['IDEIA', 'APRENDIZADO'] } }, select: { id: true, titulo: true, conteudo: true, categoria: true, criadoEm: true } }),
   ])
-  const operacaoDaConta = await lerOperacaoDaConta(prisma, usuarioId)
+  const [operacaoDaConta, licoes] = await Promise.all([lerOperacaoDaConta(prisma, usuarioId), licoesDaConta(usuarioId)])
   return [...assistente.map(deAssistente), ...aprendizados.map(deAprendizado), ...doutrina.map(deDoutrina), ...notas.map(deNota), ...FICHAS_EXTERNAS.map(deExterna), ...TODAS_FICHAS_METODOLOGIA.map(deMetodologia),
-    ...FICHAS_OPERACAO.map(deOperacao), ...operacaoDaConta.map(deOperacao), ...cartas().map(deCarta)]
+    ...FICHAS_OPERACAO.map(deOperacao), ...operacaoDaConta.map(deOperacao), ...cartas().map(deCarta), ...licoes]
 }
 
 export interface ResultadoSincronia { criadas: number; versionadas: number; arquivadas: number; iguais: number; relacoes: number }
@@ -286,6 +290,8 @@ export async function sincronizarConta(usuarioId: string): Promise<ResultadoSinc
     })
     fontesIds.set(k, linha.id)
   }
+  // Retroalimentar: antes de ler, mede o efeito das melhorias que fizeram 30 dias (o cálculo fica guardado e vira lição).
+  await medirEfeitos(usuarioId).catch(e => logger.warn({ err: e, usuarioId }, 'cérebro: medição de efeito falhou'))
   const dados = await lerOrigens(usuarioId)
   const tabelas = Object.values(FONTES).map(f => f.tabela)
   const existentes = await prisma.cerebroAfirmacao.findMany({
@@ -375,7 +381,7 @@ const NOME_FONTE_TABELA = new Map(Object.values(FONTES).map(f => [f.tabela as st
 NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 // Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
 NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
-export const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas']
+export const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas', 'cerebro_licoes']
 
 function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a

@@ -10,6 +10,7 @@ import { AREAS_OPERACAO, NOME_AREA_OPERACAO, areaDaChave } from './cerebroOperac
 /** Grupos na ordem em que o centro mostra: primeiro a operação, depois a base metodológica e o resto. */
 const GRUPOS_FONTE: Array<{ tabela: string; nome: string; descricao: string }> = [
   { tabela: 'cerebro_cartas', nome: 'Cartas: o norte', descricao: 'Missão, visão, valores e objetivo de cada departamento, ramificação e agente. Toda melhoria passa por aqui antes de entrar.' },
+  { tabela: 'cerebro_licoes', nome: 'Lições do cérebro', descricao: 'O que o resultado real ensinou: efeito medido aos 30 dias, reversões com cálculo, acordos e onde o número não fecha.' },
   { tabela: 'cerebro_metodologia_use', nome: 'Metodologia USE', descricao: 'Seções recebidas, os nove motores do Blueprint e as ramificações propostas.' },
   { tabela: 'cerebro_ensinamentos', nome: 'Ensinamentos do João', descricao: 'O que o João ensinou direto ao ARIES.' },
   { tabela: 'pro_labore_ultron_doutrina_versoes', nome: 'Doutrina ARIES', descricao: 'Regras, diretrizes e informações da doutrina.' },
@@ -24,7 +25,7 @@ const DESC_AREA: Record<string, string> = {
   ATENDIMENTO: 'Os fluxos padrão de atendimento v1 e as regras que valem para todos.', CREDITO: 'Simulação de financiamento e pré-análise nos bancos.',
   METAS: 'As metas do funil por etapa.', DECISOES: 'O que foi decidido no Daily.', SOCIAL: 'As respostas rápidas do Social Media.',
 }
-const APROVAVEIS = new Set(['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas'])
+const APROVAVEIS = new Set(['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas', 'cerebro_licoes'])
 const AGUARDANDO = ['RECEBIDA', 'INVESTIGADA']
 const APROVADOS = ['APROVADA', 'DISTRIBUIDA', 'RESULTADO_OBSERVADO']
 

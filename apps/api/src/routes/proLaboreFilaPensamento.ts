@@ -10,6 +10,7 @@ import { pessoaDe } from './proLaboreHoje'
 import { prisma } from '../lib/prisma'
 import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso, previaCompensou } from '../lib/autonomiaAgentes'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
+import { ensinarAgente } from '../lib/cerebroNervos'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -151,6 +152,13 @@ router.get('/fila-pensamento/servico/consensos/metricas-efeito', servico, (_req:
 })
 router.get('/fila-pensamento/servico/consensos/:id/compensou', servico, async (req: Request, res: Response) => {
   try { res.json(await previaCompensou(String(req.params.id), req.query.metrica)) } catch (e) { falha(res, e) }
+})
+
+// ---------- Sistemas nervosos (Etapa 6, 25/12) ----------
+// Ensinar os agentes: antes de agir, o agente estuda o tema no cérebro e recebe só o que já é verdade (com as lições do
+// resultado real e o que não repetir). Fica registrado; sem resposta, o tema vira lacuna na pauta da pesquisa.
+router.post('/fila-pensamento/servico/cerebro/ensinar', servico, async (req: Request, res: Response) => {
+  try { res.json(await ensinarAgente(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------

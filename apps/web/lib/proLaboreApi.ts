@@ -4555,6 +4555,10 @@ export interface RelatorioUltron {
   enviadoEm: string | null; lidoEm: string | null; itens: ItemRelatorioUltron[]
 }
 export interface RelatoriosUltron { naoLidos: number; esperandoUltron: number; relatorios: RelatorioUltron[] }
+// Etapa 6: sistemas nervosos do cérebro (guardar, aprender, ensinar, buscar, melhorar, retroalimentar).
+export interface NervoCerebro { chave: string; nome: string; frase: string; vivo: boolean; numeros: Array<{ rotulo: string; valor: number | string }>; leitura: string }
+export interface EstudoAgente { id: string; agente: string; tema: string; cobertura: boolean; entregues: number; licoes: number; departamento: string | null; em: string }
+export interface NervosCerebro { nervos: NervoCerebro[]; vivos: number; ultimasConsultas: EstudoAgente[] }
 export interface RelatorioAutonomia {
   faixas: { faixa: 'LIVRE' | 'CONSENSO' | 'JOAO'; acoes: AcaoAgenteCerebro[] }[]
   metricasEfeito: MetricaEfeito[]
@@ -4687,6 +4691,7 @@ export const cerebroApi = {
   desempatar: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/desempatar`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
   reverterConsenso: (id: string, motivo: string, metrica?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/reverter`, { method: 'POST', body: JSON.stringify({ motivo, ...(metrica ? { metrica } : {}) }) }),
   relatoriosUltron: () => request<RelatoriosUltron>('/pro-labore/cerebro/relatorios-ultron'),
+  nervos: () => request<NervosCerebro>('/pro-labore/cerebro/nervos'),
   relatorioUltronLido: (id: string) => request<RelatorioUltron>(`/pro-labore/cerebro/relatorios-ultron/${id}/lido`, { method: 'POST' }),
   aprovarGrupo: (grupo: string) => request<{ grupo: string; aprovadas: number }>('/pro-labore/cerebro/conhecimento/aprovar-grupo', { method: 'POST', body: JSON.stringify({ grupo }) }),
   pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),

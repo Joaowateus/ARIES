@@ -10,7 +10,7 @@
 // a órbita nunca dependem da chave — são o centro intocável do sistema.
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type RelatoriosUltron, type MetasCerebro, type MetaCerebro, type QuestionamentosCerebro, type QuestionamentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
+import { centralApi, cerebroApi, getUsuario, proLaboreApi, type ResultadoEnsino, type TipoEnsinoCerebro, type EpisodiosCerebro, type NucleoCerebro, type PesquisaCerebro, type MetodologiaCerebro, type ConhecimentoCerebro, type RelatorioAutonomia, type RelatoriosUltron, type NervosCerebro, type MetasCerebro, type MetaCerebro, type QuestionamentosCerebro, type QuestionamentoCerebro, type Nucleo02Cerebro, type Nucleo04Cerebro, type Nucleo05Cerebro, type Nucleo01Cerebro, type AfirmacaoCerebro, type MemoriaCerebro, type CentralUltronAprendizado, type ResultadoCentral, type SaudeCentral, type TopoCentral } from '@/lib/proLaboreApi'
 import { chaveCerebro, estadoDaArea, estadoDaFonte, resumirChecagem, rotuloAprendizado, aprendizadoDourado, ROTULO_ESTADO, type EstadoChecagem } from '@/lib/centroCerebro'
 
 function lerChave(): boolean {
@@ -441,6 +441,7 @@ const nomeAgente = (a: string | null) => (a === 'ULTRON' ? 'Ultron' : a === 'CLA
 const NOME_TIPO_ITEM: Record<string, string> = {
   CONSENSO_APLICADO: 'Melhoria aplicada', CONSENSO_REVERTIDO: 'Melhoria revertida', META_ATIVA: 'Meta que entrou', META_NAO_FECHA: 'Meta que não fechou',
   QUESTIONAMENTO_ACORDO: 'Acordo entre departamentos', QUESTIONAMENTO_NAO_FECHA: 'Número que não fechou', QUESTIONAMENTO_DECIDIDO: 'Você decidiu',
+  EFEITO_MEDIDO: 'Efeito medido aos 30 dias',
 }
 const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
 
@@ -486,6 +487,50 @@ function RelatorioDoUltron() {
           {r.estado === 'ENVIADO' && <p className="ar-ck-vazio"><button type="button" disabled={ocupado !== null} onClick={() => lido(r.id)} data-relatorio-ultron-lido>{ocupado === r.id ? 'Salvando…' : 'Marcar como lido'}</button></p>}
         </div>
       ))}
+    </details>
+  )
+}
+
+// Etapa 6: o pulso dos sistemas nervosos do cérebro, com número real dos últimos 30 dias (só o dono).
+function SistemasNervosos() {
+  const [d, setD] = useState<NervosCerebro | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    cerebroApi.nervos().then(r => { if (vivo) setD(r) }).catch(() => { if (vivo) setFalhou(true) })
+    return () => { vivo = false }
+  }, [])
+  if (d === null) return falhou ? null : <p className="ar-ck-vazio">Lendo os sistemas nervosos…</p>
+  return (
+    <details className="ar-ck-ferramentas" data-nervos>
+      <summary>
+        <b>{`Sistemas nervosos · ${d.vivos} de ${d.nervos.length} ativos`}</b>
+        <span>guardar, aprender, ensinar os agentes, buscar, melhorar e retroalimentar · últimos 30 dias</span>
+      </summary>
+      <div className="ar-ck-nervos">
+        {d.nervos.map(n => (
+          <section key={n.chave} data-nervo={n.chave} data-vivo={n.vivo || undefined}>
+            <h4><i aria-hidden />{n.nome}<small>{n.vivo ? 'ativo' : 'parado'}</small></h4>
+            <p className="ar-ck-explica">{n.frase}</p>
+            <dl>{n.numeros.map(x => <div key={x.rotulo}><dt>{x.rotulo}</dt><dd>{x.valor}</dd></div>)}</dl>
+            <p className="ar-ck-explica" data-leitura>{n.leitura}</p>
+          </section>
+        ))}
+      </div>
+      <h4>Últimos estudos dos agentes</h4>
+      {d.ultimasConsultas.length === 0 ? <p className="ar-ck-vazio">Nenhum estudo ainda. Antes de agir, o Ultron e o Claude estudam o tema no cérebro e recebem só o que já é verdade.</p> : (
+        <ul className="ar-ck-memoria" data-estudos>
+          {d.ultimasConsultas.map(c => (
+            <li key={c.id} data-estudo={c.cobertura ? 'com-resposta' : 'sem-resposta'} data-dourado={c.licoes > 0 || undefined}>
+              <i aria-hidden />
+              <span>
+                <b>{`${c.agente} estudou: ${c.tema}`}</b>
+                <small className="ar-ck-explica">{[dataCurta(c.em), c.departamento, c.cobertura ? `${c.entregues} conhecimento${c.entregues === 1 ? '' : 's'} entregue${c.entregues === 1 ? '' : 's'}${c.licoes ? `, ${c.licoes} lição${c.licoes === 1 ? '' : 'ões'} do resultado real` : ''}` : 'sem resposta no cérebro: entrou na pauta da pesquisa'].filter(Boolean).join(' · ')}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </details>
   )
 }
@@ -1458,6 +1503,7 @@ export function PainelCentro({ areas, aoAbrirRamos, aoFechar, soCerebro = false,
       </header>
 
       {soCerebro && <RelatorioDoUltron />}
+      {soCerebro && <SistemasNervosos />}
       {soCerebro && <RelatorioAgentes aoMudar={() => setVersaoMemoria(v => v + 1)} />}
       {soCerebro && <MetasDoCerebro />}
       {soCerebro && <QuestionamentosDoCerebro />}
