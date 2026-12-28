@@ -145,7 +145,7 @@ body.displaced #centerBtn{display:block;animation:backIn .35s ease}
 </style></head>
 <body>
 <div id="stage">
- <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, doze departamentos em círculo — Estratégia e Inteligência Empresarial, Pesquisa e Desenvolvimento, Produtos Serviços e Ofertas, Marketing e Aquisição, Comercial e Vendas, Experiência Atendimento e Retenção, Operações e Processos, Financeiro e Controladoria, Pessoas e Desenvolvimento Organizacional, Tecnologia Sistemas e Automação, Dados Inteligência e Performance, Qualidade Riscos e Governança — cada um uma constelação de neurônios ligados por fios finos, com entidades aneladas e estado honesto: ativo, em construção ou em sombra. Pontinhos dourados viajam entre departamentos. Arrastar voa e olha ao redor em qualquer profundidade; pinça ou roda aproxima e afasta em direção ao ponto; dois dedos deslocam e giram; Esc volta e o botão ◎ centraliza. Segure uma entidade para pegar na mão; dois toques focam o caminho numerado. Toque num departamento para entrar dentro dele."></canvas>
+ <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, doze departamentos em círculo — Estratégia e Inteligência Empresarial, Pesquisa e Desenvolvimento, Produtos Serviços e Ofertas, Marketing e Aquisição, Comercial e Vendas, Experiência Atendimento e Retenção, Operações e Processos, Financeiro e Controladoria, Pessoas e Desenvolvimento Organizacional, Tecnologia Sistemas e Automação, Dados Inteligência e Performance, Qualidade Riscos e Governança — cada um uma constelação de neurônios ligados por fios finos, com entidades aneladas e estado honesto: ativo, em construção ou em sombra. Pontinhos dourados viajam entre departamentos. Arrastar voa e olha ao redor em qualquer profundidade; pinça ou roda aproxima e afasta em direção ao ponto; dois dedos deslocam e giram; Esc volta e o botão ◎ enquadra o foco atual. Segure uma entidade para pegar na mão; dois toques focam o caminho numerado. Toque num departamento para entrar dentro dele."></canvas>
  <div id="labels"></div>
  <div id="entLabels"></div>
  <div id="insideHead">
@@ -154,7 +154,7 @@ body.displaced #centerBtn{display:block;animation:backIn .35s ease}
   <div class="sub" id="headSub"></div>
  </div>
  <button id="backBtn" type="button">← Cérebro</button>
- <button id="centerBtn" type="button" aria-label="Centralizar no cérebro" title="Centralizar">◎</button>
+ <button id="centerBtn" type="button" aria-label="Enquadrar o foco atual" title="Enquadrar foco">◎</button>
  <div id="info" role="status" aria-live="polite">
   <button id="infoMin" type="button" aria-label="Minimizar painel" style="position:absolute;right:48px;top:8px;width:38px;height:38px;border-radius:50%;color:var(--muted);font-size:18px">—</button><button id="infoClose" type="button" aria-label="Fechar">×</button>
   <div class="from" id="infoFrom"></div>
@@ -367,6 +367,7 @@ var immerse=0,immerseTarget=0,immerseSpeed=0;
    dentro da esfera (arrastar anda pelo espaço inteiro, com inércia);
    volta a zero ao sair, pra nunca perder a orientação. */
 var navX=0,navY=0,navVX=0,navVY=0,navTX=0,navTY=0,navPrevT=0,ultimoUso=performance.now();
+var navRaioLivre=0,innerRaioLivre=0; /* deslocamento intencional (Shift/dois dedos/teclado) voa longe; girar não */
 var keysDown=new Set(),spaceDown=false;
 /* manipulação JARVIS (ordem João 28/12): pegar a micro-informação na mão.
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
@@ -378,8 +379,12 @@ window.__cerebro={get immerse(){return immerse},
  get yaw(){return yaw},get pitch(){return pitch},
  get innerYaw(){return innerYaw},get selEnt(){return selEnt},
  get navX(){return Math.round(navX)},get navY(){return Math.round(navY)},
+ get navTX(){return Math.round(navTX)},get navTY(){return Math.round(navTY)},
+ get centroPos(){var c=center();return{x:Math.round(c.x+navX*(1-dive)),y:Math.round(c.y+navY*(1-dive))}},
+ get corePos(){return lastCorePos?{x:Math.round(lastCorePos.x),y:Math.round(lastCorePos.y)}:null},
  get roll(){return roll},get innerPitch(){return innerPitch},
  get innerNavX(){return Math.round(innerNavX)},get innerNavY(){return Math.round(innerNavY)},
+ get innerNavTX(){return Math.round(innerNavTX)},get innerNavTY(){return Math.round(innerNavTY)},
  get innerZoom(){return innerZoom},
  get tracing(){return !!trace},get traceRecenter(){return traceRecenter},get detailExpanded(){return detailExpanded},
  get grab(){return grab?{scope:grab.scope,kind:grab.kind,id:grab.id,
@@ -396,7 +401,7 @@ window.__cerebro={get immerse(){return immerse},
  get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})}};
-var lastDeptPos=[],lastEntPos=[],entStagger=[];
+var lastDeptPos=[],lastEntPos=[],entStagger=[],lastCorePos=null;
 /* pontinho selecionado: {scope:'out'|'in',id} — nenhum é só enfeite */
 var selDot=null,ripples=[];
 /* caminho da informação ao segurar um pontinho */
@@ -407,6 +412,21 @@ function ripple(x,y){if(!reduced)ripples.push({x:x,y:y,start:performance.now()})
 function center(){return{x:W/2,y:(W<700?H*0.44:H*0.46)}}
 function ringR(){return Math.min(W,H)*(W<700?0.345:0.375)}
 function spreadK(){return Math.max(1,Math.min(1.4,300/ringR()))}
+/* CALIBRAGEM 28/12 ~14:19 (João testou #479: bem melhor, mas solto em
+   excesso — girar jogava o cérebro pra fora da tela). Causa: o mesmo
+   arrasto somava pan com ganho >1 E giro; orbitar também empurrava o
+   centro, a inércia carregava centenas de px e a fronteira só existia
+   a 3,2× a tela. Agora: girar orbita ancorado no foco (centro fora,
+   constelação dentro), deslocar continua livre pelos canais próprios
+   (dois dedos, Shift/Espaço/meio, teclado, pinça focal) e o arrasto
+   simples carrega só um pan suave acoplado, com fronteira elástica
+   cedo e magnetismo leve de enquadramento — liberdade com âncora. */
+function ancoraRaio(){ /* fora: assunto nunca some; dentro: voa longe */
+ return Math.min(W,H)*(0.28+immerse*1.25)+Math.max(W,H)*immerse*0.55}
+function ancoraInnerRaio(){return Math.min(W,H)*(0.26+0.12*Math.min(innerZoomT,2))}
+function panSuave(tx,ty,dx,dy,raio){ /* além do raio, cada px rende menos (borracha, nunca parede) */
+ var d=Math.hypot(tx,ty),k=d<=raio?1:Math.max(0.12,raio/Math.max(d,1));
+ return[tx+dx*k,ty+dy*k]}
 
 /* ===== memória densa: centenas de neurônios minúsculos,
    entidades aneladas, fios finos — o mapa do vídeo ===== */
@@ -2067,12 +2087,17 @@ function exitDept(){
   document.body.classList.remove('exiting');buildEntLabels()}
 }
 function exitImmerse(){immerseTarget=0}
-function centerView(){
+function centerView(){ /* ◎ enquadra o foco; já enquadrado, volta ao todo */
  ultimoUso=performance.now();
- navTX=0;navTY=0;navVX=0;navVY=0;yawInertia=0;pitchInertia=0;rollInertia=0;
- yawT=Math.round(yawT/(Math.PI*2))*Math.PI*2;pitchT=0.62;rollT=0;
- innerNavTX=0;innerNavTY=0;innerNavVX=0;innerNavVY=0;innerZoomT=1;
- innerYawInertia=0;innerPitchInertia=0;
+ navVX=0;navVY=0;yawInertia=0;pitchInertia=0;rollInertia=0;
+ innerNavVX=0;innerNavVY=0;innerYawInertia=0;innerPitchInertia=0;
+ if(diveTarget===1&&(Math.hypot(innerNavTX,innerNavTY)>36||innerZoomT<0.85||innerZoomT>1.2)){
+  innerNavTX=0;innerNavTY=0;innerZoomT=1;return} /* enquadra o departamento, mantém o ângulo */
+ if(diveTarget===0&&Math.hypot(navTX,navTY)>36){
+  navTX=0;navTY=0;return} /* enquadra o cérebro, mantém giro e profundidade */
+ navTX=0;navTY=0;
+ yawT=Math.round(yawT/(Math.PI*2))*Math.PI*2;pitchT=0.62;rollT=Math.round(rollT/(Math.PI*2))*Math.PI*2;navRaioLivre=0;innerRaioLivre=0;
+ innerNavTX=0;innerNavTY=0;innerZoomT=1;
  innerYawT=Math.round(innerYawT/(Math.PI*2))*Math.PI*2;innerPitchT=0.38;
  if(diveTarget===0)immerseTarget=0;
 }
@@ -2161,8 +2186,10 @@ $('stage').addEventListener('pointerdown',function(e){
   return;
  }
  if(pointers.size>2)return;
+ var _fc=diveTarget===1&&lastCorePos?lastCorePos:{x:center().x+navTX*(1-dive),y:center().y+navTY*(1-dive)};
  drag={x:e.clientX,y:e.clientY,moved:false,held:false,button:e.button||0,
-  shift:!!e.shiftKey,alt:!!e.altKey,space:spaceDown,
+  shift:!!e.shiftKey,alt:!!e.altKey,space:spaceDown,ang:null,
+  rodaOk:Math.hypot(e.clientX-_fc.x,e.clientY-_fc.y)>Math.min(W,H)*0.16,
   lab:e.target.closest('.blab'),elab:e.target.closest('.elab')};
  $('stage').classList.add('grabbing');
  dragging=true;
@@ -2183,8 +2210,8 @@ $('stage').addEventListener('pointermove',function(e){
   while(da>Math.PI)da-=Math.PI*2;
   while(da<-Math.PI)da+=Math.PI*2;
   pinch.ang=ang;
-  rollT=clamp(rollT+da,-0.85,0.85);rollInertia=da*0.35;
-  if(diveTarget===1)innerYawT+=da*0.35;else yawT+=da*0.35;
+  rollT+=da;rollInertia=da*0.2;
+  if(diveTarget===1)innerYawT+=da*0.15;else yawT+=da*0.15;
   if(pinch.modo==='entidade'){
    if(ratio>1.18)expandInfo(true);
    else if(ratio<0.85)expandInfo(false);
@@ -2198,15 +2225,17 @@ $('stage').addEventListener('pointermove',function(e){
    var zAntes=innerZoomT;
    innerZoomT=clamp((pinch.zoom0||1)*ratio,0.42,3.4);
    var zr=innerZoomT/zAntes;
-   innerNavTX=(cx-W/2)-(cx-W/2-innerNavTX)*zr+(cx-pinch.cx)*1.25;
-   innerNavTY=(cy-H/2)-(cy-H/2-innerNavTY)*zr+(cy-pinch.cy)*1.25;
+   innerRaioLivre=Math.max(innerRaioLivre,Math.hypot(innerNavTX,innerNavTY));
+   innerNavTX=(cx-W/2)-(cx-W/2-innerNavTX)*zr+(cx-pinch.cx)*0.95;
+   innerNavTY=(cy-H/2)-(cy-H/2-innerNavTY)*zr+(cy-pinch.cy)*0.95;
    if(ratio<0.52&&innerZoomT<=0.45&&!pinch.exited){pinch.exited=true;exitDept()}
   }else{
    var imAntes2=immerseTarget;
    setImmerseTarget(pinch.target0+Math.log2(ratio)*0.62);
    var zr2=Math.pow(1.9,immerseTarget-imAntes2);
-   navTX=(cx-W/2)-(cx-W/2-navTX)*zr2+(cx-pinch.cx)*1.35;
-   navTY=(cy-H/2)-(cy-H/2-navTY)*zr2+(cy-pinch.cy)*1.35;
+   navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
+   navTX=(cx-W/2)-(cx-W/2-navTX)*zr2+(cx-pinch.cx)*1.0;
+   navTY=(cy-H/2)-(cy-H/2-navTY)*zr2+(cy-pinch.cy)*1.0;
   }
   ultimoUso=performance.now();
   pinch.cx=cx;pinch.cy=cy;
@@ -2234,34 +2263,60 @@ $('stage').addEventListener('pointermove',function(e){
   var agoraN=performance.now(),dtN=Math.max(8,agoraN-(navPrevT||agoraN-16));navPrevT=agoraN;
   var soDesloca=drag.shift||drag.space||drag.button===1;
   var soOlha=drag.alt||drag.button===2;
+  /* PEGAR A RODA (João 28/12 14:20): o yaw só inclinava o anel — o
+     departamento do topo nunca vinha pra frente. O movimento
+     tangencial em torno do foco agora roda a constelação no plano da
+     tela, horário e anti-horário, volta completa, ancorado: qualquer
+     departamento chega na frente sem o cérebro sair da tela. */
+  if(!soDesloca){
+   var fcx=diveTarget===1?W/2+innerNavX:W/2+navX;
+   var fcy=diveTarget===1?H/2+innerNavY:center().y+navY;
+   var rr=Math.hypot(e.clientX-fcx,e.clientY-fcy);
+   var ang=Math.atan2(e.clientY-fcy,e.clientX-fcx);
+   if(drag.rodaOk&&drag.ang!==null&&rr>42){
+    var da2=ang-drag.ang;
+    while(da2>Math.PI)da2-=Math.PI*2;
+    while(da2<-Math.PI)da2+=Math.PI*2;
+    rollT+=da2*0.96;rollInertia=clamp(da2*0.96/Math.max(1,dtN)*16,-0.01,0.01);
+    drag.lookK=Math.abs(da2)*rr>(Math.abs(dx)+Math.abs(dy))*0.45?0.18:1;
+   }
+   drag.ang=ang;
+  }else drag.ang=null;
   if(diveTarget===1){
    if(!soOlha){
-    innerNavTX+=dx*1.45;innerNavTY+=dy*1.45;
-    var iivx=dx*1.45/dtN,iivy=dy*1.45/dtN;
+    var iGanho=soDesloca?1.25:0.06; /* girar orbita a constelação sem jogá-la fora */
+    var ip=panSuave(innerNavTX,innerNavTY,dx*iGanho,dy*iGanho,soDesloca?Math.max(W,H)*1.15:ancoraInnerRaio());
+    if(soDesloca)innerRaioLivre=Math.min(Math.max(W,H)*1.15,Math.max(innerRaioLivre,Math.hypot(ip[0],ip[1])));
+    innerNavTX=ip[0];innerNavTY=ip[1];
+    var iivx=dx*iGanho/dtN,iivy=dy*iGanho/dtN;
     innerNavVX=(innerNavVX*iivx<0?iivx:innerNavVX*0.35+iivx*0.65);
     innerNavVY=(innerNavVY*iivy<0?iivy:innerNavVY*0.35+iivy*0.65);
    }
    if(!soDesloca){
-    var iLook=soOlha?1:0.42;
-    innerYawT+=dx*0.0052*iLook;
-    innerPitchT=clamp(innerPitchT+dy*0.0034*iLook,-1.35,1.35);
-    innerYawInertia=dx*0.0052*iLook/Math.max(1,dtN)*16;
-    innerPitchInertia=dy*0.0034*iLook/Math.max(1,dtN)*16;
+    var iLook=(soOlha?1:0.35)*(drag.lookK||1);
+    innerYawT+=dx*0.0036*iLook;
+    innerPitchT=clamp(innerPitchT+dy*0.0026*iLook,-1.05,1.05);
+    innerYawInertia=dx*0.0036*iLook/Math.max(1,dtN)*16;
+    innerPitchInertia=dy*0.0026*iLook/Math.max(1,dtN)*16;
    }
   }else{
    if(!soOlha){
-    var ganho=1.18+immerse*0.72;
-    navTX+=dx*ganho;navTY+=dy*ganho;
+    /* fora é órbita ancorada (pan acoplado leve); mergulhando, o voo
+       livre cresce com a profundidade; só-deslocar mantém ganho cheio */
+    var ganho=soDesloca?1.3:(0.03+immerse*0.95);
+    var np=panSuave(navTX,navTY,dx*ganho,dy*ganho,soDesloca?Math.max(W,H)*1.15:ancoraRaio());
+    if(soDesloca)navRaioLivre=Math.min(Math.max(W,H)*1.15,Math.max(navRaioLivre,Math.hypot(np[0],np[1])));
+    navTX=np[0];navTY=np[1];
     var ivx=dx*ganho/dtN,ivy=dy*ganho/dtN;
     navVX=(navVX*ivx<0?ivx:navVX*0.35+ivx*0.65);
     navVY=(navVY*ivy<0?ivy:navVY*0.35+ivy*0.65);
    }
    if(!soDesloca){
-    var look=(soOlha?1:0.46)*(1-immerse*0.25);
-    yawT+=dx*0.0052*look;
-    pitchT=clamp(pitchT+dy*0.0034*look,-1.45,1.45);
-    yawInertia=dx*0.0052*look/Math.max(1,dtN)*16;
-    pitchInertia=dy*0.0034*look/Math.max(1,dtN)*16;
+    var look=(soOlha?1:0.3)*(1-immerse*0.3)*(drag.lookK||1);
+    yawT+=dx*0.0036*look;
+    pitchT=clamp(pitchT+dy*0.0026*look,-1.12,1.12);
+    yawInertia=dx*0.0036*look/Math.max(1,dtN)*16;
+    pitchInertia=dy*0.0026*look/Math.max(1,dtN)*16;
    }
   }
   ultimoUso=agoraN;
@@ -2348,7 +2403,7 @@ $('stage').addEventListener('wheel',function(e){
  var d=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);
  var dxw=e.deltaX*(e.deltaMode===1?33:1);
  ultimoUso=performance.now();
- if(e.altKey){rollT=clamp(rollT+d*0.00045,-0.85,0.85);suppressClickUntil=Date.now()+250;return}
+ if(e.altKey){rollT+=d*0.00045;suppressClickUntil=Date.now()+250;return}
  if(diveTarget===1){
   if(e.shiftKey){innerNavTX-=dxw;innerNavTY-=d}
   else{
@@ -2391,8 +2446,8 @@ document.addEventListener('keydown',function(e){
  if(k==='arrowright'||k==='d'){if(diveTarget===1)innerNavVX=-passo;else navVX=-passo}
  if(k==='arrowup'){if(diveTarget===1)innerNavVY=passo;else navVY=passo}
  if(k==='arrowdown'){if(diveTarget===1)innerNavVY=-passo;else navVY=-passo}
- if(k==='q')rollT=clamp(rollT-0.12,-0.85,0.85);
- if(k==='e')rollT=clamp(rollT+0.12,-0.85,0.85);
+ if(k==='q')rollT-=0.12;
+ if(k==='e')rollT+=0.12;
 });
 document.addEventListener('keyup',function(e){
  var k=e.key.toLowerCase();keysDown.delete(k);
@@ -2483,57 +2538,63 @@ function loop(now){
   var vel=(keysDown.has('shift')?2.4:1.35)*Math.min(50,bruto)/16;
   var kx=(keysDown.has('a')||keysDown.has('arrowleft')?vel:0)-(keysDown.has('d')||keysDown.has('arrowright')?vel:0);
   var ky=(keysDown.has('r')?vel:0)-(keysDown.has('f')?vel:0);
-  if(diveTarget===1){innerNavTX+=kx*3.4;innerNavTY+=ky*3.4;
+  if(diveTarget===1){innerNavTX+=kx*3.4;innerNavTY+=ky*3.4;innerRaioLivre=Math.max(innerRaioLivre,Math.hypot(innerNavTX,innerNavTY));
    if(keysDown.has('w'))innerZoomT=clamp(innerZoomT*Math.exp(0.012*vel),0.42,3.4);
    if(keysDown.has('s'))innerZoomT=clamp(innerZoomT*Math.exp(-0.012*vel),0.42,3.4);
-  }else{navTX+=kx*3.4;navTY+=ky*3.4;
+  }else{navTX+=kx*3.4;navTY+=ky*3.4;navRaioLivre=Math.max(navRaioLivre,Math.hypot(navTX,navTY));
    if(keysDown.has('w'))setImmerseTarget(immerseTarget+0.008*vel);
    if(keysDown.has('s'))setImmerseTarget(immerseTarget-0.008*vel);
   }
-  if(keysDown.has('q'))rollT=clamp(rollT-0.0035*vel,-0.85,0.85);
-  if(keysDown.has('e'))rollT=clamp(rollT+0.0035*vel,-0.85,0.85);
+  if(keysDown.has('q'))rollT-=0.0035*vel;
+  if(keysDown.has('e'))rollT+=0.0035*vel;
   ultimoUso=now;
  }
  if(!dragging){
-  var dec=Math.exp(-Math.min(250,bruto)/430);
-  navVX=clamp(navVX,-1.7,1.7);navVY=clamp(navVY,-1.7,1.7);
+  var dec=Math.exp(-Math.min(250,bruto)/300);
+  navVX=clamp(navVX,-0.85,0.85);navVY=clamp(navVY,-0.85,0.85);
   if(navVX||navVY){navTX+=navVX*Math.min(50,bruto);navTY+=navVY*Math.min(50,bruto);
    navVX*=dec;navVY*=dec;
    if(Math.abs(navVX)<0.008)navVX=0;if(Math.abs(navVY)<0.008)navVY=0}
-  innerNavVX=clamp(innerNavVX,-1.7,1.7);innerNavVY=clamp(innerNavVY,-1.7,1.7);
+  innerNavVX=clamp(innerNavVX,-0.85,0.85);innerNavVY=clamp(innerNavVY,-0.85,0.85);
   if(innerNavVX||innerNavVY){innerNavTX+=innerNavVX*Math.min(50,bruto);innerNavTY+=innerNavVY*Math.min(50,bruto);
    innerNavVX*=dec;innerNavVY*=dec;
    if(Math.abs(innerNavVX)<0.008)innerNavVX=0;if(Math.abs(innerNavVY)<0.008)innerNavVY=0}
   /* inércia de olhar: soltar continua o giro e assenta, sem tranco */
-  yawInertia=clamp(yawInertia,-0.035,0.035);pitchInertia=clamp(pitchInertia,-0.022,0.022);
-  yawT+=yawInertia*Math.min(50,bruto)/16;pitchT=clamp(pitchT+pitchInertia*Math.min(50,bruto)/16,-1.45,1.45);
-  innerYawInertia=clamp(innerYawInertia,-0.035,0.035);innerPitchInertia=clamp(innerPitchInertia,-0.022,0.022);
+  yawInertia=clamp(yawInertia,-0.012,0.012);pitchInertia=clamp(pitchInertia,-0.008,0.008);
+  yawT+=yawInertia*Math.min(50,bruto)/16;pitchT=clamp(pitchT+pitchInertia*Math.min(50,bruto)/16,-1.12,1.12);
+  innerYawInertia=clamp(innerYawInertia,-0.012,0.012);innerPitchInertia=clamp(innerPitchInertia,-0.008,0.008);
   innerYawT+=innerYawInertia*Math.min(50,bruto)/16;
-  innerPitchT=clamp(innerPitchT+innerPitchInertia*Math.min(50,bruto)/16,-1.35,1.35);
-  rollInertia=clamp(rollInertia,-0.02,0.02);
-  rollT=clamp(rollT+rollInertia*Math.min(50,bruto)/16,-0.85,0.85);
+  innerPitchT=clamp(innerPitchT+innerPitchInertia*Math.min(50,bruto)/16,-1.05,1.05);
+  rollInertia=clamp(rollInertia,-0.01,0.01);
+  rollT+=rollInertia*Math.min(50,bruto)/16;
   yawInertia*=dec;pitchInertia*=dec;innerYawInertia*=dec;innerPitchInertia*=dec;rollInertia*=dec;
  }
- var kNavP=reduced?1:1-Math.exp(-Math.min(250,bruto)/38);
+ var kNavP=reduced?1:1-Math.exp(-Math.min(250,bruto)/62);
  navX+=(navTX-navX)*kNavP;navY+=(navTY-navY)*kNavP;
  innerNavX+=(innerNavTX-innerNavX)*kNavP;innerNavY+=(innerNavTY-innerNavY)*kNavP;
- var kLook=reduced?1:1-Math.exp(-Math.min(250,bruto)/42);
+ var kLook=reduced?1:1-Math.exp(-Math.min(250,bruto)/58);
  yaw+=(yawT-yaw)*kLook;pitch+=(pitchT-pitch)*kLook;
  innerYaw+=(innerYawT-innerYaw)*kLook;innerPitch+=(innerPitchT-innerPitch)*kLook;
  roll+=(rollT-roll)*kLook;
  innerZoom+=(innerZoomT-innerZoom)*(reduced?1:1-Math.exp(-Math.min(250,bruto)/90));
  /* fronteira elástica só muito longe (3,2× a tela): resiste e volta
     como borracha, nunca parede seca; ◎/0/dois toques recentram */
- var navMax=Math.max(W,H)*3.2,navD=Math.hypot(navTX,navTY);
+ /* fronteira elástica cedo (antes 3,2× a tela = assunto já sumido):
+    além do raio de âncora a borracha puxa de volta, mais forte quanto
+    mais longe; sem arrastar, magnetismo leve traz o assunto de volta
+    ao enquadramento seguro sem brigar com a mão nem apagar o voo */
+ var navMax=Math.max(ancoraRaio()*1.18,navRaioLivre),navD=Math.hypot(navTX,navTY);
  if(navD>navMax){var excesso=(navD-navMax)/navD;
-  navTX-=navTX*excesso*0.06;navTY-=navTY*excesso*0.06;navVX*=0.92;navVY*=0.92}
- var inMax=Math.max(W,H)*3.2,inD=Math.hypot(innerNavTX,innerNavTY);
+  navTX-=navTX*excesso*(dragging?0.08:0.16);navTY-=navTY*excesso*(dragging?0.08:0.16);
+  navVX*=0.9;navVY*=0.9}
+ var inMax=Math.max(ancoraInnerRaio()*1.18,innerRaioLivre),inD=Math.hypot(innerNavTX,innerNavTY);
  if(inD>inMax){var excesso2=(inD-inMax)/inD;
-  innerNavTX-=innerNavTX*excesso2*0.06;innerNavTY-=innerNavTY*excesso2*0.06;
-  innerNavVX*=0.92;innerNavVY*=0.92}
+  innerNavTX-=innerNavTX*excesso2*(dragging?0.08:0.16);
+  innerNavTY-=innerNavTY*excesso2*(dragging?0.08:0.16);
+  innerNavVX*=0.9;innerNavVY*=0.9}
  document.body.classList.toggle('displaced',
   Math.hypot(navTX,navTY)>60||Math.hypot(innerNavTX,innerNavTY)>60||
-  Math.abs(rollT)>0.08||innerZoomT>1.25||innerZoomT<0.8);
+  Math.abs(((rollT+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI)>0.08||innerZoomT>1.25||innerZoomT<0.8);
  stepGrab(bruto);
  try{draw(now)}catch(err){/* desenho nunca mata o loop: voltar sempre vive */}
  requestAnimationFrame(loop);
