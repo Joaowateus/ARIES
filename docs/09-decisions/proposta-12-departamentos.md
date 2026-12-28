@@ -253,3 +253,20 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Agente**: o que já existia, `carta-agente-detectores-marketing` (núcleo 02), sem carta nova.
 - **Carta herdada** `carta-dep-demanda`: não mudou.
 - **Sem migração.**
+
+## 12. PR 5: Departamento 05 · Comercial e Vendas, com a ramificação CRM (28/12)
+
+- **Indicador principal** continua `conversao_lead_venda`.
+- **Indicador novo no dicionário**: `perdas_com_motivo` (PCT, maior é melhor), a entrega do motor 06 da USE ("venda ou perda com motivo"). É o total de leads perdidos no período com motivo registrado ÷ leads perdidos. "Sem motivo" não conta como motivo.
+- **Comercial** (`lib/cerebroComercial.ts`), só leitura. Nos últimos 30 dias, mostra:
+  - o funil por etapa, da mesma fonte do Funil (`conversaoPorEtapa`);
+  - o gargalo: a menor conversão entre as etapas com pelo menos 5 leads;
+  - vendas, perdas com e sem motivo e os 5 motivos mais comuns.
+- **Ramificação CRM**: indicador próprio, leads parados agora além do tempo da etapa, aberto por etapa e por vendedor. A regra de questionar só dentro do Comercial (CRM ↔ Comercial) continua no servidor.
+- **Sem R$ e sem nome de cliente**, para o dono e para o agente.
+  - Dono: `GET /pro-labore/cerebro/comercial`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/comercial/funil?usuarioId=`.
+- **Agentes**: os que já existem. No Comercial, o Assistente Comercial e o Copiloto Comercial; no CRM, os Detectores. Sem carta nova.
+- **Estrutura**: o 05 ganha a entidade "Perdas sem motivo (30 dias)".
+- **Cartas herdadas** `carta-dep-comercial` e `carta-dep-crm`: não mudaram.
+- **Sem migração.**
