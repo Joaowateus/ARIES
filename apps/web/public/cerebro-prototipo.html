@@ -46,7 +46,7 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
 .elab .nm{display:block;font-size:13.5px;font-weight:500;line-height:1.15;
  text-shadow:0 1px 16px rgba(0,0,0,.95)}
 .elab:hover .nm,.elab.sel .nm{color:var(--gold2)}
-#cycle{position:absolute;left:0;right:0;z-index:20;text-align:center;
+#cycle{position:absolute;left:50%;transform:translateX(-50%);width:min(92vw,920px);z-index:20;text-align:center;overflow-wrap:anywhere;
  bottom:calc(26px + var(--safe-b));padding:0 16px;pointer-events:none;
  font-size:13.5px;color:var(--ink2);text-shadow:0 1px 16px rgba(0,0,0,.95)}
 #cycle b{color:var(--ink);font-weight:600}
@@ -115,7 +115,7 @@ body.tracing #labels,body.tracing #entLabels{opacity:.28}
 #info.micro{width:min(400px,calc(100vw - 28px));max-height:min(38dvh,340px)}
 #info.micro #infoSteps{display:none}
 #info.expanded{width:min(520px,calc(100vw - 28px));max-height:min(62dvh,560px)}
-body.inside #backBtn{display:block;animation:backIn .5s ease}
+body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ease}
 @keyframes backIn{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){
  #info{bottom:calc(72px + var(--safe-b));padding:13px 14px 11px}
@@ -289,13 +289,13 @@ var immerse=0,immerseTarget=0,immerseSpeed=0;
 /* manipulação JARVIS (ordem João 28/12): pegar a micro-informação na mão.
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
    focused = última entidade focada (pinça nela expande o detalhe). */
-var grab=null,focused=null,detailExpanded=false,lastTap=null;
+var grab=null,focused=null,detailExpanded=false,lastTap=null,traceRecenter=false;
 window.__cerebro={get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
  get yaw(){return yaw},get pitch(){return pitch},
  get innerYaw(){return innerYaw},get selEnt(){return selEnt},
- get tracing(){return !!trace},get detailExpanded(){return detailExpanded},
+ get tracing(){return !!trace},get traceRecenter(){return traceRecenter},get detailExpanded(){return detailExpanded},
  get grab(){return grab?{scope:grab.scope,kind:grab.kind,id:grab.id,
   ent:grab.ent,dept:grab.dept,label:grab.label,dx:Math.round(grab.dx),
   dy:Math.round(grab.dy),state:grab.state,expanded:!!grab.expanded,
@@ -1414,7 +1414,7 @@ function drawTraceRoute(pts,elapsed,alpha){
  /* pacote correndo a rota inteira, em loop */
  if(!reduced&&pts.length>1){
   var total=(pts.length-1)*hop+700;
-  var ph=((elapsed%(total+900))/total);
+  var ph=clamp((elapsed%(total+900))/total,0,0.999);
   if(ph<1){
    var seg=Math.min(pts.length-2,Math.floor(ph*(pts.length-1)));
    var lt=ph*(pts.length-1)-seg;
@@ -1449,11 +1449,16 @@ function drawTraceRoute(pts,elapsed,alpha){
 function drawTrace(now,c,t){
  if(!trace)return;
  var got=tracePoints(c,t);
+ got.pts=got.pts.filter(function(pt){return pt&&isFinite(pt.x)&&isFinite(pt.y)});
+ if(got.branch)got.branch=got.branch.filter(function(pt){return pt&&isFinite(pt.x)&&isFinite(pt.y)});
  if(!got||got.pts.length<2)return;
  ctx.fillStyle='rgba(5,5,6,0.44)';
  ctx.fillRect(0,0,W,H);
- var elapsed=now-trace.start;
- if(got.branch)drawTraceRoute(got.branch,Math.max(0,elapsed-900),0.55);
+ /* rAF timestamp pode ser anterior ao clique que abriu o caminho:
+    elapsed negativo gerava seg=-1, exceção matava o loop e voltar
+    só com reload (bug notebook 28/12) */
+ var elapsed=Math.max(0,now-trace.start);
+ if(got.branch&&got.branch.length>1)drawTraceRoute(got.branch,Math.max(0,elapsed-900),0.55);
  drawTraceRoute(got.pts,elapsed,1);
 }
 
@@ -1512,13 +1517,13 @@ function grabTargetAt(x,y,d){
   var inn=INNER[focus];
   if(d&&d.elab){var ei=+d.elab.dataset.ent;
    return{scope:'in',kind:'entity',id:inn.ents[ei].id,ent:ei,dept:focus}}
-  best=-1;bestD=48;
+  best=-1;bestD=30;
   lastEntPos.forEach(function(pp,ei2){
    var dd=Math.hypot(pp.x-x,pp.y-y);
    if(dd<bestD){bestD=dd;best=ei2}});
   if(best>=0)return{scope:'in',kind:'entity',id:inn.ents[best].id,
    ent:best,dept:focus};
-  var hit=nearestDot(x,y,inn.proj,inn.dots.length,36);
+  var hit=nearestDot(x,y,inn.proj,inn.dots.length,24);
   if(hit<0)return null;
   var n=inn.dots[hit];
   return{scope:'in',kind:n.kind==='core'?'core':'memory',id:hit,
@@ -1528,12 +1533,12 @@ function grabTargetAt(x,y,d){
  if(d&&d.lab&&d.lab.dataset.dept!==undefined){
   var di=+d.lab.dataset.dept;
   return{scope:'out',kind:'dept',id:-1,ent:-1,dept:di}}
- best=-1;bestD=40;
+ best=-1;bestD=28;
  lastDeptPos.forEach(function(pp,di2){
   var dd=Math.hypot(pp.x-x,pp.y-y);
   if(dd<bestD){bestD=dd;best=di2}});
  if(best>=0)return{scope:'out',kind:'dept',id:-1,ent:-1,dept:best};
- var hit2=nearestDot(x,y,PROJ,NEURONS.length,36);
+ var hit2=nearestDot(x,y,PROJ,NEURONS.length,24);
  if(hit2<0)return null;
  var n2=NEURONS[hit2],dept=dotDept(n2);
  return{scope:'out',kind:n2.kind==='entity'?'entity':
@@ -1614,6 +1619,8 @@ function startGrab(target,x,y){
 }
 function releaseGrab(){
  if(!grab||grab.state!=='held')return;
+ var fromEl=$('infoFrom');
+ if(fromEl)fromEl.textContent=fromEl.textContent.replace(/\s*·\s*na mão\s*$/,'');
  if(reduced){grab=null;return}
  grab.state='spring';
  grab.vx=clamp(grab.vx,-1.1,1.1);grab.vy=clamp(grab.vy,-1.1,1.1);
@@ -1914,15 +1921,22 @@ function enterDept(i,fromX,fromY){
  $('headPath').textContent=DEPTS[i].nome;
  $('headName').textContent=DEPTS[i].nome;
  $('headSub').textContent=DEPTS[i].sub;
+ document.body.classList.remove('exiting');
  document.body.classList.add('inside');
  buildEntLabels();setCycle();
  if(reduced){dive=1;diveRaw=1}
 }
 function exitDept(){
+ /* voltar de verdade (bug notebook 28/12): além de diveTarget=0, a câmera
+    interna/externa de perfil recentra durante a saída — sem isso o CRM
+    torcido (coluna vertical) persistia e só reload recuperava */
  diveTarget=0;selEnt=-1;grab=null;focused=null;detailExpanded=false;closeInfo();
  document.body.classList.remove('inside');
+ document.body.classList.add('exiting');
+ innerVel=0;
  setCycle();updateDeptStatus();
- if(reduced){dive=0;diveRaw=0;focus=-1;buildEntLabels()}
+ if(reduced){dive=0;diveRaw=0;focus=-1;innerYaw=0;innerPitch=0.38;pitch=0.62;
+  document.body.classList.remove('exiting');buildEntLabels()}
 }
 function exitImmerse(){immerseTarget=0}
 $('backBtn').addEventListener('click',function(){
@@ -1939,6 +1953,9 @@ function triggerHold(x,y,d){
 }
 /* dois toques na entidade: foca e acende o caminho numerado */
 function focusAt(x,y,d){
+ /* caminho numerado legível: câmera interna sai do perfil (coluna
+    vertical ilegível no notebook) e recentra suavemente no loop */
+ if(diveTarget===1){traceRecenter=true;innerVel=0}
  var target=grabTargetAt(x,y,d);
  if(target){
   target.label=grabLabel(target);
@@ -2062,7 +2079,7 @@ $('stage').addEventListener('pointermove',function(e){
   if(diveTarget===1){
    innerVel=dx*0.000012;
    innerYaw+=dx*0.005;
-   innerPitch=clamp(innerPitch+dy*0.003,0.08,1.2);
+   innerPitch=clamp(innerPitch+dy*0.003,0.08,0.85);
   }else{
    yawVel=dx*0.000012;
    yaw+=dx*0.005;
@@ -2095,8 +2112,8 @@ function endPointer(e){
      focusAt(e.clientX,e.clientY,drag)}
    }else{
     var inn=INNER[focus];
-    var hit=nearestDot(e.clientX,e.clientY,inn.proj,inn.dots.length,30);
-    var entHit=-1,entD=48;
+    var hit=nearestDot(e.clientX,e.clientY,inn.proj,inn.dots.length,24);
+    var entHit=-1,entD=34;
     lastEntPos.forEach(function(pp,ei){
      var dd=Math.hypot(pp.x-e.clientX,pp.y-e.clientY);
      if(dd<entD){entD=dd;entHit=ei}});
@@ -2120,7 +2137,7 @@ function endPointer(e){
     if(best>=0&&bestD<30&&immerse<0.4){enterDept(best,e.clientX,e.clientY)}
     else{
      var dblOut=isDoubleTap(e.clientX,e.clientY);
-     var hit2=nearestDot(e.clientX,e.clientY,PROJ,NEURONS.length,28);
+     var hit2=nearestDot(e.clientX,e.clientY,PROJ,NEURONS.length,22);
      if(dblOut&&hit2>=0)focusAt(e.clientX,e.clientY,drag);
      else if(hit2>=0){ripple(e.clientX,e.clientY);selectOuterDot(hit2)}
      else if(dblOut)unfocus();
@@ -2158,9 +2175,9 @@ $('stage').addEventListener('wheel',function(e){
  suppressClickUntil=Date.now()+250;
 },{passive:false});
 document.addEventListener('keydown',function(e){
- if(e.key==='Escape'){if(trace||selDot||focused)unfocus();
-  else if(diveTarget===0&&immerseTarget>0.02)exitImmerse();
-  else if(diveTarget===1)exitDept()}
+ if(e.key==='Escape'){if(diveTarget===1||diveRaw>0.02)exitDept();
+  else if(immerseTarget>0.02)exitImmerse();
+  else if(trace||selDot||focused)unfocus()}
  if(e.key==='+'||e.key==='=')setImmerseTarget(immerseTarget+0.18);
  if(e.key==='-'||e.key==='_')setImmerseTarget(immerseTarget-0.18);
  if(e.key==='ArrowLeft'){if(diveTarget===1)innerYaw-=0.18;else yaw-=0.18}
@@ -2198,7 +2215,9 @@ function loop(now){
                             :Math.max(diveTarget,diveRaw-step);
   dive=easeDive(diveRaw);
   if(diveRaw===0&&diveTarget===0&&focus>=0){
-   focus=-1;buildEntLabels();setCycle();
+   focus=-1;innerYaw=0;innerPitch=0.38;pitch=0.62;traceRecenter=false;
+   document.body.classList.remove('exiting');
+   buildEntLabels();setCycle();
   }
  }
  /* imersão persegue o gesto com física suave em tempo real —
@@ -2209,6 +2228,18 @@ function loop(now){
  if(Math.abs(immerseTarget-immerse)<0.0015)immerse=immerseTarget;
  immerseSpeed=bruto>0?Math.abs(immerse-imAntes)/bruto:0;
  document.body.classList.toggle('immersed',immerse>0.04||immerseTarget>0.04);
+ /* recentrar câmera: na saída do departamento e ao focar caminho,
+    innerYaw volta ao múltiplo de 2π mais perto e os pitches ao padrão,
+    em tempo real — voltar nunca depende de reload */
+ if((diveTarget===0&&diveRaw>0)||traceRecenter){
+  var kCam=reduced?1:1-Math.exp(-Math.min(250,bruto)/220);
+  var yawAlvo=Math.round(innerYaw/(Math.PI*2))*Math.PI*2;
+  innerYaw+=(yawAlvo-innerYaw)*kCam;
+  innerPitch+=(0.38-innerPitch)*kCam;
+  if(diveTarget===0)pitch+=(0.62-pitch)*kCam;
+  if(Math.abs(yawAlvo-innerYaw)<0.01&&Math.abs(innerPitch-0.38)<0.01){
+   innerYaw=yawAlvo;innerPitch=0.38;traceRecenter=false}
+ }
  if(!dragging&&!reduced){
   if(diveTarget===1){
    innerYaw+=innerVel*dt;
@@ -2226,7 +2257,7 @@ function loop(now){
   setCycle();updateDeptStatus();
  }
  stepGrab(bruto);
- draw(now);
+ try{draw(now)}catch(err){/* desenho nunca mata o loop: voltar sempre vive */}
  requestAnimationFrame(loop);
 }
 window.addEventListener('resize',resize);
