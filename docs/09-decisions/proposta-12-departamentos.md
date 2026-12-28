@@ -315,3 +315,25 @@ Diferenças do PR 1 em relação ao texto acima:
   - Entidades novas do 07: Entregas atrasadas, Documentação atrasada, Vendas com registro incompleto (90 dias) e Vendas aguardando confirmação.
   - Rotinas segue em construção: a tabela de rotinas é de outro módulo, ligado à empresa.
 - **Sem migração.**
+
+## 15. PR 8: Departamento 08 · Financeiro e Controladoria (28/12)
+
+- **Limite declarado**: o motor 08 da USE (m03, "essa venda dá dinheiro?") pede a contribuição por venda, e ela **não é medida**. A moto do estoque não guarda o custo de compra, a mesma cobertura que o Dinheiro mínimo já declara (`dinheiroMinimoRegras`: "margem = null"). Sem fonte, não há chute.
+  - O indicador do 08 segue `custo_por_venda`, o que ficou no PR 1.
+  - A margem aparece na leitura e na estrutura como limite: "Custo da moto (margem)", em construção.
+- **Métrica nova**: `vendas_com_comissao_definida` (PCT, maior é melhor). São as vendas confirmadas do período com vendedor e comissão registrados ÷ vendas confirmadas do período.
+- **Controladoria** (`lib/cerebroControladoria.ts`), só leitura. Mostra:
+  - o custo por venda;
+  - a comissão definida, com quantas vendas estão sem vendedor e quantas sem comissão;
+  - as comissões a pagar: quantas, a mais antiga e as com mais de 30 dias;
+  - as divergências entre Vendas e Financeiro;
+  - os lançamentos dos últimos 30 dias por categoria, sem os cancelados;
+  - a fonte do gasto de anúncio do mês: Tráfego, digitado ou nenhuma;
+  - os próximos passos, começando pelo que trava pagamento.
+- **P1**: o dono vê os valores em R$. Para o agente, todo valor em R$ sai nulo, também na estrutura; ele vê só contagens e se está medido.
+  - Dono: `GET /pro-labore/cerebro/controladoria`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/financeiro/controladoria?usuarioId=`.
+- **Agente novo**: `carta-agente-controladoria`, acima de `carta-dep-dinheiro`. Ele lê e cobra; não paga, não lança e não muda valor.
+- **Carta herdada** `carta-dep-dinheiro`: não mudou.
+- **Estrutura**: o 08 ganha as entidades "Comissões a pagar", "Divergências Vendas × Financeiro" e "Custo da moto (margem)", esta sem fonte.
+- **Sem migração.**

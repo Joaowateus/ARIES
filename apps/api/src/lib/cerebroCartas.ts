@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-controladoria', tipo: 'AGENTE', nome: 'Controladoria', nucleo: '05', acima: 'carta-dep-dinheiro',
+    missao: 'Conferir que cada venda fecha na conta: comissão definida, pagamento que bate com as vendas e gasto registrado.',
+    visao: 'Nenhuma comissão paga sem conferência e nenhuma venda sem comissão definida.',
+    valores: ['Lê e cobra; não paga, não muda valor nem lança nada: isso é só do João.', 'Nunca vê valor em R$: só contagens e se está medido.', 'Margem só com custo real da moto; sem fonte, não chuta.', 'Executado pelo Ultron e pelo Claude pela rota de serviço do financeiro.'],
+    objetivo: 'Proteger a contribuição por venda.', medidoPor: 'Custo por venda (dicionário: custo_por_venda); vendas com comissão definida; divergências entre Vendas e Financeiro' },
   { chave: 'carta-agente-retencao', tipo: 'AGENTE', nome: 'Retenção (pós-venda)', nucleo: '04', acima: 'carta-dep-experiencia',
     missao: 'Acompanhar o cliente depois da venda: cobrar o pós-venda atrasado e lembrar a revisão que chega, para ele voltar e indicar.',
     visao: 'Nenhum contato do pós-venda atrasado e todo cliente lembrado na revisão.',

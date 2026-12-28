@@ -163,6 +163,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('pos_venda_em_dia', 7, 'Pós-venda em dia', 'Quantos contatos do pós-venda foram feitos no prazo', 'Contatos do pós-venda (entrega, documentação e revisão) com prazo no período feitos até 1 dia depois do prazo ÷ contatos do pós-venda com prazo no período (sem os cancelados)', 'CRM e Atividades', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
   // Indicador do 07 Operações e Processos (motor 07 da USE: cumprimos o que prometemos?).
   f('entregas_no_prazo_sem_pendencia', 7, 'Entregas no prazo sem pendência', 'Quantas entregas devidas no período foram feitas no prazo e com o registro da venda completo', 'Vendas com a entrega devida no período (contato de entrega do pós-venda) feita até 1 dia depois do prazo e com placa, modelo e cidade registrados ÷ vendas com a entrega devida no período (sem as canceladas)', 'CRM e Vendas', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
+  // Controle do 08 Financeiro e Controladoria: a comissão de cada venda é definida antes de pagar.
+  f('vendas_com_comissao_definida', 7, 'Vendas com comissão definida', 'Quantas vendas confirmadas do período têm vendedor e comissão definidos', 'Vendas confirmadas do período com vendedor e valor de comissão registrados ÷ vendas confirmadas do período', 'Vendas', 'PCT', 'MAIOR', false, RESP_DONO, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -219,6 +221,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  vendas_com_comissao_definida: ['comissão definida', 'venda sem comissão', 'comissão em branco'],
   entregas_no_prazo_sem_pendencia: ['entregas no prazo', 'entrega sem pendência', 'entrega atrasada', 'pendência da venda'],
   vendas_indicacao_recompra: ['vendas por indicação', 'recompra', 'indicação e recompra', 'cliente que volta'],
   pos_venda_em_dia: ['pós-venda em dia', 'pos venda', 'pós-venda atrasado'],
@@ -995,6 +998,10 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
       ) x`)
     const n = num(r.n)
     return { valor: pct(num(r.ok), n), amostra: n, detalhe: { devidas: n, noPrazo: num(r.prazo), registroCompleto: num(r.completo), noPrazoSemPendencia: num(r.ok) } }
+  },
+  async vendas_com_comissao_definida(e, p) {
+    const [r] = await q<{ n: bigint; semVend: bigint; semCom: bigint; ok: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE v."vendedorId" IS NULL) "semVend", count(*) FILTER (WHERE v."valorComissao" IS NULL) "semCom", count(*) FILTER (WHERE v."vendedorId" IS NOT NULL AND v."valorComissao" IS NOT NULL) ok FROM pro_labore_vendas v WHERE v."usuarioId" = ${e.usuarioId} AND v.situacao = 'CONFIRMADA' AND v.data >= ${dataDia(p.inicio)} AND v.data < ${dataDia(maisDias(p.fim, 1))}${vend(e, Prisma.sql`v."vendedorId"`)}${sus(e, Prisma.sql`v.id`, 'pro_labore_vendas')}`)
+    return { valor: pct(num(r.ok), num(r.n)), amostra: num(r.n), detalhe: { semVendedor: num(r.semVend), semComissao: num(r.semCom) } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)

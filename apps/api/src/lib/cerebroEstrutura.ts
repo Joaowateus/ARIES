@@ -90,6 +90,8 @@ const c = {
   registroIncompleto90: (u: string, a: Date) => prisma.venda.count({ where: { usuarioId: u, situacao: 'CONFIRMADA', data: { gte: desde(a, 90) }, OR: [{ placa: null }, { placa: '' }, { modelo: null }, { modelo: '' }, { cidade: null }, { cidade: '' }] } }),
   aguardandoConfirmacao: (u: string) => prisma.venda.count({ where: { usuarioId: u, situacao: 'AGUARDANDO_CONFIRMACAO' } }),
   lancamentos: (u: string) => prisma.lancamentoFinanceiro.count({ where: { usuarioId: u } }),
+  comissoesAPagar: (u: string) => prisma.venda.count({ where: { usuarioId: u, situacao: 'CONFIRMADA', valorComissao: { gt: 0 }, pagamentoComissaoId: null } }),
+  divergenciasFinanceiro: async (u: string, a: Date) => Number((await calcular('divergencias_vendas_financeiro', { usuarioId: u, papel: 'DONO' }, periodoDe(a), a)).valor ?? 0),
   comissoes: (u: string) => prisma.pagamentoComissao.count({ where: { usuarioId: u } }),
   vendedores: (u: string) => prisma.vendedor.count({ where: { usuarioId: u, ativo: true } }),
   metasPessoa: (u: string) => prisma.homeConfigPessoa.count({ where: { usuarioId: u } }),
@@ -157,7 +159,8 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     motores: ['m03-economia'], receitaPrevisivel: false, dono: 'João',
     indicador: { tipo: 'METRICA', rotulo: 'Custo por venda', metrica: 'custo_por_venda' },
     fronteira: 'Define o limite (margem, custo máximo por cliente), o cálculo e o pagamento de comissão, os bancos e a receita de financiamento.',
-    entidades: [e('Lançamentos financeiros', c.lancamentos), e('Comissões pagas', c.comissoes), e('Vendas', c.vendas)],
+    // Margem por venda (motor 03) não tem fonte: a moto do estoque não guarda o custo de compra (dinheiroMinimoRegras).
+    entidades: [e('Lançamentos financeiros', c.lancamentos), e('Comissões pagas', c.comissoes), e('Vendas', c.vendas), e('Comissões a pagar', c.comissoesAPagar), e('Divergências Vendas × Financeiro', c.divergenciasFinanceiro), e('Custo da moto (margem)')],
     ramificacoes: [] },
   { numero: '09', chave: 'pessoas', nome: 'Pessoas', carta: 'carta-dep-equipe', herdada: true,
     motores: ['m09-gestao'], receitaPrevisivel: false, dono: 'João',
