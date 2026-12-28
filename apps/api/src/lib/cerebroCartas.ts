@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-ofertas', tipo: 'AGENTE', nome: 'Ofertas (vitrine)', nucleo: '03', acima: 'carta-dep-oferta',
+    missao: 'Deixar cada moto à venda pronta para a oferta e cobrar a proposta vencida ou sem validade.',
+    visao: 'Toda moto com preço, foto e vídeo, nenhuma parada sem oferta nova e nenhuma proposta vencida chegando ao cliente.',
+    valores: ['Lê e cobra; não muda preço nem condição: isso é só do João.', 'Nunca vê valor em R$: só se a moto tem preço ou não.', 'Executado pelo Ultron e pelo Claude pela rota de serviço da vitrine.'],
+    objetivo: 'Subir o aceite das propostas.', medidoPor: 'Aceite das propostas (dicionário: aceite_propostas); motos paradas; propostas vencidas sem resposta' },
   { chave: 'carta-agente-laboratorio', tipo: 'AGENTE', nome: 'Laboratório (P&D)', nucleo: '03', acima: 'carta-dep-pd',
     missao: 'Acompanhar todo experimento e toda melhoria aplicada até o resultado medido, e cobrar o que falta.',
     visao: 'Nenhum experimento vencido sem decisão e nenhuma melhoria aplicada sem métrica de efeito.',

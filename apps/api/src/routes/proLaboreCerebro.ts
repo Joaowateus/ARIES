@@ -21,6 +21,7 @@ import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria
 import { pulsoDosNervos } from '../lib/cerebroNervos'
 import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
+import { lerVitrine } from '../lib/cerebroOfertas'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -262,6 +263,11 @@ router.get('/cerebro/estrutura', ...baseSessao, async (req: Request, res: Respon
 router.get('/cerebro/pd', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerLaboratorio(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 03 · Ofertas (28/12): a vitrine com o estoque e as propostas, sem valor em R$ (só o dono).
+router.get('/cerebro/ofertas', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerVitrine(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

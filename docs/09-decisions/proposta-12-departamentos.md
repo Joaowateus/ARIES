@@ -224,3 +224,17 @@ Diferenças do PR 1 em relação ao texto acima:
   - Agente: `GET /pro-labore/fila-pensamento/servico/pd/laboratorio?usuarioId=`, com o texto mascarado (P1).
 - **Estrutura**: o 02 passa a medir pelo dicionário, com as entidades "Experimentos rodando", "Melhorias esperando medição" e "Melhorias sem métrica de efeito".
 - **Sem migração.**
+
+## 10. PR 3: Departamento 03 · Produtos, Serviços e Ofertas (28/12)
+
+- **Indicador no dicionário**: `aceite_propostas` (PCT, maior é melhor), o "aceite por oferta" do motor 04 da USE. É calculado como propostas registradas no período com resultado Aceita ÷ propostas registradas no período, e passa a ser o indicador principal do 03 no lugar de "dias em estoque".
+  - O texto "falta medir" do motor 04 na USE não foi mexido: as 39 fichas da USE ficam intactas.
+- **Agente** `carta-agente-ofertas` (Ofertas, vitrine), ligado ao 03. Lê e cobra; não muda preço nem condição, que são só do João.
+- **Vitrine** (`lib/cerebroOfertas.ts`), só leitura:
+  - o que mostra: motos à venda (dias no estoque, se tem preço, fotos e vídeo, envios pelo WhatsApp) e propostas dos últimos 30 dias (aceitas, recusadas, sem resposta, abertas, vencidas e sem validade), com os próximos passos;
+  - o que nunca mostra: valor em R$, nem para o dono nesta vista, e nome de cliente.
+  - Dono: `GET /pro-labore/cerebro/ofertas`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/ofertas/vitrine?usuarioId=`.
+- **Estrutura**: o 03 ganha as entidades motos à venda, paradas há mais de 60 dias, sem foto, propostas vencidas sem resposta e propostas abertas sem validade.
+- **Carta herdada** `carta-dep-oferta`: não mudou (decisão 3 do João).
+- **Sem migração.**
