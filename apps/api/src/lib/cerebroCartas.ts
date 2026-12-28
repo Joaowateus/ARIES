@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-laboratorio', tipo: 'AGENTE', nome: 'Laboratório (P&D)', nucleo: '03', acima: 'carta-dep-pd',
+    missao: 'Acompanhar todo experimento e toda melhoria aplicada até o resultado medido, e cobrar o que falta.',
+    visao: 'Nenhum experimento vencido sem decisão e nenhuma melhoria aplicada sem métrica de efeito.',
+    valores: ['Lê e cobra; não decide nem muda dado: distribuir ou reverter é do dono.', 'Executado pelo Ultron e pelo Claude pela rota de serviço do laboratório.'],
+    objetivo: 'Experimentos com resultado medido todo mês.', medidoPor: 'Experimentos com resultado (30 dias); experimentos vencidos sem decisão; melhorias sem métrica de efeito' },
   { chave: 'carta-agente-ultron', tipo: 'AGENTE', nome: 'Ultron', nucleo: '01', acima: depChave('CEREBRO'),
     missao: 'Executar no sistema, vigiar erro e explicar as melhorias ao João.',
     visao: 'Toda melhoria chega ao João explicada, com número e com o cálculo de se compensou.',
@@ -103,10 +108,10 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
     valores: ['A meta nasce da conta com a conversão real, nunca de desejo.', 'Decisão estratégica vira registro com métrica e data de revisão.', 'Mercado e concorrência entram com fonte e data.'],
     objetivo: 'Bater a Big Meta do mês.', medidoPor: 'Big Meta do mês atingida (%); depois, vendas dentro do cliente ideal (%), quando o cliente ideal estiver escrito' },
   { chave: 'carta-dep-pd', tipo: 'DEPARTAMENTO', nome: 'Departamento 02 · Pesquisa e Desenvolvimento', nucleo: '03', acima: null,
-    missao: 'Testar na loja o que os outros departamentos propõem e devolver o resultado medido.',
-    visao: 'Toda melhoria nova entra por experimento com antes e depois.',
-    valores: ['Sem antes e depois medidos, não é resultado.'],
-    objetivo: 'Concluir experimentos com resultado medido.', medidoPor: 'Experimentos concluídos com resultado nos últimos 30 dias' },
+    missao: 'Testar na loja o que os departamentos propõem e devolver o resultado medido, para que só o que funciona vire padrão.',
+    visao: 'Toda melhoria entra com hipótese e métrica, roda num grupo ou numa janela de 30 dias, e termina com resultado: distribuir, reverter ou não repetir.',
+    valores: ['Sem antes e depois medidos, não é resultado.', 'Hipótese sem métrica não entra no laboratório.', 'Experimento vencido sem decisão é cobrado no mesmo dia.', 'Quem decide distribuir ou reverter é o dono, no núcleo de origem.'],
+    objetivo: 'Aumentar os experimentos com resultado medido e zerar as melhorias aplicadas sem métrica de efeito.', medidoPor: 'Experimentos com resultado nos últimos 30 dias (dicionário: experimentos_com_resultado); melhorias aplicadas sem métrica de efeito' },
   { chave: 'carta-dep-experiencia', tipo: 'DEPARTAMENTO', nome: 'Departamento 06 · Experiência, Atendimento e Retenção', nucleo: '04', acima: null,
     missao: 'Cuidar do cliente depois da venda para ele voltar e indicar.',
     visao: 'Cliente que comprou volta, indica e fala bem da loja.',

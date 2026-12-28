@@ -27,7 +27,7 @@ export type Melhor = 'MAIOR' | 'MENOR' | 'NEUTRO'
 export type Papel = 'DONO' | 'SUPERVISOR' | 'SDR' | 'VENDEDOR' | 'SOCIAL_MEDIA' | 'TRAFEGO' | 'FINANCEIRO'
 export interface Ficha {
   chave: string
-  lote: 1 | 2 | 3 | 4 | 5 | 6
+  lote: 1 | 2 | 3 | 4 | 5 | 6 | 7
   // PDF 04: ponto de extensão (a fonte ainda não existe no sistema); a tela mostra o aviso.
   naoDefinido?: string
   nome: string
@@ -63,7 +63,7 @@ const JAN = 'Dia, semana, mês ou período escolhido'
 // O PDF não define o responsável de cada métrica: valores iniciais, ajustáveis pelo dono (nova versão da ficha).
 const RESP_COM = 'Supervisor comercial', RESP_DONO = 'Dono', RESP_SDR = 'SDR', RESP_VEND = 'Vendedor'
 
-const f = (chave: string, lote: 1 | 2 | 3 | 4 | 5 | 6, nome: string, definicao: string, formula: string, fonte: string, unidade: Unidade, melhor: Melhor, aditiva: boolean, responsavel: string, quemVe: Papel[], extra: Partial<Ficha> = {}): Ficha =>
+const f = (chave: string, lote: 1 | 2 | 3 | 4 | 5 | 6 | 7, nome: string, definicao: string, formula: string, fonte: string, unidade: Unidade, melhor: Melhor, aditiva: boolean, responsavel: string, quemVe: Papel[], extra: Partial<Ficha> = {}): Ficha =>
   ({ chave, lote, nome, definicao, formula, fonte, janela: JAN, comparacao: COMP, unidade, melhor, aditiva, responsavel, quemVe, ...extra })
 
 export const FICHAS_PADRAO: Ficha[] = [
@@ -149,6 +149,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('ocorrencias_abertas', 6, 'Ocorrências abertas', 'Ocorrências da equipe ainda não resolvidas', 'Ocorrências fora de Resolvida e Encerrada, agora (o detalhe traz a mediana de dias até resolver nos últimos 90 dias)', 'Ocorrências', 'QTD', 'MENOR', false, RESP_COM, GESTAO, { retrato: true, janela: 'Agora' }),
   f('decisoes_daily_pendentes', 6, 'Decisões do Daily vencidas', 'Decisões do Daily com prazo vencido e atividades ainda não feitas', 'Decisões com prazo já passado e alguma atividade ligada pendente (ou nenhuma atividade criada), agora', 'Daily', 'QTD', 'MENOR', false, RESP_COM, GESTAO, { retrato: true, janela: 'Agora' }),
   f('perguntas_sem_resposta', 6, 'Perguntas sem resposta', 'Perguntas ao ARIES que a Central não soube responder', 'Perguntas do Pergunte ao ARIES (tela e WhatsApp) respondidas com "não sei" no período', 'Central de Conhecimento', 'QTD', 'MENOR', true, RESP_DONO, GESTAO),
+  // Sétimo lote — estrutura dos 12 departamentos (28/12/2026): o indicador do 02 Pesquisa e Desenvolvimento.
+  f('experimentos_com_resultado', 7, 'Experimentos com resultado', 'Melhorias testadas que terminaram com resultado medido', 'Experimentos dos núcleos concluídos no período (decisão de distribuir ou reverter) + melhorias aplicadas com o efeito medido aos 30 dias no período', 'Cérebro (experimentos e consensos)', 'QTD', 'MAIOR', true, RESP_DONO, GESTAO),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -204,6 +206,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   ocorrencias_abertas: ['ocorrencias', 'ocorrencia aberta', 'ocorrencias abertas'],
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
+  experimentos_com_resultado: ['experimentos com resultado', 'experimentos concluidos', 'testes concluidos', 'laboratorio'],
 }
 for (const x of FICHAS_PADRAO) if (!x.sinonimos) x.sinonimos = SINONIMOS_PADRAO[x.chave] ?? []
 export const CHAVES = FICHAS_PADRAO.map(x => x.chave)
@@ -925,6 +928,18 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const feitas = new Set((ids.length ? await prisma.atividade.findMany({ where: { id: { in: ids }, status: { in: ['EXECUTADA', 'CANCELADA'] } }, select: { id: true } }) : []).map(a => a.id))
     const pendentes = ds.filter(d => !d.atividadeIds.length || d.atividadeIds.some(id => !feitas.has(id)))
     return { valor: pendentes.length, detalhe: pendentes.slice(0, 10).map(d => ({ id: d.id, texto: d.texto.slice(0, 120), prazo: d.prazo })) }
+  },
+  async experimentos_com_resultado(e, p) {
+    const { ini, fim } = instantes(p)
+    const [exps, efeitos] = await Promise.all([
+      prisma.cerebroExperimento.findMany({ where: { usuarioId: e.usuarioId, estado: 'CONCLUIDO', decididoEm: { gte: ini, lt: fim } }, select: { agenteChave: true, decisao: true } }),
+      prisma.cerebroConsenso.findMany({ where: { usuarioId: e.usuarioId, efeitoMedidoEm: { gte: ini, lt: fim } }, select: { calculoEfeito: true } }),
+    ])
+    const porDecisao: Record<string, number> = {}
+    for (const x of exps) porDecisao[x.decisao ?? 'SEM_DECISAO'] = (porDecisao[x.decisao ?? 'SEM_DECISAO'] ?? 0) + 1
+    const porEfeito: Record<string, number> = {}
+    for (const c of efeitos) { const r = String((c.calculoEfeito as { resultado?: string } | null)?.resultado ?? 'SEM_NUMERO'); porEfeito[r] = (porEfeito[r] ?? 0) + 1 }
+    return { valor: exps.length + efeitos.length, amostra: exps.length + efeitos.length, detalhe: { experimentos: exps.length, porDecisao, efeitosMedidos: efeitos.length, porEfeito } }
   },
   async perguntas_sem_resposta(e, p) {
     const { ini, fim } = instantes(p)

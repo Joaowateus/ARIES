@@ -12,6 +12,7 @@ import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, re
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
 import { ensinarAgente } from '../lib/cerebroNervos'
 import { lerEstrutura } from '../lib/cerebroEstrutura'
+import { lerLaboratorio } from '../lib/cerebroPD'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -165,6 +166,11 @@ router.post('/fila-pensamento/servico/cerebro/ensinar', servico, async (req: Req
 // Estrutura dos 12 (28/12): o agente lê os departamentos, o estado e o indicador; valor em R$ sai nulo (P1).
 router.get('/fila-pensamento/servico/cerebro/estrutura', servico, async (req: Request, res: Response) => {
   try { res.json(await lerEstrutura(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
+})
+
+// Departamento 02 · P&D (28/12): o agente do laboratório lê o que está em teste e cobra o que falta (texto mascarado).
+router.get('/fila-pensamento/servico/pd/laboratorio', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerLaboratorio(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), true)) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------
