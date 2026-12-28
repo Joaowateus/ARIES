@@ -156,6 +156,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   // Indicadores do 04 Marketing e Aquisição (motor 05 da USE: custo por lead qualificado; entrega: leads com origem).
   f('custo_por_lead_qualificado', 7, 'Custo por lead qualificado', 'Quanto custa cada lead de tráfego pago que passou da qualificação', 'Gasto com anúncios ÷ leads novos de tráfego pago do período que chegaram a MQL ou além (mesmo gasto do custo por lead)', 'Meta e CRM', 'BRL', 'MENOR', false, RESP_DONO, DONO_TRAFEGO),
   f('leads_com_origem', 7, 'Leads com origem', 'Quantos leads novos entraram com a origem registrada', 'Leads novos do período com o tipo de origem registrado (não vazio e não Desconhecida) ÷ leads novos do período', 'CRM', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
+  // Indicador da entrega do motor 06 (05 Comercial e Vendas): toda perda com motivo.
+  f('perdas_com_motivo', 7, 'Perdas com motivo', 'Quantas perdas do período têm o motivo registrado', 'Leads perdidos no período com motivo registrado (sem contar "sem motivo") ÷ leads perdidos no período', 'CRM', 'PCT', 'MAIOR', false, RESP_COM, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -212,6 +214,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  perdas_com_motivo: ['perdas com motivo', 'motivo de perda', 'perda sem motivo'],
   leads_com_origem: ['leads com origem', 'origem registrada', 'leads sem origem'],
   aceite_propostas: ['aceite das propostas', 'aceite por oferta', 'propostas aceitas', 'taxa de aceite'],
   experimentos_com_resultado: ['experimentos com resultado', 'experimentos concluidos', 'testes concluidos', 'laboratorio'],
@@ -950,6 +953,11 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     const { ini, fim } = instantes(p)
     const [r] = await q<{ n: bigint; com: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE l."origemTipo" IS NOT NULL AND l."origemTipo" <> 'DESCONHECIDA') com FROM pro_labore_leads l WHERE l."usuarioId" = ${e.usuarioId} AND l."criadoEm" >= ${ini} AND l."criadoEm" < ${fim}${vend(e)}${sus(e, Prisma.sql`l.id`, 'pro_labore_leads')}`)
     return { valor: pct(num(r.com), num(r.n)), amostra: num(r.n), detalhe: { comOrigem: num(r.com), semOrigem: num(r.n) - num(r.com) } }
+  },
+  async perdas_com_motivo(e, p) {
+    const { ini, fim } = instantes(p)
+    const [r] = await q<{ n: bigint; com: bigint }>(Prisma.sql`SELECT count(*) n, count(*) FILTER (WHERE COALESCE(NULLIF(trim(l."motivoPerda"), ''), NULLIF(trim(l."motivoPerdaLegado"), '')) IS NOT NULL AND COALESCE(l."motivoPerda", l."motivoPerdaLegado") <> 'SEM_MOTIVO') com FROM pro_labore_leads l WHERE l."usuarioId" = ${e.usuarioId} AND l."perdidoEm" >= ${ini} AND l."perdidoEm" < ${fim}${vend(e)}${sus(e, Prisma.sql`l.id`, 'pro_labore_leads')}`)
+    return { valor: pct(num(r.com), num(r.n)), amostra: num(r.n), detalhe: { comMotivo: num(r.com), semMotivo: num(r.n) - num(r.com) } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)

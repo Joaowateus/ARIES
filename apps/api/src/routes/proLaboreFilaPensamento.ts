@@ -15,6 +15,7 @@ import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
 import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
+import { lerComercial } from '../lib/cerebroComercial'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -183,6 +184,11 @@ router.get('/fila-pensamento/servico/ofertas/vitrine', servico, async (req: Requ
 // Departamento 04 · Marketing (28/12): o agente do 04 lê a aquisição e cobra lead sem origem (custo em R$ sai nulo).
 router.get('/fila-pensamento/servico/marketing/aquisicao', servico, async (req: Request, res: Response) => {
   try { res.json(await lerAquisicao(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
+})
+
+// Departamento 05 · Comercial e Vendas (28/12): os agentes do 05 e do CRM leem o funil (sem R$, sem nome de cliente).
+router.get('/fila-pensamento/servico/comercial/funil', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerComercial(String(req.query.usuarioId ?? ''), 'AGENTE')) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------

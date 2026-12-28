@@ -23,6 +23,7 @@ import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
 import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
+import { lerComercial } from '../lib/cerebroComercial'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -274,6 +275,11 @@ router.get('/cerebro/ofertas', ...baseSessao, async (req: Request, res: Response
 router.get('/cerebro/marketing', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerAquisicao(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 05 · Comercial e Vendas com a ramificação CRM (28/12): funil, gargalo, perdas com motivo, leads parados.
+router.get('/cerebro/comercial', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerComercial(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
