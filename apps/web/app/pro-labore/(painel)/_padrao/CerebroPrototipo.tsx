@@ -20,7 +20,7 @@ export function CerebroPrototipo() {
       }}
     >
       <iframe
-        src="/cerebro-prototipo.html?v=20261228-1625"
+        src="/cerebro-prototipo.html?v=20261228-1651"
         title="Segundo Cérebro — toque num departamento para entrar, segure um pontinho para ver até onde a informação vai"
         style={{ width: '100%', height: '100%', border: 0, display: 'block' }}
       />
