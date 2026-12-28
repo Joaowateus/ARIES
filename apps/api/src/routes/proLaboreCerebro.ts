@@ -25,6 +25,7 @@ import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
 import { lerComercial } from '../lib/cerebroComercial'
 import { lerRetencao } from '../lib/cerebroRetencao'
+import { lerOperacao } from '../lib/cerebroProcessos'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -286,6 +287,11 @@ router.get('/cerebro/comercial', ...baseSessao, async (req: Request, res: Respon
 router.get('/cerebro/retencao', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerRetencao(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 07 · Operações e Processos (28/12): onde o processo da venda até a entrega trava.
+router.get('/cerebro/operacao-processos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerOperacao(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
