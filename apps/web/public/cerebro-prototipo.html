@@ -122,6 +122,10 @@ body.tracing #labels,body.tracing #entLabels{opacity:.28}
  color:var(--muted);font-size:17px;line-height:1}
 #infoClose:hover{color:var(--ink)}
 #info.min p,#info.min #infoSteps,#info.min .links{display:none}
+/* micro-cartão da entidade pegada: o essencial na mão; pinça nela expande */
+#info.micro{width:min(400px,calc(100vw - 28px));max-height:min(38dvh,340px)}
+#info.micro #infoSteps{display:none}
+#info.expanded{width:min(520px,calc(100vw - 28px));max-height:min(62dvh,560px)}
 body.inside #backBtn{display:block;animation:backIn .5s ease}
 @keyframes backIn{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){
@@ -148,11 +152,11 @@ body.inside #backBtn{display:block;animation:backIn .5s ease}
 </style></head>
 <body>
 <div id="stage">
- <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, sete departamentos em círculo — Hoje, CRM, Oferta, Marketing, Comercial, Equipe e Operação — cada um uma constelação densa de neurônios ligados por fios finos, com entidades aneladas. Pontinhos dourados viajam entre departamentos. Pinça ou roda do mouse para mergulhar para dentro da esfera e navegar entre os neurônios; pinça fechando, Esc ou botão voltar para sair. Arraste para girar. Toque num departamento para entrar dentro dele e ver suas entidades; toque numa entidade para acendê-la."></canvas>
+ <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, sete departamentos em círculo — Hoje, CRM, Oferta, Marketing, Comercial, Equipe e Operação — cada um uma constelação densa de neurônios ligados por fios finos, com entidades aneladas. Pontinhos dourados viajam entre departamentos. Pinça ou roda do mouse para mergulhar para dentro da esfera e navegar entre os neurônios; pinça fechando, Esc ou botão voltar para sair. Arraste o fundo para girar e torça dois dedos para girar o conjunto. Segure um pontinho ou entidade para pegar na mão, arraste e solte com inércia e mola; pinça sobre a entidade focada expande o detalhe; dois toques focam e acendem o caminho numerado; dois toques no fundo desfocam. Toque num departamento para entrar dentro dele e ver suas entidades."></canvas>
  <div id="labels"></div>
  <div id="entLabels"></div>
  <div id="simTag">Segundo Cérebro · 225/242 fichas aprovadas · 27/12/2026</div>
- <div id="hint">pinça pra entrar no cérebro · arraste pra girar · toque num pontinho</div>
+ <div id="hint">segure um pontinho pra pegar · arraste ele · pinça nele expande · dois toques foca o caminho · pinça no fundo entra</div>
  <div id="insideHead">
   <div class="path">Segundo Cérebro <b>›</b> <span id="headPath"></span></div>
   <h1 id="headName"></h1>
@@ -293,10 +297,26 @@ var focus=-1,dive=0,diveRaw=0,diveTarget=0,selEnt=-1;
    da esfera, atravessa a casca e navega entre os neurônios.
    immerse 0 fora → 1 dentro; target é o gesto, immerse persegue suave. */
 var immerse=0,immerseTarget=0,immerseSpeed=0;
+/* manipulação JARVIS (ordem João 28/12): pegar a micro-informação na mão.
+   grab = entidade/pontinho pegado (offset de tela dx,dy + física);
+   focused = última entidade focada (pinça nela expande o detalhe). */
+var grab=null,focused=null,detailExpanded=false,lastTap=null;
 window.__cerebro={get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
- get yaw(){return yaw},get pitch(){return pitch}};
+ get yaw(){return yaw},get pitch(){return pitch},
+ get innerYaw(){return innerYaw},get selEnt(){return selEnt},
+ get tracing(){return !!trace},get detailExpanded(){return detailExpanded},
+ get grab(){return grab?{scope:grab.scope,kind:grab.kind,id:grab.id,
+  ent:grab.ent,dept:grab.dept,label:grab.label,dx:Math.round(grab.dx),
+  dy:Math.round(grab.dy),state:grab.state,expanded:!!grab.expanded,
+  near:grab.near?grab.near.label:null}:null},
+ get focused(){return focused?{scope:focused.scope,kind:focused.kind,
+  ent:focused.ent,dept:focused.dept,label:focused.label}:null},
+ get entPos(){return lastEntPos.map(function(p){
+  return{x:Math.round(p.x),y:Math.round(p.y)}})},
+ get deptPos(){return lastDeptPos.map(function(p){
+  return{x:Math.round(p.x),y:Math.round(p.y)}})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[];
 /* pontinho selecionado: {scope:'out'|'in',id} — nenhum é só enfeite */
 var selDot=null,ripples=[];
@@ -485,6 +505,9 @@ INNER.forEach(function(inn){
   if(l.b>=0){inn.adj[l.a].push(l.b);inn.adj[l.b].push(l.a)}
  });
 });
+var DEPT_IDS=DEPTS.map(function(_,di){
+ var ids=[];NEURONS.forEach(function(n,id){if(n.dept===di)ids.push(id)});
+ return ids});
 function flowsOf(dept){
  var out=[],inn2=[];
  FLOWS.forEach(function(f){
@@ -677,6 +700,7 @@ function draw(now){
   project(wx,wy,wz,PROJ[i]);
  }
 
+ applyOuterGrab(pos);
  /* anel que costura o círculo */
  if(t<0.98){
   ctx.beginPath();
@@ -907,6 +931,7 @@ function draw(now){
  lastEntPos=entPos;
 
  drawSelDot(now,c,t);
+ drawGrab(now,c,t);
  /* onda do toque: de onde o mergulho partiu */
  ripples=ripples.filter(function(rp){return now-rp.start<900});
  ripples.forEach(function(rp){
@@ -994,6 +1019,7 @@ function drawInner(now,c,alpha,t){
  });
  var entPosById={};
  inn.ents.forEach(function(e,ei){entPosById[e.id]=entPos[ei]});
+ applyInnerGrab(entPos,inn);
  /* fios internos */
  var silverSegs=limpaBuckets(SEG_POOL[0]);
  var goldSegs=limpaBuckets(SEG_POOL[1]);
@@ -1116,6 +1142,7 @@ function drawInner(now,c,alpha,t){
 /* ===== pontinho tocado: de onde é, com quem conversa ===== */
 function dotDept(n){return n.dept>=0?n.dept:(n.home!==undefined?n.home:-1)}
 function showInfo(from,title,text,chips,steps){
+ $('info').classList.remove('micro','expanded','min');detailExpanded=false;
  $('infoFrom').textContent=from;
  $('infoTitle').textContent=title;
  $('infoText').textContent=text;
@@ -1179,7 +1206,7 @@ function selectOuterDot(id){
   var e=DEPTS[dept].ents[n.ent];
   showInfo(DEPTS[dept].nome+' › entidade',e[0],
    e[1]+' Ligada a '+viz+' memórias ao redor e ao núcleo de '+
-   DEPTS[dept].nome+'. Segure o pontinho pra ver até onde a informação dela vai.',
+   DEPTS[dept].nome+'. Dois toques nela pra ver o caminho numerado.',
    deptChips(dept,'Entrar em '+DEPTS[dept].nome),entSteps(dept,n.ent));
  }else if(n.kind==='branch'){
   showInfo('Ramificação','Ultron ↔ '+DEPTS[dept].nome,
@@ -1202,7 +1229,7 @@ function selectOuterDot(id){
    'Memória de '+e2[0],
    'Um '+tipo+' guardado dentro da esfera de '+DEPTS[dept].nome+
    ', pertencendo a '+e2[0]+'. Ligado a '+viz+' pontinhos vizinhos.'+conversa+
-   ' Segure o pontinho pra ver o caminho inteiro dela.',
+   ' Dois toques nele pra ver o caminho inteiro.',
    deptChips(dept,'Entrar em '+DEPTS[dept].nome),
    [['Origem',DEPTS[dept].nome+' › '+e2[0]+' — '+e2[1]],
     ['O que faz','Guarda esse '+tipo+' e acende junto com os '+viz+' vizinhos quando o assunto aparece.'],
@@ -1229,7 +1256,7 @@ function selectInnerDot(id){
   var nomes=links.map(function(i){return d.ents[i][0]}).join(', ');
   showInfo(d.nome+' › entidade',e[0],
    e[1]+' Conversa direto com '+nomes+' — as vias acesas na tela — '+
-   'e com o núcleo de '+d.nome+'. Segure o pontinho pra ver até onde vai.',
+   'e com o núcleo de '+d.nome+'. Dois toques nela pra ver até onde vai.',
    links.map(function(i){return{label:d.ents[i][0],ent:i}}),
    entSteps(focus,n.owner));
  }else{
@@ -1258,7 +1285,7 @@ function traceOuterDot(id){
  if(dept<0){ /* pontinho do próprio Ultron */
   var f0=FLOWS[flowIdx],f1=FLOWS[(flowIdx+4)%FLOWS.length];
   startTrace({scope:'center',id:id,dest:f0.t,destEnt:f0.te,dest2:f1.t},
-   'Segurando · caminho da informação','Até onde vai: Ultron',
+   'Focado · caminho da informação','Até onde vai: Ultron',
    'Do centro, a informação desce pras ramificações: agora pra '+
     f0.para+' ('+f0.tag+') e pra '+f1.para+' ('+f1.tag+').',
    deptChips(f0.t,'Entrar em '+f0.para),
@@ -1277,7 +1304,7 @@ function traceOuterDot(id){
   (dest2?' (e também '+dest2.para+')':'');
  startTrace({scope:'out',id:id,dept:dept,ent:ent,
    dest:dest?dest.t:-1,destEnt:dest?dest.te:0,dest2:dest2?dest2.t:-1},
-  'Segurando · caminho da informação',
+  'Focado · caminho da informação',
   'Até onde vai: '+eName,
   'Segue os números acesos na tela. '+rota+'.',
   deptChips(dept,'Entrar em '+DEPTS[dept].nome),
@@ -1291,7 +1318,7 @@ function traceDept(dept){
  var fl=flowsOf(dept),dest=fl.out[0],dest2=fl.out[1];
  startTrace({scope:'dept',dept:dept,ent:0,
    dest:dest?dest.t:-1,destEnt:dest?dest.te:0,dest2:dest2?dest2.t:-1},
-  'Segurando · caminho da informação',
+  'Focado · caminho da informação',
   'Até onde vai: '+DEPTS[dept].nome,
   DEPTS[dept].sub+' Segue os números: sai daqui, passa pelo Ultron'+
    (dest?' e chega em '+dest.para+'.':'.'),
@@ -1310,7 +1337,7 @@ function traceInnerDot(id){
  var nome=owner>=0?d.ents[owner][0]:'Núcleo de '+d.nome;
  var nomes=links.map(function(i){return d.ents[i][0]}).join(', ');
  startTrace({scope:'in',id:id,ent:owner,links:links},
-  'Segurando · caminho da informação',
+  'Focado · caminho da informação',
   'Até onde vai: '+nome,
   'Segue os números acesos: sai daqui, passa pelo núcleo de '+d.nome+
    ' e conversa direto com '+nomes+'.',
@@ -1462,6 +1489,280 @@ function drawSelDot(now,c,t){
  ctx.beginPath();ctx.arc(p.x,p.y,3.6,0,6.2832);
  ctx.fillStyle='rgba(255,246,220,1)';ctx.fill();
 }
+
+/* ===== manipulação JARVIS: pegar, arrastar, soltar, trocar =====
+   Só a entidade pegada e os vizinhos dela se mexem (offset de tela
+   aplicado depois da projeção) — custo por frame quase zero, sem
+   regressão na trava ERR-2026-12-28-002. Os filamentos seguem
+   porque fios, pacotes e rótulos leem as mesmas posições. */
+function grabLabel(t){
+ if(t.kind==='dept')return DEPTS[t.dept].nome;
+ if(t.scope==='in'){
+  if(t.kind==='core')return 'Núcleo de '+DEPTS[focus].nome;
+  return DEPTS[focus].ents[t.ent][0];
+ }
+ if(t.kind==='center')return 'Memória do Ultron';
+ if(t.kind==='branch')return 'Ultron ↔ '+DEPTS[t.dept].nome;
+ return DEPTS[t.dept].ents[t.ent][0];
+}
+function grabTargetAt(x,y,d){
+ var i,best,bestD;
+ if(diveTarget===1&&focus>=0){
+  var inn=INNER[focus];
+  if(d&&d.elab){var ei=+d.elab.dataset.ent;
+   return{scope:'in',kind:'entity',id:inn.ents[ei].id,ent:ei,dept:focus}}
+  best=-1;bestD=48;
+  lastEntPos.forEach(function(pp,ei2){
+   var dd=Math.hypot(pp.x-x,pp.y-y);
+   if(dd<bestD){bestD=dd;best=ei2}});
+  if(best>=0)return{scope:'in',kind:'entity',id:inn.ents[best].id,
+   ent:best,dept:focus};
+  var hit=nearestDot(x,y,inn.proj,inn.dots.length,36);
+  if(hit<0)return null;
+  var n=inn.dots[hit];
+  return{scope:'in',kind:n.kind==='core'?'core':'memory',id:hit,
+   ent:n.owner,dept:focus};
+ }
+ if(diveTarget!==0)return null;
+ if(d&&d.lab&&d.lab.dataset.dept!==undefined){
+  var di=+d.lab.dataset.dept;
+  return{scope:'out',kind:'dept',id:-1,ent:-1,dept:di}}
+ best=-1;bestD=40;
+ lastDeptPos.forEach(function(pp,di2){
+  var dd=Math.hypot(pp.x-x,pp.y-y);
+  if(dd<bestD){bestD=dd;best=di2}});
+ if(best>=0)return{scope:'out',kind:'dept',id:-1,ent:-1,dept:best};
+ var hit2=nearestDot(x,y,PROJ,NEURONS.length,36);
+ if(hit2<0)return null;
+ var n2=NEURONS[hit2],dept=dotDept(n2);
+ return{scope:'out',kind:n2.kind==='entity'?'entity':
+  (n2.kind==='center'?'center':(n2.kind==='branch'?'branch':'memory')),
+  id:hit2,ent:(n2.ent===undefined?-1:n2.ent),dept:dept};
+}
+function grabInfo(){
+ var g=grab;if(!g)return;
+ var steps,chips,from,texto;
+ if(g.scope==='in'){
+  var d=DEPTS[focus];
+  if(g.kind==='core'){
+   steps=[['Recebe','Das entidades de '+d.nome+'.'],
+    ['O que faz','Decide o que sobe pro Ultron e o que volta pra esfera.'],
+    ['Entrega','Pras entidades de '+d.nome+'.']];
+   showInfo(d.nome+' › núcleo · na mão','Núcleo de '+d.nome,
+    d.sub+' Fazendo agora: '+steps[1][1],
+    d.ents.map(function(e,i){return{label:e[0],ent:i}}).slice(0,4),steps);
+   return;
+  }
+  var e=d.ents[g.ent];steps=entSteps(focus,g.ent);
+  chips=entLinks(focus,g.ent).map(function(i){
+   return{label:d.ents[i][0],ent:i}});
+  from=d.nome+' › '+(g.kind==='entity'?'entidade':'memória')+' · na mão';
+  texto=e[1]+' Fazendo agora: '+(e.length>2?steps[1][1]:
+   'conversando com '+chips.map(function(c){return c.label}).join(', ')+
+   ' e com o núcleo de '+d.nome+'.')+
+   ' Arrasta ela pra perto de outra pra ver a troca; pinça nela expande.';
+  showInfo(from,g.kind==='entity'?e[0]:'Memória de '+e[0],texto,chips,steps);
+  return;
+ }
+ if(g.kind==='dept'){
+  var dd=DEPTS[g.dept],fl=flowsOf(g.dept);
+  steps=[['Origem',dd.nome+' — '+dd.sub],
+   ['Fazendo agora',fl.out.length?('Mandando pra '+fl.out[0].para+': '+fl.out[0].txt+'.'):'Recebendo das outras ramificações.'],
+   ['Entrega',fl.out.length?(fl.out[0].para+' › '+DEPTS[fl.out[0].t].ents[fl.out[0].te][0]+'.'):'Volta pro Ultron.']];
+  showInfo('Ramificação · na mão',dd.nome,
+   dd.sub+' Fazendo agora: '+steps[1][1],
+   deptChips(g.dept,'Entrar em '+dd.nome),steps);
+  return;
+ }
+ if(g.kind==='center'||g.kind==='branch'){
+  showInfo(g.kind==='center'?'Centro › Ultron · na mão':'Ramificação · na mão',
+   g.label,g.kind==='center'?
+   'Pontinho do núcleo: daqui as ramificações saem e pra cá o aprendizado volta. Fazendo agora: distribuindo pras sete ramificações.':
+   'Por aqui a pergunta desce do centro (branco) e o aprendizado volta (dourado). Fazendo agora: levando e trazendo informação de '+DEPTS[g.dept].nome+'.',
+   g.dept>=0?deptChips(g.dept,'Entrar em '+DEPTS[g.dept].nome):
+    DEPTS.slice(0,4).map(function(d2,i){return{label:d2.nome,dept:i}}));
+  return;
+ }
+ var e2=DEPTS[g.dept].ents[g.ent];steps=entSteps(g.dept,g.ent);
+ showInfo(DEPTS[g.dept].nome+' › '+(g.kind==='entity'?'entidade':'memória')+' · na mão',
+  g.kind==='entity'?e2[0]:'Memória de '+e2[0],
+  e2[1]+' Fazendo agora: '+(e2.length>2?steps[1][1]:
+   'trocando informação dentro de '+DEPTS[g.dept].nome+
+   ' e com o Ultron, pela ramificação.')+
+  ' Dois toques nela acendem o caminho numerado; pinça nela expande.',
+  deptChips(g.dept,'Entrar em '+DEPTS[g.dept].nome),steps);
+}
+function startGrab(target,x,y){
+ target.label=grabLabel(target);
+ grab={scope:target.scope,kind:target.kind,id:target.id,ent:target.ent,
+  dept:target.dept,label:target.label,dx:0,dy:0,vx:0,vy:0,state:'held',
+  startX:x,startY:y,prevDx:0,prevDy:0,prevT:performance.now(),
+  expanded:false,near:null};
+ focused={scope:target.scope,kind:target.kind,id:target.id,
+  ent:target.ent,dept:target.dept,label:target.label};
+ detailExpanded=false;
+ if(target.scope==='in'&&target.kind==='entity'){selEnt=target.ent;setCycle()}
+ if(target.id>=0)selDot={scope:target.scope,id:target.id};
+ trace=null;document.body.classList.remove('tracing');
+ ripple(x,y);
+ if(navigator.vibrate)navigator.vibrate(18);
+ grabInfo();
+ var info=$('info');
+ info.classList.remove('expanded','min');info.classList.add('micro');
+ $('infoMin').textContent='—';
+}
+function releaseGrab(){
+ if(!grab||grab.state!=='held')return;
+ if(reduced){grab=null;return}
+ grab.state='spring';
+ grab.vx=clamp(grab.vx,-1.1,1.1);grab.vy=clamp(grab.vy,-1.1,1.1);
+}
+/* soltar com velocidade: inércia curta e mola assenta de volta —
+   a entidade nunca se perde da órbita dela */
+function stepGrab(ms){
+ if(!grab||grab.state!=='spring')return;
+ var dt=Math.min(100,ms),steps=Math.max(1,Math.ceil(dt/16)),h=dt/steps;
+ for(var i=0;i<steps;i++){
+  grab.vx+=(-0.000085*grab.dx-0.0125*grab.vx)*h;
+  grab.vy+=(-0.000085*grab.dy-0.0125*grab.vy)*h;
+  grab.dx+=grab.vx*h;grab.dy+=grab.vy*h;
+ }
+ if(Math.abs(grab.dx)<0.6&&Math.abs(grab.dy)<0.6&&
+    Math.hypot(grab.vx,grab.vy)<0.02)grab=null;
+}
+function applyOuterGrab(pos){
+ if(!grab||grab.scope!=='out'||(!grab.dx&&!grab.dy))return;
+ var dx=grab.dx,dy=grab.dy;
+ if(grab.kind==='dept'){
+  if(pos[grab.dept]){pos[grab.dept].x+=dx;pos[grab.dept].y+=dy}
+  DEPT_IDS[grab.dept].forEach(function(id){
+   var f=NEURONS[id].kind==='branch'?0.35:1;
+   PROJ[id].x+=dx*f;PROJ[id].y+=dy*f});
+  return;
+ }
+ PROJ[grab.id].x+=dx;PROJ[grab.id].y+=dy;
+ ADJ[grab.id].forEach(function(nb){
+  PROJ[nb].x+=dx*0.18;PROJ[nb].y+=dy*0.18});
+ if(grab.dept>=0&&pos[grab.dept]){
+  pos[grab.dept].x+=dx*0.08;pos[grab.dept].y+=dy*0.08}
+}
+function applyInnerGrab(entPos,inn){
+ if(!grab||grab.scope!=='in'||(!grab.dx&&!grab.dy))return;
+ var dx=grab.dx,dy=grab.dy;
+ if(grab.kind==='entity'){
+  entPos[grab.ent].x+=dx;entPos[grab.ent].y+=dy;
+  inn.proj[grab.id].x+=dx;inn.proj[grab.id].y+=dy;
+  entPos.forEach(function(p,ei){
+   if(ei!==grab.ent){p.x+=dx*0.10;p.y+=dy*0.10}});
+  inn.dots.forEach(function(n,id){
+   if(n.owner===grab.ent&&n.kind!=='entity'){
+    inn.proj[id].x+=dx*0.45;inn.proj[id].y+=dy*0.45}});
+  return;
+ }
+ inn.proj[grab.id].x+=dx;inn.proj[grab.id].y+=dy;
+ inn.adj[grab.id].forEach(function(nb){
+  inn.proj[nb].x+=dx*0.18;inn.proj[nb].y+=dy*0.18});
+ if(grab.ent>=0&&entPos[grab.ent]){
+  entPos[grab.ent].x+=dx*0.08;entPos[grab.ent].y+=dy*0.08}
+}
+function targetPos(t){
+ if(!t)return null;
+ if(t.scope==='in'){
+  if(t.kind==='entity')return lastEntPos[t.ent]||null;
+  if(t.kind==='core')return lastCorePos;
+  return focus>=0?INNER[focus].proj[t.id]:null;
+ }
+ if(t.kind==='dept')return lastDeptPos[t.dept]||null;
+ return PROJ[t.id]||null;
+}
+function expandInfo(open){
+ if(detailExpanded===open)return;
+ detailExpanded=open;
+ var info=$('info');
+ info.classList.toggle('expanded',open);
+ info.classList.toggle('micro',!open);
+ if(open)info.classList.remove('min');
+ if(grab)grab.expanded=open;
+ if(navigator.vibrate)navigator.vibrate(12);
+}
+function drawGrab(now,c,t){
+ if(!grab)return;
+ var p=targetPos(grab);if(!p)return;
+ /* troca: aproximou de outra entidade, pacote vai e volta */
+ grab.near=null;
+ if(grab.kind==='entity'){
+  var bestD=grab.scope==='in'?104:84,best=null;
+  if(grab.scope==='in'){
+   lastEntPos.forEach(function(q,ei){
+    if(ei===grab.ent)return;
+    var dd=Math.hypot(q.x-p.x,q.y-p.y);
+    if(dd<bestD){bestD=dd;
+     best={label:DEPTS[focus].ents[ei][0],x:q.x,y:q.y}}});
+  }else{
+   DEPTS.forEach(function(d2,di){
+    d2.ents.forEach(function(e,ei){
+     var q=PROJ[ENT_IDS[di][ei]];
+     if(di===grab.dept&&ei===grab.ent)return;
+     var dd=Math.hypot(q.x-p.x,q.y-p.y);
+     if(dd<bestD){bestD=dd;best={label:e[0],x:q.x,y:q.y}}})});
+  }
+  grab.near=best;
+ }
+ /* filamentos esticados com pacotes até quem ela conversa */
+ var alvos=[];
+ if(grab.scope==='in'&&grab.kind==='entity'){
+  entLinks(focus,grab.ent).forEach(function(ei){
+   if(lastEntPos[ei])alvos.push(lastEntPos[ei])});
+  if(lastCorePos)alvos.push(lastCorePos);
+ }else if(grab.scope==='in'&&focus>=0){
+  INNER[focus].adj[grab.id].slice(0,6).forEach(function(nb){
+   alvos.push(INNER[focus].proj[nb])});
+ }else if(grab.kind==='dept'){
+  alvos.push(c);
+  flowsOf(grab.dept).out.slice(0,2).forEach(function(f){
+   if(lastDeptPos[f.t])alvos.push(lastDeptPos[f.t])});
+ }else{
+  ADJ[grab.id].slice(0,6).forEach(function(nb){alvos.push(PROJ[nb])});
+  if(grab.dept>=0&&lastDeptPos[grab.dept])alvos.push(lastDeptPos[grab.dept]);
+ }
+ alvos.forEach(function(q,qi){
+  var g={qx:(p.x+q.x)/2,qy:(p.y+q.y)/2-12};
+  arcPath(p,q,g);
+  ctx.strokeStyle='rgba(238,217,160,.5)';ctx.lineWidth=1.2;ctx.stroke();
+  travelDots(p,q,g,now,qi*0.23,0.85,2,2600);
+ });
+ if(grab.near){
+  var q2=grab.near;
+  var g1={qx:(p.x+q2.x)/2,qy:(p.y+q2.y)/2-26};
+  var g2={qx:(p.x+q2.x)/2,qy:(p.y+q2.y)/2+26};
+  arcPath(p,q2,g1);ctx.strokeStyle='rgba(255,240,200,.85)';
+  ctx.lineWidth=1.6;ctx.stroke();
+  arcPath(q2,p,g2);ctx.strokeStyle='rgba(217,220,227,.7)';
+  ctx.lineWidth=1.2;ctx.stroke();
+  travelDots(p,q2,g1,now,0.1,0.95,3,1800);
+  travelDots(q2,p,g2,now,0.55,0.85,3,1800);
+  ctx.beginPath();ctx.arc(q2.x,q2.y,15,0,6.2832);
+  ctx.strokeStyle='rgba(255,240,200,.9)';ctx.lineWidth=1.4;ctx.stroke();
+  payloadTag((p.x+q2.x)/2,(p.y+q2.y)/2-18,
+   grab.label+' ⇄ '+q2.label+' · trocando informação',0.95);
+ }
+ /* anel de trava: pegou, está na mão */
+ var pulse=reduced?1:1+Math.sin(now/300)*0.10;
+ ctx.beginPath();ctx.arc(p.x,p.y,17*pulse,0,6.2832);
+ ctx.strokeStyle='rgba(255,240,200,.95)';ctx.lineWidth=1.6;ctx.stroke();
+ ctx.beginPath();ctx.arc(p.x,p.y,22*pulse,0,6.2832);
+ ctx.strokeStyle='rgba(217,180,92,.45)';ctx.lineWidth=1;ctx.stroke();
+ for(var ti=0;ti<4;ti++){
+  var ta=ti*Math.PI/2+now/1400;
+  ctx.beginPath();
+  ctx.moveTo(p.x+Math.cos(ta)*19*pulse,p.y+Math.sin(ta)*19*pulse);
+  ctx.lineTo(p.x+Math.cos(ta)*26*pulse,p.y+Math.sin(ta)*26*pulse);
+  ctx.strokeStyle='rgba(238,217,160,.9)';ctx.lineWidth=1.6;ctx.stroke();
+ }
+ ctx.beginPath();ctx.arc(p.x,p.y,4,0,6.2832);
+ ctx.fillStyle='rgba(255,246,220,1)';ctx.fill();
+}
+
 /* toque acha o pontinho mais perto — todos são clicáveis */
 function nearestDot(x,y,proj,count,maxD){
  var best=-1,bestD=maxD;
@@ -1593,7 +1894,7 @@ function setCycle(){
     '<span class="what">· '+esc(d.ents[selEnt][1])+'</span>';
   }else{
    $('cycle').innerHTML='<b>'+esc(d.nome)+'</b> '+
-    '<span class="what">· toque numa entidade pra ver o que ela faz · segure um pontinho pra ver até onde vai</span>';
+    '<span class="what">· toque numa entidade pra ver o que ela faz · segure uma entidade pra pegar e arrastar · dois toques focam o caminho</span>';
   }
   return;
  }
@@ -1605,7 +1906,7 @@ function setCycle(){
 /* ===== entrar e sair ===== */
 function enterDept(i,fromX,fromY){
  if(diveTarget===1&&focus===i)return;
- focus=i;selEnt=-1;diveTarget=1;immerseTarget=0;closeInfo();
+ focus=i;selEnt=-1;diveTarget=1;immerseTarget=0;grab=null;focused=null;detailExpanded=false;closeInfo();
  var p=lastDeptPos[i];
  ripple(fromX!==undefined?fromX:(p?p.x:W/2),fromY!==undefined?fromY:(p?p.y:H/2));
  innerYaw=0;innerPitch=0.38;
@@ -1617,7 +1918,7 @@ function enterDept(i,fromX,fromY){
  if(reduced){dive=1;diveRaw=1}
 }
 function exitDept(){
- diveTarget=0;selEnt=-1;closeInfo();
+ diveTarget=0;selEnt=-1;grab=null;focused=null;detailExpanded=false;closeInfo();
  document.body.classList.remove('inside');
  setCycle();updateDeptStatus();
  if(reduced){dive=0;diveRaw=0;focus=-1;buildEntLabels()}
@@ -1630,24 +1931,45 @@ $('backBtn').addEventListener('click',function(){
 var drag=null,suppressClickUntil=0,holdTimer=null;
 function triggerHold(x,y,d){
  if(!d||d.moved)return;
- d.held=true;suppressClickUntil=Date.now()+600;
+ var target=grabTargetAt(x,y,d);
+ if(!target)return;
+ d.held=true;d.grabbed=true;suppressClickUntil=Date.now()+600;
+ startGrab(target,x,y);
+}
+/* dois toques na entidade: foca e acende o caminho numerado */
+function focusAt(x,y,d){
+ var target=grabTargetAt(x,y,d);
+ if(target){
+  target.label=grabLabel(target);
+  focused={scope:target.scope,kind:target.kind,id:target.id,
+   ent:target.ent,dept:target.dept,label:target.label};
+  if(target.id>=0)selDot={scope:target.scope,id:target.id};
+  if(target.scope==='in'&&target.kind==='entity')selEnt=target.ent;
+ }
  ripple(x,y);
  if(diveTarget===1&&focus>=0){
-  if(d.elab){traceInnerDot(INNER[focus].ents[+d.elab.dataset.ent].id);return}
+  if(target&&target.kind==='entity'){
+   traceInnerDot(INNER[focus].ents[target.ent].id);return}
   var inn=INNER[focus];
-  var hit=nearestDot(x,y,inn.proj,inn.dots.length,34);
+  var hit=nearestDot(x,y,inn.proj,inn.dots.length,40);
   if(hit>=0)traceInnerDot(hit);
  }else if(diveTarget===0){
-  if(d.lab&&d.lab.dataset.dept!==undefined){traceDept(+d.lab.dataset.dept);return}
-  var best=-1,bestD=1e9;
-  lastDeptPos.forEach(function(pp,i){
-   var dd=Math.hypot(pp.x-x,pp.y-y);
-   if(dd<bestD){bestD=dd;best=i}
-  });
-  if(best>=0&&bestD<36){traceDept(best);return}
-  var hit2=nearestDot(x,y,PROJ,NEURONS.length,34);
+  if(target&&target.kind==='dept'){traceDept(target.dept);return}
+  var hit2=nearestDot(x,y,PROJ,NEURONS.length,40);
   if(hit2>=0)traceOuterDot(hit2);
  }
+}
+function isDoubleTap(x,y){
+ var now=Date.now();
+ var dbl=!!(lastTap&&now-lastTap.t<440&&
+  Math.hypot(x-lastTap.x,y-lastTap.y)<48);
+ lastTap=dbl?null:{t:now,x:x,y:y};
+ return dbl;
+}
+function unfocus(){
+ focused=null;detailExpanded=false;
+ if(grab&&grab.state==='spring')grab=null;
+ selEnt=-1;closeInfo();setCycle();
 }
 $('stage').addEventListener('contextmenu',function(e){e.preventDefault()});
 /* pinça: esticar os dedos mergulha pra dentro do cérebro,
@@ -1663,8 +1985,19 @@ $('stage').addEventListener('pointerdown',function(e){
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pointers.size===2){
   var pts=[...pointers.values()];
+  var mcx=(pts[0].x+pts[1].x)/2,mcy=(pts[0].y+pts[1].y)/2;
+  /* pinça sobre a entidade focada/pegada expande o detalhe dela;
+     pinça no fundo continua sendo imersão */
+  var modo='fundo';
+  if(grab&&grab.state==='held')modo='entidade';
+  else{
+   var fp=targetPos(focused);
+   if(!fp&&diveTarget===1&&selEnt>=0)fp=lastEntPos[selEnt];
+   if(fp&&Math.hypot(fp.x-mcx,fp.y-mcy)<135)modo='entidade';
+  }
   pinch={dist:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)||1,
-   target0:immerseTarget,cx:(pts[0].x+pts[1].x)/2,cy:(pts[0].y+pts[1].y)/2,
+   target0:immerseTarget,cx:mcx,cy:mcy,modo:modo,
+   ang:Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x),
    exited:false};
   drag=null;dragging=true;clearTimeout(holdTimer);
   suppressClickUntil=Date.now()+500;
@@ -1676,7 +2009,7 @@ $('stage').addEventListener('pointerdown',function(e){
  dragging=true;
  var d=drag,hx=e.clientX,hy=e.clientY;
  clearTimeout(holdTimer);
- holdTimer=setTimeout(function(){triggerHold(hx,hy,d)},460);
+ holdTimer=setTimeout(function(){triggerHold(hx,hy,d)},350);
 });
 $('stage').addEventListener('pointermove',function(e){
  if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -1685,6 +2018,20 @@ $('stage').addEventListener('pointermove',function(e){
   var dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)||1;
   var ratio=dist/pinch.dist;
   var cx=(pts[0].x+pts[1].x)/2,cy=(pts[0].y+pts[1].y)/2;
+  /* torcer os dois dedos gira o conjunto na mão */
+  var ang=Math.atan2(pts[1].y-pts[0].y,pts[1].x-pts[0].x);
+  var da=ang-pinch.ang;
+  while(da>Math.PI)da-=Math.PI*2;
+  while(da<-Math.PI)da+=Math.PI*2;
+  pinch.ang=ang;
+  if(diveTarget===1)innerYaw+=da;else yaw+=da;
+  if(pinch.modo==='entidade'){
+   if(ratio>1.18)expandInfo(true);
+   else if(ratio<0.85)expandInfo(false);
+   pinch.cx=cx;pinch.cy=cy;
+   suppressClickUntil=Date.now()+400;
+   return;
+  }
   if(diveTarget===1){
    /* dentro do departamento, fechar a pinça volta pro cérebro */
    if(ratio<0.70&&!pinch.exited){pinch.exited=true;exitDept()}
@@ -1698,6 +2045,16 @@ $('stage').addEventListener('pointermove',function(e){
   return;
  }
  if(!drag)return;
+ if(drag.grabbed&&grab&&grab.state==='held'){
+  grab.dx=e.clientX-grab.startX;grab.dy=e.clientY-grab.startY;
+  var agora=performance.now(),dtm=Math.max(1,agora-grab.prevT);
+  grab.vx=grab.vx*0.65+((grab.dx-grab.prevDx)/dtm)*0.35;
+  grab.vy=grab.vy*0.65+((grab.dy-grab.prevDy)/dtm)*0.35;
+  grab.prevDx=grab.dx;grab.prevDy=grab.dy;grab.prevT=agora;
+  drag.x=e.clientX;drag.y=e.clientY;
+  suppressClickUntil=Date.now()+400;
+  return;
+ }
  var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
  if(Math.abs(dx)+Math.abs(dy)>7){drag.moved=true;clearTimeout(holdTimer)}
  if(drag.moved){
@@ -1717,22 +2074,36 @@ function endPointer(e){
  pointers.delete(e.pointerId);
  if(pinch){
   if(pointers.size<2){pinch=null;drag=null;dragging=false;
+   releaseGrab();
    suppressClickUntil=Date.now()+400}
   clearTimeout(holdTimer);return;
  }
  clearTimeout(holdTimer);
  if(drag&&(drag.moved||drag.held))suppressClickUntil=Date.now()+350;
+ if(drag&&drag.grabbed){releaseGrab();drag=null;dragging=false;return}
  if(drag&&drag.held){drag=null;dragging=false;return}
  if(drag&&!drag.moved&&e.clientX!==undefined&&e.shiftKey){
-  triggerHold(e.clientX,e.clientY,drag);drag=null;dragging=false;return;
+  focusAt(e.clientX,e.clientY,drag);drag=null;dragging=false;return;
  }
  if(drag&&!drag.moved&&e.clientX!==undefined){
   if(e.target.closest&&e.target.closest('#info')){drag=null;dragging=false;return}
   if(diveTarget===1){
-   if(!drag.elab){
+   var dblIn=isDoubleTap(e.clientX,e.clientY);
+   if(drag.elab){
+    if(dblIn){suppressClickUntil=Date.now()+600;
+     focusAt(e.clientX,e.clientY,drag)}
+   }else{
     var inn=INNER[focus];
-    var hit=nearestDot(e.clientX,e.clientY,inn.proj,inn.dots.length,26);
-    if(hit>=0){ripple(e.clientX,e.clientY);selectInnerDot(hit)}
+    var hit=nearestDot(e.clientX,e.clientY,inn.proj,inn.dots.length,30);
+    var entHit=-1,entD=48;
+    lastEntPos.forEach(function(pp,ei){
+     var dd=Math.hypot(pp.x-e.clientX,pp.y-e.clientY);
+     if(dd<entD){entD=dd;entHit=ei}});
+    if(dblIn&&(entHit>=0||hit>=0))focusAt(e.clientX,e.clientY,drag);
+    else if(entHit>=0){ripple(e.clientX,e.clientY);
+     selectInnerDot(INNER[focus].ents[entHit].id)}
+    else if(hit>=0){ripple(e.clientX,e.clientY);selectInnerDot(hit)}
+    else if(dblIn)unfocus();
     else{selEnt=-1;closeInfo();setCycle()}
    }
   }else if(diveTarget===0){
@@ -1747,8 +2118,11 @@ function endPointer(e){
     });
     if(best>=0&&bestD<30&&immerse<0.4){enterDept(best,e.clientX,e.clientY)}
     else{
-     var hit2=nearestDot(e.clientX,e.clientY,PROJ,NEURONS.length,24);
-     if(hit2>=0){ripple(e.clientX,e.clientY);selectOuterDot(hit2)}
+     var dblOut=isDoubleTap(e.clientX,e.clientY);
+     var hit2=nearestDot(e.clientX,e.clientY,PROJ,NEURONS.length,28);
+     if(dblOut&&hit2>=0)focusAt(e.clientX,e.clientY,drag);
+     else if(hit2>=0){ripple(e.clientX,e.clientY);selectOuterDot(hit2)}
+     else if(dblOut)unfocus();
      else closeInfo();
     }
    }
@@ -1760,6 +2134,7 @@ $('stage').addEventListener('pointerup',endPointer);
 $('stage').addEventListener('pointercancel',function(e){
  pointers.delete(e.pointerId);
  if(pointers.size<2)pinch=null;
+ releaseGrab();
  clearTimeout(holdTimer);drag=null;dragging=false});
 var hoverTick=0;
 $('stage').addEventListener('pointermove',function(e){
@@ -1782,7 +2157,7 @@ $('stage').addEventListener('wheel',function(e){
  suppressClickUntil=Date.now()+250;
 },{passive:false});
 document.addEventListener('keydown',function(e){
- if(e.key==='Escape'){if(trace||selDot)closeInfo();
+ if(e.key==='Escape'){if(trace||selDot||focused)unfocus();
   else if(diveTarget===0&&immerseTarget>0.02)exitImmerse();
   else if(diveTarget===1)exitDept()}
  if(e.key==='+'||e.key==='=')setImmerseTarget(immerseTarget+0.18);
@@ -1849,6 +2224,7 @@ function loop(now){
   flowIdx=(flowIdx+1)%FLOWS.length;
   setCycle();updateDeptStatus();
  }
+ stepGrab(bruto);
  draw(now);
  requestAnimationFrame(loop);
 }
