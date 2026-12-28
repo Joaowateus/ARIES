@@ -177,7 +177,7 @@ function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t)}
    Estado honesto: ativo / em construção / em sombra — sem falsa maturidade.
    Construção na ordem do João: Estratégia primeiro. */
 var DEPTS=[
- {nome:'Estratégia',completo:'Estratégia e Inteligência Empresarial',estado:'construcao',
+ {nome:'Estratégia',completo:'Estratégia e Inteligência Empresarial',estado:'sombra',
   sub:'Onde jogar: direção, mercado, ICP e a Big Meta proposta a partir de número conferido. Primeiro da construção.',
   ents:[['Direção USE','Identidade e posicionamento da metodologia aplicados ao negócio.'],
         ['ICP vivo','Quem é, como se sente e como responde — em 3 camadas.'],
@@ -217,7 +217,7 @@ var DEPTS=[
         ['Proposta','Preço e condição na mão, sem número inventado.'],
         ['Conversão por etapa','Avanço medido etapa a etapa, perda só com motivo.'],
         ['Playbook','Processo repetível: resposta, processo, consistência.']]},
- {nome:'Experiência',completo:'Experiência, Atendimento e Retenção',estado:'ativo',
+ {nome:'Experiência',completo:'Experiência, Atendimento e Retenção',estado:'construcao',
   sub:'Antes, durante e depois da venda: satisfação, recompra e indicação.',
   ents:[['Pós-venda','Venda vira acompanhamento no prazo.'],
         ['Indicação','Cliente que indica volta como lead quente.'],
@@ -225,7 +225,7 @@ var DEPTS=[
         ['Retenção','Quem comprou continua perto.'],
         ['Satisfação','Medida no caso real, não em pesquisa genérica.'],
         ['Recompra','Retorno por coorte, acompanhado.']]},
- {nome:'Operações',completo:'Operações e Processos',estado:'ativo',
+ {nome:'Operações',completo:'Operações e Processos',estado:'construcao',
   sub:'Estratégia virando processo: estoque, entrega e eficiência com dono.',
   ents:[['Estoque × demanda','Giro e idade do estoque contra o que o povo pede.'],
         ['Processos e SOPs','Jeito certo escrito, repetível e auditável.'],
@@ -233,7 +233,7 @@ var DEPTS=[
         ['Produtividade','Recurso certo na tarefa certa.'],
         ['Logística','O produto certo no lugar certo.'],
         ['Gargalo','Onde a operação trava, nomeado.']]},
- {nome:'Financeiro',completo:'Financeiro e Controladoria',estado:'sombra',
+ {nome:'Financeiro',completo:'Financeiro e Controladoria',estado:'construcao',
   sub:'Receita, custo, margem e caixa — em sombra leve até o João religar margem.',
   ents:[['Margem da venda','Indicador declarado indisponível até religar — nunca estimado.'],
         ['Fluxo de caixa','Dinheiro que entra e sai, sem surpresa.'],
@@ -241,7 +241,7 @@ var DEPTS=[
         ['Orçamento','Limite aprovado antes do gasto.'],
         ['DRE','Resultado lido sem maquiagem.'],
         ['Controladoria','Número financeiro conferido na fonte.']]},
- {nome:'Pessoas',completo:'Pessoas e Desenvolvimento Organizacional',estado:'sombra',
+ {nome:'Pessoas',completo:'Pessoas e Desenvolvimento Organizacional',estado:'construcao',
   sub:'Capacidade e competência da equipe — em sombra leve, crescendo com a operação.',
   ents:[['Capacidade','Quanto cada um aguenta hoje, de verdade.'],
         ['Treinamento','Treino no caso real da operação.'],
@@ -249,7 +249,7 @@ var DEPTS=[
         ['Cargos e papéis','Quem faz o quê, sem sobreposição.'],
         ['Recrutamento','Gente certa pro papel certo.'],
         ['Cultura','Jeito de trabalhar que sustenta o resto.']]},
- {nome:'Tecnologia',completo:'Tecnologia, Sistemas e Automação',estado:'ativo',
+ {nome:'Tecnologia',completo:'Tecnologia, Sistemas e Automação',estado:'construcao',
   sub:'O sistema nervoso: automações, integrações e segurança que sustentam todos.',
   ents:[['Sistema nervoso','CRM, WhatsApp e IA ligados num corpo só.'],
         ['Automações','Só depois de entender o processo.'],
@@ -257,7 +257,7 @@ var DEPTS=[
         ['Infraestrutura','Motor no ar, queda detectada e religada.'],
         ['Segurança','Acesso mínimo, trava antes do erro.'],
         ['Desenvolvimento','Construir o que a operação precisa.']]},
- {nome:'Dados',completo:'Dados, Inteligência e Performance',estado:'ativo',
+ {nome:'Dados',completo:'Dados, Inteligência e Performance',estado:'construcao',
   sub:'Define a fórmula e o diagnóstico; cada departamento responde pelo seu número.',
   ents:[['Dicionário oficial','Indicador com fórmula, fonte, dono e janela.'],
         ['Divergências','Número que não bate é detectado e corrigido.'],
@@ -265,7 +265,7 @@ var DEPTS=[
         ['Previsibilidade','Fluxo, conversão e ciclo com série estável.'],
         ['KPIs','Poucos números oficiais, todos definidos.'],
         ['Otimização','Melhoria medida antes e depois.']]},
- {nome:'Qualidade',completo:'Qualidade, Riscos e Governança',estado:'ativo',
+ {nome:'Qualidade',completo:'Qualidade, Riscos e Governança',estado:'construcao',
   sub:'Audita a entrega, trava os cinco princípios e impede erro conhecido de repetir.',
   ents:[['Auditoria','Entrega conferida por quem não executou.'],
         ['Regressão','Mudança de risco só com teste no caminho real.'],
@@ -274,6 +274,35 @@ var DEPTS=[
         ['Conformidade','Regra cumprida e provada.'],
         ['Controle de mudanças','Mudança versionada e reversível.']]}
 ];
+
+/* Ligação com o servidor (PR #477): estado real calculado em
+   GET /pro-labore/cerebro/estrutura (só dono). Se a leitura falhar
+   (sem login, fora do sistema, erro), fica a lista fixa acima —
+   desenho nunca quebra nem inventa maturidade. */
+var estruturaFonte='fallback',estruturaResumo=null;
+(function(){
+ try{
+  var token=null;
+  try{token=window.localStorage.getItem('pro_labore_token')}catch(e){}
+  if(!token||typeof fetch!=='function')return;
+  fetch('https://api.ariessalessystems.app/pro-labore/cerebro/estrutura',{
+   headers:{Authorization:'Bearer '+token},redirect:'error'
+  }).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+  .then(function(j){
+   if(!j||!Array.isArray(j.departamentos)||j.departamentos.length!==12)return;
+   var mapa={ATIVO:'ativo',EM_CONSTRUCAO:'construcao',SOMBRA:'sombra'};
+   j.departamentos.forEach(function(d,idx){
+    if(DEPTS[idx]&&mapa[d.estado]){
+     DEPTS[idx].estado=mapa[d.estado];
+     DEPTS[idx].real={numero:d.numero,estado:d.estado,motivo:d.motivoEstado||'',
+      indicador:d.indicador?d.indicador.rotulo:'',fichas:d.fichas||null};
+    }
+   });
+   estruturaFonte='rota';estruturaResumo=j.resumo||null;
+   if(typeof updateDeptStatus==='function')updateDeptStatus();
+  }).catch(function(){/* fallback silencioso: lista fixa honesta */});
+ }catch(e){}
+})();
 /* conversão: a saída de um vira entrada do outro, um pulso por vez */
 var FLOWS=[
  {f:0,t:2,te:0,de:'Estratégia',para:'Produtos',tag:'direção + ICP',txt:'direção e ICP dizem o que vender'},
@@ -350,6 +379,8 @@ window.__cerebro={get immerse(){return immerse},
   return{x:Math.round(p.x),y:Math.round(p.y)}})},
  get deptNames(){return DEPTS.map(function(d){return d.completo||d.nome})},
  get deptEstados(){return DEPTS.map(function(d){return d.estado})},
+ get estruturaFonte(){return estruturaFonte},
+ get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[];
