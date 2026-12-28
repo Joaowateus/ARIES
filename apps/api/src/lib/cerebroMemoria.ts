@@ -382,13 +382,20 @@ NOME_FONTE_TABELA.set('cerebro_ensinamentos', 'Ensinamentos do João')
 // Fase 6: resultados do agente pesquisador (aprovados pelo João na mesma fila das fichas externas).
 NOME_FONTE_TABELA.set('cerebro_pesquisa', 'Agente pesquisador (web)')
 export const APROVAVEIS_NO_CEREBRO = ['cerebro_conhecimento_externo', 'cerebro_pesquisa', 'cerebro_metodologia_use', 'cerebro_operacao', 'cerebro_cartas', 'cerebro_licoes']
+/** Anotação do João ligada a departamento (28/12): nasce RECEBIDA na origem de ensinamentos,
+ * mas entra no ciclo de absorção (fila dos agentes + consenso ou OK do dono), sem liberar
+ * ensinamento comum fora desse caminho. O destino vai no origemId: anotacao-<01..12|N1>-<grupo>. */
+export const destinoAnotacao = (origemTabela: string, origemId: string): string | null =>
+  origemTabela === 'cerebro_ensinamentos' ? /^anotacao-(0[1-9]|1[0-2]|N1)-[a-f0-9]{16,}$/.exec(origemId)?.[1] ?? null : null
+export const ehAnotacaoDepartamento = (a: { origemTabela: string; origemId: string }) => destinoAnotacao(a.origemTabela, a.origemId) !== null
+export const podeEntrarAbsorcao = (a: { origemTabela: string; origemId: string }) => APROVAVEIS_NO_CEREBRO.includes(a.origemTabela) || ehAnotacaoDepartamento(a)
 
-function paraLeitura(a: { origemTabela: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
+function paraLeitura(a: { origemTabela: string; origemId: string; tipo: string; estado: string; explicacao: string | null; autor?: string | null; [k: string]: unknown }, papel?: string) {
   const { visibilidade: _v, papelAutor: _p, pessoaAutor: _pa, ...resto } = a
-  const externa = APROVAVEIS_NO_CEREBRO.includes(a.origemTabela)
+  const externa = podeEntrarAbsorcao(a)
   return {
     ...resto, explicacao: a.explicacao ? corta(a.explicacao, 1200) : null,
-    fonteNome: externa && a.autor ? a.autor : NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
+    fonteNome: ehAnotacaoDepartamento(a) ? 'Anotação do João' : externa && a.autor ? a.autor : NOME_FONTE_TABELA.get(a.origemTabela) ?? a.origemTabela,
     // Aprovar/rejeitar aqui só o que o próprio Cérebro origina (fichas externas); o resto se aprova na origem.
     podeAprovar: papel === 'DONO' && externa && (a.estado === 'RECEBIDA' || a.estado === 'INVESTIGADA'),
     tipoNome: NOME_TIPO[a.tipo as TipoAfirmacao] ?? a.tipo, estadoNome: NOME_ESTADO[a.estado as EstadoAfirmacao] ?? a.estado,
@@ -439,9 +446,9 @@ export class ErroCerebro extends Error { constructor(public status: number, msg:
 /** O dono aprova ou rejeita uma ficha externa. Nada é apagado: rejeitar arquiva com o motivo, e tudo vira versão. */
 export async function decidirAfirmacao(usuarioId: string, papel: string, pessoa: string, id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string | null) {
   if (papel !== 'DONO') throw new ErroCerebro(403, 'Só o dono aprova conhecimento no Cérebro.')
-  const a = await prisma.cerebroAfirmacao.findFirst({ where: { id, usuarioId }, select: { id: true, origemTabela: true, estado: true, versao: true, enunciado: true, explicacao: true, tipo: true } })
+  const a = await prisma.cerebroAfirmacao.findFirst({ where: { id, usuarioId }, select: { id: true, origemTabela: true, origemId: true, estado: true, versao: true, enunciado: true, explicacao: true, tipo: true } })
   if (!a) throw new ErroCerebro(404, 'Não encontrada')
-  if (!APROVAVEIS_NO_CEREBRO.includes(a.origemTabela)) throw new ErroCerebro(409, 'Este conhecimento se aprova na origem (base do Assistente ou Central Ultron).')
+  if (!podeEntrarAbsorcao(a)) throw new ErroCerebro(409, 'Este conhecimento se aprova na origem (base do Assistente ou Central Ultron).')
   if (a.estado !== 'RECEBIDA' && a.estado !== 'INVESTIGADA') throw new ErroCerebro(409, 'Só o que está aguardando aprovação pode ser decidido.')
   const agora = new Date(), versao = a.versao + 1
   const data = decisao === 'APROVAR'

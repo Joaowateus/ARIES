@@ -198,7 +198,15 @@ export function textoCarta(c: Carta): { enunciado: string; explicacao: string; p
 }
 
 /** Norte sugerido para uma ficha que vai entrar por consenso (o agente pode citar outro). */
+const CARTA_DO_DESTINO_ANOTACAO: Record<string, string> = {
+  '01': 'carta-dep-estrategia', '02': 'carta-dep-pd', '03': 'carta-dep-oferta', '04': 'carta-dep-demanda',
+  '05': 'carta-dep-comercial', '06': 'carta-dep-experiencia', '07': 'carta-dep-operacao', '08': 'carta-dep-dinheiro',
+  '09': 'carta-dep-equipe', '10': 'carta-dep-tecnologia', '11': 'carta-dep-dados', '12': 'carta-dep-governanca',
+  N1: 'carta-dep-cerebro',
+}
 export function norteSugerido(origemTabela: string, origemId: string): string | null {
+  const anotacao = origemTabela === 'cerebro_ensinamentos' ? /^anotacao-(0[1-9]|1[0-2]|N1)-/.exec(origemId)?.[1] : null
+  if (anotacao) return CARTA_DO_DESTINO_ANOTACAO[anotacao]
   if (ehCarta(origemId)) return cartas().find(c => c.chave === origemId)?.acima ?? null
   // Ramificação proposta: serve o departamento dono do motor (o mesmo de cima da carta da ramificação).
   if (origemId.startsWith('ramo-')) return cartas().find(c => c.chave === `carta-${origemId}`)?.acima ?? depChave('CEREBRO')

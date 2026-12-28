@@ -12,7 +12,7 @@
 // sempre com versão, e a reversão volta exatamente ao estado anterior.
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { APROVAVEIS_NO_CEREBRO, ErroCerebro, FONTES } from './cerebroMemoria'
+import { ErroCerebro, FONTES, podeEntrarAbsorcao } from './cerebroMemoria'
 import type { Agente } from './filaPensamento'
 import { exigirEstudo } from './cerebroNervos'
 import { cartas, ehCarta, norteSugerido } from './cerebroCartas'
@@ -81,7 +81,7 @@ export async function proporConsenso(agente: Agente, corpo: Record<string, unkno
   const afirmacaoId = String(corpo.afirmacaoId ?? '').trim()
   const a = await prisma.cerebroAfirmacao.findUnique({ where: { id: afirmacaoId }, select: { id: true, usuarioId: true, origemTabela: true, origemId: true, estado: true } })
   if (!a) throw new ErroCerebro(404, 'Ficha não encontrada')
-  if (!APROVAVEIS_NO_CEREBRO.includes(a.origemTabela)) throw new ErroCerebro(409, 'Esta ficha se aprova na origem (base do Assistente, Central ou anotação), não por consenso.')
+  if (!podeEntrarAbsorcao(a)) throw new ErroCerebro(409, 'Esta ficha se aprova na origem (base do Assistente ou Central), não por consenso.')
   if (!ESPERANDO.includes(a.estado)) throw new ErroCerebro(409, 'Só ficha esperando aprovação entra em consenso.')
   if (acao === 'ENTRAR_RAMIFICACAO' && !ehRamificacao(a)) throw new ErroCerebro(400, 'ENTRAR_RAMIFICACAO vale só para proposta de ramificação da metodologia.')
   if (acao === 'TORNAR_VERDADE' && ehRamificacao(a)) throw new ErroCerebro(400, 'Proposta de ramificação entra com ENTRAR_RAMIFICACAO.')

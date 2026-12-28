@@ -17,7 +17,7 @@ import { prisma } from './prisma'
 import { calcular, FICHAS_PADRAO, hojeBrt, ritmoDasPessoas, type Periodo } from './metricas'
 // Ocorrência ainda em aberto (sem resolução): o 09 cobra a verificação da correção.
 export const OCORRENCIA_ABERTA = ['ABERTA', 'EM_PRAZO', 'EM_VERIFICACAO', 'REINCIDENTE', 'ESCALONADA']
-import { ErroCerebro } from './cerebroMemoria'
+import { ErroCerebro, destinoAnotacao } from './cerebroMemoria'
 import { cartas } from './cerebroCartas'
 import { atuaisDoMes, mesDe } from './cerebroMetas'
 import { AGENTE_DECISOES } from './cerebroNucleo01'
@@ -229,6 +229,8 @@ const depDoMotor = (m: string): Destino | null => APLICACAO_USE[m]?.donoIndicado
 
 /** Para qual departamento (ou nível) a ficha conta. null = sem departamento (o critério de pronto é zero). */
 export function destinoDaFicha(origemTabela: string, origemId: string, nucleo: string | null): Destino | null {
+  const anotacao = destinoAnotacao(origemTabela, origemId)
+  if (anotacao) return anotacao
   if (origemTabela === 'cerebro_cartas') {
     if (CARTA_DEP[origemId]) return CARTA_DEP[origemId]
     if (AGENTE_DEP[origemId]) return AGENTE_DEP[origemId]

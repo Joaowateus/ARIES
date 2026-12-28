@@ -28,6 +28,7 @@ import { lerRetencao } from '../lib/cerebroRetencao'
 import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
+import { arquivarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -65,6 +66,23 @@ router.post('/cerebro/ensinamentos', ...baseSessao, async (req: Request, res: Re
   if (tipo !== 'CLASSIFICAR' && !(TIPOS_ENSINO as readonly string[]).includes(tipo)) { res.status(400).json({ error: 'Tipo deve ser ENSINAMENTO, DECISAO, PREFERENCIA, HIPOTESE ou CLASSIFICAR' }); return }
   const texto = typeof req.body?.texto === 'string' ? req.body.texto.slice(0, 2000) : ''
   try { res.json(await ensinar(c.usuarioId, c.papel, c.pessoa, { texto, tipo: tipo as TipoEnsino | 'CLASSIFICAR', privado: req.body?.privado === true })) } catch (e) { falha(res, e) }
+})
+// Anotações do João conectadas a departamento (28/12): a aba móvel do cérebro salva
+// informação nova/branca (RECEBIDA) no destino escolhido; absorção é o ciclo seguinte.
+router.post('/cerebro/anotacoes', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.status(201).json(await criarAnotacao(c.usuarioId, c.papel, c.pessoa, { titulo: req.body?.titulo, texto: req.body?.texto, destinos: req.body?.destinos })) }
+  catch (e) { falha(res, e) }
+})
+router.get('/cerebro/anotacoes', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await listarAnotacoes(c.usuarioId, c.papel, Number(req.query.limite) || 12)) }
+  catch (e) { falha(res, e) }
+})
+router.post('/cerebro/anotacoes/:grupo/arquivar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await arquivarAnotacao(c.usuarioId, c.papel, String(req.params.grupo))) }
+  catch (e) { falha(res, e) }
 })
 router.post('/cerebro/ensinamentos/:id/resolver', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

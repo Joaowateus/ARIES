@@ -9,7 +9,9 @@ import { baseSessao } from './proLaboreMusePessoal'
 import { pessoaDe } from './proLaboreHoje'
 import { prisma } from '../lib/prisma'
 import { ACOES_AGENTE, FAIXAS, consensosAbertos, faixaDaAcao, proporConsenso, registrarPosicao, reverterConsenso, previaCompensou } from '../lib/autonomiaAgentes'
-import { APROVAVEIS_NO_CEREBRO, ErroCerebro } from '../lib/cerebroMemoria'
+import { APROVAVEIS_NO_CEREBRO, ErroCerebro, destinoAnotacao } from '../lib/cerebroMemoria'
+import { lerAnotacoesAgente, nomeDestinoAnotacao } from '../lib/cerebroAnotacoes'
+import { mascararSensivel } from '../lib/mascarar'
 import { ensinarAgente } from '../lib/cerebroNervos'
 import { lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
@@ -116,17 +118,37 @@ router.get('/fila-pensamento/servico/autonomia', servico, (req: Request, res: Re
 })
 
 // Fichas esperando aprovação que podem entrar por consenso (todas as contas; sem nome de conta nem de pessoa).
+// Anotação do João ligada a departamento entra aqui também (só ela, não ensinamento comum), mascarada.
 router.get('/fila-pensamento/servico/fichas-esperando', servico, async (req: Request, res: Response) => {
   const limite = Math.max(1, Math.min(100, Number(req.query.limite) || 30))
   const origem = typeof req.query.origem === 'string' ? req.query.origem : null
-  if (origem && !APROVAVEIS_NO_CEREBRO.includes(origem)) { res.status(400).json({ error: `origem deve ser uma de: ${APROVAVEIS_NO_CEREBRO.join(', ')}` }); return }
+  const destino = typeof req.query.destino === 'string' ? req.query.destino.trim().toUpperCase() : null
+  if (origem && !APROVAVEIS_NO_CEREBRO.includes(origem) && origem !== 'cerebro_ensinamentos') { res.status(400).json({ error: `origem deve ser uma de: ${[...APROVAVEIS_NO_CEREBRO, 'cerebro_ensinamentos'].join(', ')}` }); return }
+  if (destino && !/^(0[1-9]|1[0-2]|N1)$/.test(destino)) { res.status(400).json({ error: 'destino deve ser 01 a 12 ou N1.' }); return }
+  const anotacoes = { origemTabela: 'cerebro_ensinamentos', origemId: { startsWith: destino ? `anotacao-${destino}-` : 'anotacao-' } }
   const itens = await prisma.cerebroAfirmacao.findMany({
-    where: { estado: { in: ['RECEBIDA', 'INVESTIGADA'] }, origemTabela: origem ? origem : { in: APROVAVEIS_NO_CEREBRO } },
-    select: { id: true, enunciado: true, explicacao: true, tipo: true, estado: true, origemTabela: true, origemId: true, nucleo: true },
+    where: {
+      estado: { in: ['RECEBIDA', 'INVESTIGADA'] },
+      ...(destino ? anotacoes : origem === 'cerebro_ensinamentos' ? anotacoes : origem ? { origemTabela: origem } : { OR: [{ origemTabela: { in: APROVAVEIS_NO_CEREBRO } }, anotacoes] }),
+    },
+    select: { id: true, enunciado: true, explicacao: true, tipo: true, estado: true, origemTabela: true, origemId: true, nucleo: true, criadoEm: true, autor: true },
     orderBy: { criadoEm: 'asc' }, take: limite,
   })
   // Cada ficha vem com o norte sugerido (a carta que ela serve); o agente pode citar outro.
-  res.json({ itens: itens.map(i => ({ ...i, norteSugerido: norteSugerido(i.origemTabela, i.origemId) })) })
+  res.json({ itens: itens.map(i => {
+    const d = destinoAnotacao(i.origemTabela, i.origemId)
+    return {
+      ...i, enunciado: mascararSensivel(i.enunciado), explicacao: i.explicacao ? mascararSensivel(i.explicacao) : null,
+      anotacao: !!d, destino: d, destinoNome: d ? nomeDestinoAnotacao(d) : null,
+      norteSugerido: norteSugerido(i.origemTabela, i.origemId),
+    }
+  }) })
+})
+
+// Anotações do João esperando absorção, pelo departamento (caminho do agente; texto mascarado, P1).
+router.get('/fila-pensamento/servico/cerebro/anotacoes', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerAnotacoesAgente(String(req.query.usuarioId ?? ''), typeof req.query.destino === 'string' ? req.query.destino : null, Number(req.query.limite) || 30)) }
+  catch (e) { falha(res, e) }
 })
 
 // As cartas (missão, visão, valores, objetivo, norte acima): o norte de toda melhoria.
