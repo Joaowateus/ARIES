@@ -24,6 +24,7 @@ import { lerLaboratorio } from '../lib/cerebroPD'
 import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
 import { lerComercial } from '../lib/cerebroComercial'
+import { lerRetencao } from '../lib/cerebroRetencao'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -280,6 +281,11 @@ router.get('/cerebro/marketing', ...baseSessao, async (req: Request, res: Respon
 router.get('/cerebro/comercial', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerComercial(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 06 · Experiência, Atendimento e Retenção (28/12): pós-venda, indicação e recompra.
+router.get('/cerebro/retencao', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerRetencao(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-retencao', tipo: 'AGENTE', nome: 'Retenção (pós-venda)', nucleo: '04', acima: 'carta-dep-experiencia',
+    missao: 'Acompanhar o cliente depois da venda: cobrar o pós-venda atrasado e lembrar a revisão que chega, para ele voltar e indicar.',
+    visao: 'Nenhum contato do pós-venda atrasado e todo cliente lembrado na revisão.',
+    valores: ['Lê e cobra; não manda mensagem ao cliente: quem fala com o cliente é a equipe.', 'Nunca vê valor em R$ nem nome de cliente.', 'Executado pelo Ultron e pelo Claude pela rota de serviço da retenção.'],
+    objetivo: 'Subir as vendas por indicação e recompra.', medidoPor: 'Vendas por indicação e recompra (dicionário: vendas_indicacao_recompra); pós-venda em dia (pos_venda_em_dia)' },
   { chave: 'carta-agente-ofertas', tipo: 'AGENTE', nome: 'Ofertas (vitrine)', nucleo: '03', acima: 'carta-dep-oferta',
     missao: 'Deixar cada moto à venda pronta para a oferta e cobrar a proposta vencida ou sem validade.',
     visao: 'Toda moto com preço, foto e vídeo, nenhuma parada sem oferta nova e nenhuma proposta vencida chegando ao cliente.',
@@ -121,7 +126,7 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
     missao: 'Cuidar do cliente depois da venda para ele voltar e indicar.',
     visao: 'Cliente que comprou volta, indica e fala bem da loja.',
     valores: ['Depois da venda o cliente não fica sem resposta.'],
-    objetivo: 'Subir as vendas por indicação e recompra.', medidoPor: 'Vendas por indicação e recompra (ainda não medido no dicionário)' },
+    objetivo: 'Subir as vendas por indicação e recompra.', medidoPor: 'Vendas por indicação e recompra (dicionário: vendas_indicacao_recompra); pós-venda em dia (pos_venda_em_dia)' },
   { chave: 'carta-dep-tecnologia', tipo: 'DEPARTAMENTO', nome: 'Departamento 10 · Tecnologia, Sistemas e Automação', nucleo: null, acima: null,
     missao: 'Manter de pé os sistemas que executam o processo: robô, disparo, fila e integrações.',
     visao: 'Automação que não falha em silêncio.',

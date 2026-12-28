@@ -26,7 +26,7 @@ const AGENTES_NUCLEOS = [...FICHAS_AGENTES, ...FICHAS_NUCLEO_01, ...FICHAS_NUCLE
 
 test('catálogo: uma carta por departamento, ramificação e agente (mais Ultron e Claude); norte acima sempre um departamento; sem R$', () => {
   const cs = cartas()
-  assert.equal(cs.length, DEPARTAMENTOS.length + DEPARTAMENTOS_NOVOS.length + MOTORES.length + AGENTES_NUCLEOS.length + 4)
+  assert.equal(cs.length, DEPARTAMENTOS.length + DEPARTAMENTOS_NOVOS.length + MOTORES.length + AGENTES_NUCLEOS.length + 5)
   assert.equal(new Set(cs.map(c => c.chave)).size, cs.length)
   for (const d of DEPARTAMENTOS) assert.ok(cs.some(c => c.chave === `carta-dep-${d.chave.toLowerCase()}` && c.acima === null), d.chave)
   for (const m of MOTORES) assert.ok(cs.some(c => c.chave === `carta-ramo-${m.chave}`), m.chave)
