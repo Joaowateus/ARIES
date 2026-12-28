@@ -19,6 +19,7 @@ import { ABAS, GRUPOS, abaDaRota, type AbaAries } from '@/lib/abasAries'
 import { AREAS_NOVAS, DESTINO, ESCONDIDAS_REPAGINADA, ICONE_ABA, abaDaRotaComQuery, destinoDaRotaExtra, foraDoMenuNovo, grupoDaAba, menuNovoVisivel, rotuloBreadcrumb, somaPendentes, visivelDestino, visivelPara } from '@/lib/novasAbas'
 import { TelaPadrao, TelasContext } from './_padrao/Padrao'
 import { AtalhoAries } from './_padrao/PergunteChat'
+import { useSegundoCerebro } from './_padrao/SegundoCerebro'
 import { AriesUi } from './_ui/ui'
 
 // `modulo`: chave do módulo nos acessos da equipe (lib/acessos.ts da API).
@@ -151,8 +152,10 @@ export default function ProLaborePainelLayout({ children }: { children: React.Re
 }
 
 function PainelLayout({ children }: { children: React.ReactNode }) {
-  const subInicio = useSearchParams().get('sub')
-  const abaQuery = useSearchParams().get('aba')
+  const searchParams = useSearchParams()
+  const subInicio = searchParams.get('sub')
+  const abaQuery = searchParams.get('aba')
+  const cerebroLigado = useSegundoCerebro()
   const { usuario, loading, logout, recarregar } = useProLaboreAuth()
   const router = useRouter()
   const pathname = usePathname()
@@ -442,6 +445,38 @@ function PainelLayout({ children }: { children: React.ReactNode }) {
   const podeCrm = paginasVisiveis.some(item => item.href === '/pro-labore/leads')
   const abrirPaleta = () => { setMenuAberto(false); window.dispatchEvent(new Event('pl-abrir-paleta')) }
   const rotuloPapel = usuario.papel === 'SUPERVISOR' ? 'supervisor' : usuario.papel === 'VENDEDOR' ? 'vendedor' : usuario.papel === 'SOCIAL_MEDIA' ? 'social media' : null
+
+  // Ordem do João (28/12/2026): home do dono é SÓ o cérebro — sem menu, topo,
+  // busca, selos, rodapé ou atalho flutuante ao redor. Só nesta rota e só para
+  // o dono; equipe, outras rotas, dados e funções intactos. Rollback imediato:
+  // ?cerebro=antigo volta à tela anterior completa, com todo o entorno.
+  const soCerebroHome = isDono && cerebroLigado && pathname === '/pro-labore/pergunte'
+    && searchParams.get('cerebro') !== 'antigo' && !searchParams.get('q')
+  if (soCerebroHome) return (
+    <div data-so-cerebro-home style={{ height: '100dvh', background: '#050506', overflow: 'hidden' }}>
+      <RepaginadaContext.Provider value={repaginadaAtiva}>
+      <NovasAbasContext.Provider value={novasAbasAtiva}>
+      <NavModulosContext.Provider value={modulosVisiveis}>
+      <NavAbasContext.Provider value={gruposNovos.map(g => ({ grupo: g.label ?? '', itens: g.items.map(i => ({ href: i.href, nome: i.label, icone: i.icon, pendentes: contagem(i), subs: subpaginasDe(i.href) })) }))}>
+      <ParaHojeContext.Provider value={{ followsHoje: followsDia.hoje, followsAtrasados: followsDia.atrasados, ligacoesHoje: ligacoesDia.hoje, ligacoesAtrasadas: ligacoesDia.atrasadas }}>
+      <TelasContext.Provider value={{ versao: nova ? 'NOVA' : 'ATUAL', usoId, registrarAcao: (acao: string) => { if (usoId) void telasApi.usoAcao(usoId, acao).catch(() => undefined) } }}>
+        <AriesUi>{children}</AriesUi>
+        {/* Rota discreta de saída: ponto dourado no canto leva à tela
+            completa (menu, sair, tema) — dono nunca fica trancado. */}
+        <Link href="/pro-labore/pergunte?cerebro=antigo" aria-label="Abrir tela completa com menu"
+          title="Tela completa (menu, sair, tema)"
+          style={{ position: 'fixed', right: 6, bottom: 6, width: 44, height: 44, zIndex: 60,
+            display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#D9B45C', opacity: 0.4 }} />
+        </Link>
+      </TelasContext.Provider>
+      </ParaHojeContext.Provider>
+      </NavAbasContext.Provider>
+      </NavModulosContext.Provider>
+      </NovasAbasContext.Provider>
+      </RepaginadaContext.Provider>
+    </div>
+  )
 
   return (
     <div className={`pl-app-shell${semLateral ? ' pl-sem-lateral' : nova ? ' pl-menu-fixo' : ''}`}>

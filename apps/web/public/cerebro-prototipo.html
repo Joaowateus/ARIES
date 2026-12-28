@@ -516,6 +516,11 @@ function bucketOf(alphas,a){
  for(var i=0;i<alphas.length;i++)if(a<=alphas[i]+0.02)return i;
  return alphas.length-1;
 }
+/* Perf (28/12/2026, travada relatada pelo João): buckets reutilizados entre
+   frames — nada de alocar arrays novos 60x/s num celular fraco. */
+var SEG_POOL=[LINK_ALPHAS.map(function(){return[]}),LINK_ALPHAS.map(function(){return[]})];
+var DOT_POOL=[DOT_ALPHAS.map(function(){return[]}),DOT_ALPHAS.map(function(){return[]})];
+function limpaBuckets(pool){pool.forEach(function(b){b.length=0});return pool}
 function strokeSegs(buckets,rgb,width){
  buckets.forEach(function(segs,bi){
   if(!segs.length)return;
@@ -662,8 +667,8 @@ function draw(now){
  }
 
  /* fios da rede */
- var silverSegs=LINK_ALPHAS.map(function(){return[]});
- var goldSegs=LINK_ALPHAS.map(function(){return[]});
+ var silverSegs=limpaBuckets(SEG_POOL[0]);
+ var goldSegs=limpaBuckets(SEG_POOL[1]);
  for(i=0;i<LINKS.length;i++){
   var l=LINKS[i],fa=fade(l.dept);
   if(fa<=0.01)continue;
@@ -679,8 +684,8 @@ function draw(now){
  strokeSegs(goldSegs,'217,180,92');
 
  /* neurônios + disparo de memória */
- var silverDots=DOT_ALPHAS.map(function(){return[]});
- var goldDots=DOT_ALPHAS.map(function(){return[]});
+ var silverDots=limpaBuckets(DOT_POOL[0]);
+ var goldDots=limpaBuckets(DOT_POOL[1]);
  var firing=[];
  for(i=0;i<NEURONS.length;i++){
   n=NEURONS[i];var pr=PROJ[i];
@@ -963,8 +968,8 @@ function drawInner(now,c,alpha,t){
  var entPosById={};
  inn.ents.forEach(function(e,ei){entPosById[e.id]=entPos[ei]});
  /* fios internos */
- var silverSegs=LINK_ALPHAS.map(function(){return[]});
- var goldSegs=LINK_ALPHAS.map(function(){return[]});
+ var silverSegs=limpaBuckets(SEG_POOL[0]);
+ var goldSegs=limpaBuckets(SEG_POOL[1]);
  for(i=0;i<inn.links.length;i++){
   var l=inn.links[i];
   var pa=entPosById[l.a]||inn.proj[l.a],pb=l.b<0?coreP:(entPosById[l.b]||inn.proj[l.b]);
@@ -1522,7 +1527,8 @@ function placeLabels(pos,c,k,t){
    opacity=(0.34+depth*0.66)*(1-t);
    z=5+Math.round(depth*10);
   }
-  var hw=rec.el.offsetWidth/2,hh=rec.el.offsetHeight/2;
+  if(rec.hw===undefined){rec.hw=rec.el.offsetWidth/2;rec.hh=rec.el.offsetHeight/2}
+  var hw=rec.hw,hh=rec.hh;
   x=clamp(x,hw*scale+4,W-hw*scale-4);
   y=clamp(y,hh+56,H-hh-76);
   rec.el.style.transform='translate('+(x-hw)+'px,'+(y-hh)+'px) scale('+scale+')';
@@ -1540,7 +1546,8 @@ function placeEntLabels(entPos,alpha){
   var off=40*p.scale;
   var x=p.x+dx/d*off,y=p.y+dy/d*off;
   var scale=0.82+p.depth*0.3;
-  var hw=rec.el.offsetWidth/2,hh=rec.el.offsetHeight/2;
+  if(rec.hw===undefined){rec.hw=rec.el.offsetWidth/2;rec.hh=rec.el.offsetHeight/2}
+  var hw=rec.hw,hh=rec.hh;
   x=clamp(x,hw*scale+4,W-hw*scale-4);
   y=clamp(y,hh+120,H-hh-84);
   rec.el.style.transform='translate('+(x-hw)+'px,'+(y-hh)+'px) scale('+scale+')';
@@ -1695,17 +1702,33 @@ document.addEventListener('keydown',function(e){
  if(e.key==='ArrowRight'){if(diveTarget===1)innerYaw+=0.18;else yaw+=0.18}
 });
 
+var dprTeto=window.innerWidth<700?1.25:2;
 function resize(){
- DPR=Math.min(window.devicePixelRatio||1,2);
+ DPR=Math.min(window.devicePixelRatio||1,dprTeto);
  W=window.innerWidth;H=window.innerHeight;
  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+ labelRecs.forEach(function(r){r.hw=undefined});
+ entRecs.forEach(function(r){r.hw=undefined});
 }
-var last=performance.now();
+var last=performance.now(),frameEma=16,frameN=0,ultimoDesenho=0;
 function loop(now){
- var dt=Math.min(50,now-last);last=now;
+ /* celular: 30fps bastam para rotação/fluxos lentos e cortam metade do
+    custo de CPU/raster — é o que destrava aparelho fraco (moto g04) */
+ if(window.innerWidth<700&&now-ultimoDesenho<32){requestAnimationFrame(loop);return}
+ ultimoDesenho=now;
+ var bruto=now-last;
+ var dt=Math.min(50,bruto);last=now;
+ /* adaptativo: se o aparelho não aguenta, baixa a resolução do canvas
+    em vez de travar (1.5 -> 1.25 -> 1); visual igual, só menos pixel */
+ if(bruto>0&&bruto<250){frameEma=frameEma*0.92+bruto*0.08;
+  if(++frameN>=45){frameN=0;
+   if(frameEma>40&&dprTeto>1){dprTeto=1;resize()}}}
  /* voo de entrada: ~2,1s, espiral + morph, sem corte */
  if(diveRaw!==diveTarget){
-  var step=dt/(diveTarget===1?2150:1550);
+  /* tempo real, não dt capado: em aparelho lento o frame demora >50ms e
+     com dt capado a saída levava 3s+ — painel sumia e a sub-esfera ficava
+     (travada reproduzida 28/12: voltar do Marketing não restaurava) */
+  var step=Math.min(250,bruto)/(diveTarget===1?2150:1550);
   diveRaw=diveTarget>diveRaw?Math.min(diveTarget,diveRaw+step)
                             :Math.max(diveTarget,diveRaw-step);
   dive=easeDive(diveRaw);

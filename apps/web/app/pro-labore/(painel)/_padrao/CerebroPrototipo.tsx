@@ -12,9 +12,8 @@ export function CerebroPrototipo() {
       style={{
         position: 'relative',
         width: '100%',
-        height: 'min(78dvh, 860px)',
-        minHeight: 520,
-        borderRadius: 18,
+        height: '100dvh',
+        borderRadius: 0,
         overflow: 'hidden',
         background: '#050506',
       }}

@@ -13,6 +13,8 @@ import { useProLaboreAuth } from '@/lib/proLaboreAuth'
 import { StatusChip, useTelas } from './Padrao'
 import { EsferaAries } from './EsferaAries'
 import { CockpitAries } from './CockpitAries'
+import { useSegundoCerebro } from './SegundoCerebro'
+import { useSearchParams } from 'next/navigation'
 
 // Redesign 01/12: as sugestões vêm em dois grupos, como na proposta.
 const SUGESTOES = [
@@ -24,6 +26,9 @@ const saudacao = () => { const h = Number(new Date().toLocaleString('en-US', { t
 export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto?: boolean }) {
   const { registrarAcao } = useTelas()
   const { usuario } = useProLaboreAuth()
+  const cerebro = useSegundoCerebro()
+  const params = useSearchParams()
+  const soCerebroHome = cerebro && usuario?.papel === 'DONO' && params.get('cerebro') !== 'antigo'
   const [ola] = useState(saudacao)
   const primeiroNome = usuario?.nome?.trim().split(/\s+/)[0] ?? ''
   const [texto, setTexto] = useState(inicial ?? '')
@@ -45,7 +50,7 @@ export function PergunteChat({ inicial, compacto }: { inicial?: string; compacto
     <div data-pergunte>
       <CockpitAries saudacao={`${ola}${primeiroNome ? `, ${primeiroNome}` : ''}`} perguntar={q => void perguntar(q)} carregando={carregando} />
       {erro && <p className="pl-hint" role="alert" style={{ textAlign: 'center' }}>{erro}</p>}
-      <PedidosAoAries />
+      {!soCerebroHome && <PedidosAoAries />}
     </div>
   )
   return (
