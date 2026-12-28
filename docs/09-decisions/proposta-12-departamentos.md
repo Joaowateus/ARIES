@@ -213,3 +213,14 @@ Diferenças do PR 1 em relação ao texto acima:
   - `GET /pro-labore/cerebro/estrutura` (dono);
   - `GET /pro-labore/fila-pensamento/servico/cerebro/estrutura` (agente, sem R$).
 - **Fica para depois**: o questionamento ainda não bloqueia departamento em sombra.
+
+## 9. PR 2: Departamento 02 · Pesquisa e Desenvolvimento (28/12)
+
+- **Carta** `carta-dep-pd` completa, com missão, visão, 4 valores, objetivo e "medido por". Continua em rascunho: entra com o OK do João.
+- **Indicador no dicionário**: `experimentos_com_resultado` (QTD, maior é melhor, sétimo lote). Soma os experimentos dos núcleos concluídos no período e as melhorias aplicadas com o efeito medido aos 30 dias no período.
+- **Agente** `carta-agente-laboratorio` (Laboratório, P&D), ligado ao 02. Lê e cobra, não decide: distribuir ou reverter continua com o dono, no núcleo de origem. É executado pelo Ultron e pelo Claude pela rota de serviço.
+- **Laboratório** (`lib/cerebroPD.ts`): junta os experimentos de todos os núcleos (rodando, vencidos, concluídos em 90 dias) e as melhorias aplicadas (efeito medido, esperando os 30 dias, sem métrica de efeito), com os próximos passos. Só leitura.
+  - Dono: `GET /pro-labore/cerebro/pd`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/pd/laboratorio?usuarioId=`, com o texto mascarado (P1).
+- **Estrutura**: o 02 passa a medir pelo dicionário, com as entidades "Experimentos rodando", "Melhorias esperando medição" e "Melhorias sem métrica de efeito".
+- **Sem migração.**
