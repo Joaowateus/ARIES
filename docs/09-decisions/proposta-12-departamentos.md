@@ -379,3 +379,27 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Carta do departamento**: `carta-dep-tecnologia` é nova (não herdada), então pôde ser completada. O `medidoPor` agora aponta para a métrica; a carta foi versionada.
 - **Estrutura**: o 10 passa a ser medido, com as entidades "Pedidos da fila atrasados" e "Sessões do WhatsApp com alerta". O texto do estado ATIVO foi generalizado: "de 7 a 90 dias, conforme o departamento".
 - **Sem migração.**
+
+## 18. PR 11: Departamento 11 · Dados, Inteligência e Performance (28/12)
+
+- **Indicador principal**: segue `divergencias_vendas_financeiro` (30 dias), o decidido no PR 1. O 11 já estava ATIVO por ele.
+- **Segundo indicador**: `erro_previsao` (PCT, menor é melhor). É a outra metade da proposta da seção 2: "e erro da previsão".
+  - É a média, nos dias do último mês fechado em que a previsão foi gravada, de |previsão do dia − faturamento real do mês| ÷ faturamento real.
+  - Precisa de 7 dias gravados; com menos, não mede e diz por quê.
+- **Por que não havia erro da previsão**: a previsão de fechamento (`previsao_fechamento`) depende do funil aberto em cada dia e não era guardada. Não dá para reconstruí-la depois sem chute.
+- **Gravação nova**: a rotina do dia (`guardarRetratos`, cron diário) passa a gravar a previsão do mês na tabela que já guarda os retratos diários (`pro_labore_metricas_padrao`, chave `previsao_fechamento#dia`).
+  - Só acrescenta uma linha por conta e por dia; não apaga nada.
+  - **Sem migração**: a tabela e a chave única já existem.
+  - O primeiro erro medido sai no mês seguinte ao que tiver 7 dias gravados. Com o merge em dezembro, o de janeiro de 2027 sai em fevereiro.
+- **Dados** (`lib/cerebroDados.ts`), só leitura. Mostra:
+  - o indicador principal;
+  - o teste diário de divergência entre telas (o histórico de 30 dias que a rotina já grava, `conferencia_numeros#divergencias`);
+  - a previsão de hoje, quantos dias já foram gravados no mês e o erro do mês fechado;
+  - o dicionário (fichas e versões por situação), os detectores ativos e as divergências da Central em aberto.
+  - Próximos passos: primeiro o número que não bate, depois a previsão.
+- **P1**: o dono vê a previsão e o faturamento real em R$. Para o agente eles saem nulos; ele vê contagens e o erro em %.
+  - Dono: `GET /pro-labore/cerebro/dados`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/dados/fonte-unica?usuarioId=`.
+- **Agente novo**: `carta-agente-dados` (núcleo 05), acima de `carta-dep-dados`. Ele mede e cobra; não decide (isso é do 01) e não age no lugar de cada departamento.
+- **Carta do departamento**: `carta-dep-dados` é nova (não herdada), então foi completada: o `medidoPor` inclui o erro da previsão. A carta foi versionada.
+- **Estrutura**: a entidade sem fonte "Previsão do mês" vira "Previsões gravadas no mês". Entra "Testes diários de divergência (30 dias)".

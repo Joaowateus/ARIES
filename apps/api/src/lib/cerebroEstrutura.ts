@@ -14,7 +14,9 @@
  * não as duas; SOMBRA = nada real ainda, só a carta e o conhecimento.
  */
 import { prisma } from './prisma'
-import { calcular, FICHAS_PADRAO, hojeBrt, ritmoDasPessoas, type Periodo } from './metricas'
+import { calcular, FICHAS_PADRAO, hojeBrt, PREVISAO_DIA, ritmoDasPessoas, type Periodo } from './metricas'
+// Chave diária do teste de divergência entre telas (lib/conferenciaNumeros.ts).
+export const CHAVE_TESTE_DIARIO = 'conferencia_numeros#divergencias'
 import { avaliarSaudeSessao } from './whatsappSaudeRegras'
 // Ocorrência ainda em aberto (sem resolução): o 09 cobra a verificação da correção.
 export const OCORRENCIA_ABERTA = ['ABERTA', 'EM_PRAZO', 'EM_VERIFICACAO', 'REINCIDENTE', 'ESCALONADA']
@@ -107,6 +109,8 @@ const c = {
   detectores: (u: string) => prisma.detector.count({ where: { usuarioId: u, ativo: true } }),
   versoesMetrica: (u: string) => prisma.metricaVersao.count({ where: { usuarioId: u } }),
   divergencias: (u: string) => prisma.centralDivergencia.count({ where: { usuarioId: u } }),
+  testesDivergencia: (u: string, a: Date) => prisma.metricaPadrao.count({ where: { usuarioId: u, chave: CHAVE_TESTE_DIARIO, escopo: 'LOJA', dia: { gte: new Date(`${hojeBrt(new Date(a.getTime() - 29 * DIA))}T00:00:00.000Z`) } } }),
+  previsoesMes: (u: string, a: Date) => prisma.metricaPadrao.count({ where: { usuarioId: u, chave: PREVISAO_DIA, escopo: 'LOJA', dia: { gte: new Date(`${hojeBrt(a).slice(0, 7)}-01T00:00:00.000Z`) } } }),
   optOut: (u: string) => prisma.contatoAutorizacao.count({ where: { usuarioId: u, situacao: { in: ['REVOGADO', 'BLOQUEADO'] } } }),
   consensos: (u: string) => prisma.cerebroConsenso.count({ where: { usuarioId: u } }),
   revertidos: (u: string) => prisma.cerebroConsenso.count({ where: { usuarioId: u, estado: 'REVERTIDO' } }),
@@ -185,7 +189,7 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     motores: ['m09-gestao', 'm01-inteligencia'], receitaPrevisivel: false, dono: 'João',
     indicador: { tipo: 'METRICA', rotulo: 'Divergências vendas × financeiro', metrica: 'divergencias_vendas_financeiro' },
     fronteira: 'A única fonte de número: dicionário, funil, previsão e detectores. Mede; quem decide é o 01 e quem age é cada departamento.',
-    entidades: [e('Detectores ativos', c.detectores), e('Versões de métrica', c.versoesMetrica), e('Divergências registradas', c.divergencias), e('Previsão do mês')],
+    entidades: [e('Detectores ativos', c.detectores), e('Versões de métrica', c.versoesMetrica), e('Divergências registradas', c.divergencias), e('Testes diários de divergência (30 dias)', c.testesDivergencia), e('Previsões gravadas no mês', c.previsoesMes)],
     ramificacoes: [] },
   { numero: '12', chave: 'governanca', nome: 'Qualidade, Riscos e Governança', carta: 'carta-dep-governanca', herdada: false,
     motores: [], receitaPrevisivel: false, dono: 'João',

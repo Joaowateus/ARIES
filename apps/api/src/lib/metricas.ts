@@ -169,6 +169,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('vendedores_no_ritmo_da_meta', 7, 'Vendedores no ritmo da meta', 'Quantos vendedores estão no ritmo da própria meta do mês', 'Vendedores ativos com meta do mês cujo faturamento confirmado no mês já chega à meta × dias passados ÷ dias do mês ÷ vendedores ativos com meta (retrato do mês atual)', 'Vendas e Equipe', 'PCT', 'MAIOR', false, RESP_DONO, TODOS, { retrato: true, janela: 'Mês atual' }),
   // Indicador do 10 Tecnologia: falhas das automações que executam o processo (disparo, robô, fila do pensamento).
   f('falhas_automacao', 7, 'Falhas de automação', 'Quantas vezes as automações falharam no período', 'Envios do disparo que falharam + respostas automáticas do robô que falharam + pedidos da fila do pensamento que expiraram sem resposta, no período', 'Disparo, Robô e Fila', 'QTD', 'MENOR', false, RESP_DONO, TODOS),
+  // Segundo indicador do 11 Dados: o erro da previsão do mês, contra as previsões gravadas todo dia (PREVISAO_DIA).
+  f('erro_previsao', 7, 'Erro da previsão do mês', 'Quanto a previsão de fechamento errou no último mês fechado', 'Média, nos dias do último mês fechado em que a previsão foi gravada, de |previsão do dia − faturamento real do mês| ÷ faturamento real (precisa de 7 dias gravados)', 'Previsão gravada e Vendas', 'PCT', 'MENOR', false, RESP_DONO, TODOS, { retrato: true, janela: 'Último mês fechado' }),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -225,6 +227,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  erro_previsao: ['erro da previsão', 'previsão errou', 'acerto da previsão', 'previsão confiável'],
   falhas_automacao: ['falha de automação', 'robô falhou', 'disparo falhou', 'fila expirada', 'automação quebrada'],
   vendedores_no_ritmo_da_meta: ['vendedores na meta', 'ritmo da meta', 'quem está abaixo da meta', 'meta individual'],
   vendas_com_comissao_definida: ['comissão definida', 'venda sem comissão', 'comissão em branco'],
@@ -1023,6 +1026,19 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     ])
     return { valor: disparo + robo + fila, detalhe: { disparo, robo, fila } }
   },
+  async erro_previsao(e, _p, agora) {
+    const [a, m] = hojeBrt(agora).slice(0, 7).split('-').map(Number)
+    const ini = new Date(Date.UTC(a, m - 2, 1)), mes = ini.toISOString().slice(0, 7)
+    const per: Periodo = { inicio: `${mes}-01`, fim: `${mes}-${String(ultimoDiaDoMes(ini.getUTCFullYear(), ini.getUTCMonth())).padStart(2, '0')}` }
+    const [rs, fat] = await Promise.all([
+      prisma.metricaPadrao.findMany({ where: { usuarioId: e.usuarioId, chave: PREVISAO_DIA, escopo: 'LOJA', dia: { gte: dataDia(per.inicio), lte: dataDia(per.fim) } }, select: { valor: true } }),
+      CALC.faturamento({ usuarioId: e.usuarioId, papel: 'DONO' }, per, agora),
+    ])
+    const xs = rs.map(r => r.valor).filter((x): x is number => x != null), real = fat.valor ?? 0
+    if (xs.length < 7 || real <= 0) return { valor: null, amostra: xs.length, detalhe: { mes, diasGravados: xs.length, real: r2(real), motivo: xs.length < 7 ? `Previsão gravada em ${xs.length} ${xs.length === 1 ? 'dia' : 'dias'} de ${mes}; precisa de 7` : 'Sem faturamento confirmado no mês fechado' } }
+    const erro = (xs.reduce((s, x) => s + Math.abs(x - real) / real, 0) / xs.length) * 100
+    return { valor: Math.round(erro * 10) / 10, amostra: xs.length, detalhe: { mes, diasGravados: xs.length, real: r2(real), previsaoMedia: r2(xs.reduce((s, x) => s + x, 0) / xs.length) } }
+  },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)
     const rs = await q<{ resultado: string | null; n: bigint }>(Prisma.sql`SELECT pr.resultado, count(*) n FROM pro_labore_lead_propostas pr JOIN pro_labore_leads l ON l.id = pr."leadId" WHERE pr."usuarioId" = ${e.usuarioId} AND pr."criadoEm" >= ${ini} AND pr."criadoEm" < ${fim}${vend(e)} GROUP BY 1`)
@@ -1242,6 +1258,9 @@ export async function ler(chave: string, e: Escopo, p: Periodo, agora = new Date
 /** Quem vê: a ficha diz os perfis; vendedor e SDR veem só a própria produção (o escopo já recorta). */
 export const podeVer = (ficha: Pick<Ficha, 'quemVe'>, papel: Papel) => ficha.quemVe.includes(papel)
 
+/** Chave diária da previsão de fechamento gravada pela rotina do dia (base do erro_previsao). */
+export const PREVISAO_DIA = 'previsao_fechamento#dia'
+
 /** Cron diário: guarda o retrato das métricas de "agora" (leads parados, atividades atrasadas) para o padrão. */
 export async function guardarRetratos(agora = new Date()) {
   const contas = await prisma.proLaboreUsuario.findMany({ select: { id: true } })
@@ -1254,6 +1273,15 @@ export async function guardarRetratos(agora = new Date()) {
       await prisma.metricaPadrao.upsert({
         where: { usuarioId_chave_escopo_dia: { usuarioId: c.id, chave: `${chave}#retrato`, escopo: 'LOJA', dia } },
         create: { usuarioId: c.id, chave: `${chave}#retrato`, escopo: 'LOJA', dia, valor: v.valor }, update: { valor: v.valor },
+      })
+      n++
+    }
+    // 11 Dados: a previsão do mês gravada todo dia, para medir depois o erro dela (erro_previsao). Só acrescenta.
+    const pv = await calcular('previsao_fechamento', { usuarioId: c.id, papel: 'DONO' }, { inicio: hojeBrt(agora), fim: hojeBrt(agora) }, agora).catch(() => null)
+    if (pv && pv.valor != null) {
+      await prisma.metricaPadrao.upsert({
+        where: { usuarioId_chave_escopo_dia: { usuarioId: c.id, chave: PREVISAO_DIA, escopo: 'LOJA', dia } },
+        create: { usuarioId: c.id, chave: PREVISAO_DIA, escopo: 'LOJA', dia, valor: pv.valor }, update: { valor: pv.valor },
       })
       n++
     }
