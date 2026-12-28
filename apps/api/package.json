@@ -50,6 +50,7 @@
     "test:processos": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroProcessos.test.ts",
     "test:controladoria": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroControladoria.test.ts",
     "test:pessoas": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroPessoas.test.ts",
+    "test:tecnologia": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroTecnologia.test.ts",
     "verificar:rls": "node scripts/verificar-rls-migrations.mjs"
   },
   "prisma": {

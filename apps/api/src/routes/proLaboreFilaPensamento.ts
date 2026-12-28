@@ -20,6 +20,7 @@ import { lerRetencao } from '../lib/cerebroRetencao'
 import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
+import { lerTecnologia } from '../lib/cerebroTecnologia'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
 import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
@@ -213,6 +214,11 @@ router.get('/fila-pensamento/servico/financeiro/controladoria', servico, async (
 // Departamento 09 · Pessoas (28/12): o agente vê o ritmo da meta em %, nunca meta nem faturamento em R$ (P1).
 router.get('/fila-pensamento/servico/pessoas/ritmo', servico, async (req: Request, res: Response) => {
   try { res.json(await lerPessoas(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
+})
+
+// Departamento 10 · Tecnologia (28/12): o agente vê contagens e classes de erro, nunca telefone nem mensagem.
+router.get('/fila-pensamento/servico/tecnologia/saude', servico, async (req: Request, res: Response) => {
+  try { res.json(await lerTecnologia(String(req.query.usuarioId ?? ''), 'AGENTE')) } catch (e) { falha(res, e) }
 })
 
 // ---------- Relatório dos agentes pelo Ultron (Etapa 5, 25/12) ----------
