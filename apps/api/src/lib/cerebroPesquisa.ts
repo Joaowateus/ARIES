@@ -40,7 +40,7 @@ export function tipoDaLacuna(termo: string): Lacuna['tipo'] {
   if (INTERNO.test(t)) return 'DADO_INTERNO'
   return EXTERNO.test(t) ? 'PESQUISA_EXTERNA' : 'DADO_INTERNO'
 }
-export function montarPauta(entradas: { naoSei: string[]; erradas: string[]; buscasVazias: Array<{ termo: string; vezes: number }> }): Lacuna[] {
+export function montarPauta(entradas: { naoSei: string[]; erradas: string[]; buscasVazias: Array<{ termo: string; vezes: number }>; estudosSemResposta?: Array<{ termo: string; vezes: number }> }): Lacuna[] {
   const mapa = new Map<string, Lacuna>()
   const somar = (texto: string, peso: number, vezes: number, origem: string) => {
     const termo = mascararSensivel(texto.trim()).slice(0, 200)
@@ -54,6 +54,8 @@ export function montarPauta(entradas: { naoSei: string[]; erradas: string[]; bus
   for (const p of entradas.erradas) somar(p, 3, 1, 'resposta marcada errada')
   for (const p of entradas.naoSei) somar(p, 2, 1, '"não sei" no Pergunte')
   for (const b of entradas.buscasVazias) somar(b.termo, 1, b.vezes, 'busca sem resultado')
+  // Etapa 6: o agente ia agir sobre o tema e o cérebro não tinha resposta aprovada.
+  for (const b of entradas.estudosSemResposta ?? []) somar(b.termo, 2, b.vezes, 'estudo de agente sem resposta')
   return [...mapa.values()].sort((a, b) => b.peso - a.peso || b.vezes - a.vezes)
 }
 
@@ -68,12 +70,14 @@ export function filtrarFontes(urls: string[], vistos: Map<string, string>): stri
 // ---------- Banco ----------
 async function lerLacunas(usuarioId: string, agora = new Date()) {
   const desde = new Date(agora.getTime() - 30 * DIA)
-  const [naoSei, erradas, vazias] = await Promise.all([
+  const [naoSei, erradas, vazias, agentes] = await Promise.all([
     prisma.pergunteConversa.findMany({ where: { usuarioId, naoSabe: true, criadoEm: { gte: desde } }, select: { pergunta: true }, take: 200 }),
     prisma.pergunteConversa.findMany({ where: { usuarioId, marcadaErradaEm: { gte: desde } }, select: { pergunta: true }, take: 200 }),
     prisma.centralPesquisa.groupBy({ by: ['termo'], where: { usuarioId, resultados: 0, criadoEm: { gte: desde } }, _count: { _all: true }, orderBy: { _count: { termo: 'desc' } }, take: 50 }),
+    // Etapa 6 (buscar): estudo de agente que não achou resposta no cérebro também vira lacuna.
+    prisma.cerebroConsultaAgente.groupBy({ by: ['tema'], where: { usuarioId, cobertura: false, criadoEm: { gte: desde } }, _count: { _all: true }, orderBy: { _count: { tema: 'desc' } }, take: 30 }),
   ])
-  const pauta = montarPauta({ naoSei: naoSei.map(x => x.pergunta), erradas: erradas.map(x => x.pergunta), buscasVazias: vazias.map(v => ({ termo: v.termo, vezes: v._count._all })) })
+  const pauta = montarPauta({ naoSei: naoSei.map(x => x.pergunta), erradas: erradas.map(x => x.pergunta), buscasVazias: vazias.map(v => ({ termo: v.termo, vezes: v._count._all })), estudosSemResposta: agentes.map(a => ({ termo: a.tema, vezes: a._count._all })) })
   const feitas = new Map((await prisma.cerebroAfirmacao.findMany({ where: { usuarioId, origemTabela: FONTE_PESQUISA.tabela, origemId: { in: pauta.map(l => l.chave) } }, select: { id: true, origemId: true, criadoEm: true } })).map(a => [a.origemId, a]))
   return pauta.map(l => ({ ...l, pesquisadaEm: feitas.get(l.chave)?.criadoEm.toISOString() ?? null, afirmacaoId: feitas.get(l.chave)?.id ?? null }))
 }

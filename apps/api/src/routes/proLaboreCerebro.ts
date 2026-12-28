@@ -18,6 +18,7 @@ import { concluirExperimento02, gerarPacote02, iniciarExperimento02, lerNucleo02
 import { concluirExperimento, gerarPacote, iniciarExperimento, lerNucleo, reverterPacoteAtivo } from '../lib/cerebroNucleo'
 import { TIPOS_ENSINO, ensinar, resolverEnsino, type TipoEnsino } from '../lib/cerebroEnsinamentos'
 import { ESTADOS, TIPOS, ErroCerebro, decidirAfirmacao, lerAfirmacao, lerMemoria, sincronizarConta } from '../lib/cerebroMemoria'
+import { pulsoDosNervos } from '../lib/cerebroNervos'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -244,6 +245,11 @@ router.post('/cerebro/metas/:id/rejeitar', ...baseSessao, async (req: Request, r
 router.get('/cerebro/relatorios-ultron', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await relatoriosDoUltron(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Sistemas nervosos (Etapa 6, 25/12): o pulso de guardar, aprender, ensinar, buscar, melhorar e retroalimentar (só o dono).
+router.get('/cerebro/nervos', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await pulsoDosNervos(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

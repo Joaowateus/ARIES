@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { APROVAVEIS_NO_CEREBRO, ErroCerebro, FONTES } from './cerebroMemoria'
 import type { Agente } from './filaPensamento'
+import { exigirEstudo } from './cerebroNervos'
 import { cartas, ehCarta, norteSugerido } from './cerebroCartas'
 import { calcularCompensou, exigirMetricaDeEfeito, metricasDeEfeito, type Calculo } from './cerebroCompensou'
 
@@ -100,9 +101,11 @@ export async function proporConsenso(agente: Agente, corpo: Record<string, unkno
   if (norte) await exigirNorteVerdade(a.usuarioId, norte)
   // Etapa 5: a métrica que vai dizer se a melhoria compensou (opcional na proposta; sem ela, a reversão pede uma).
   const metricaEfeito = typeof corpo.metricaEfeito === 'string' && corpo.metricaEfeito.trim() ? exigirMetricaDeEfeito(corpo.metricaEfeito).chave : null
+  // Etapa 6: o estudo no cérebro antes de propor (opcional; do mesmo agente, da mesma conta, até 14 dias).
+  const consultaId = await exigirEstudo(corpo.consultaId, agente, a.usuarioId)
   const c = await prisma.cerebroConsenso.create({
     data: {
-      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente, norte, comoServe, metricaEfeito,
+      usuarioId: a.usuarioId, acao, afirmacaoId: a.id, propostoPor: agente, norte, comoServe, metricaEfeito, consultaId,
       proposta: texto(corpo.proposta, 'proposta', 'A proposta'), prova: texto(corpo.prova, 'prova', 'A prova'),
       teste: texto(corpo.teste, 'teste', 'O teste'), reversao: texto(corpo.reversao, 'reversao', 'A reversão'),
       [campoPos(agente)]: 'CONCORDA', [campoMot(agente)]: 'Proposto por este agente.',

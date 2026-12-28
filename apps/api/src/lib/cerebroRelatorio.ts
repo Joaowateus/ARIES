@@ -16,7 +16,7 @@ import { quemReverteu } from './autonomiaAgentes'
 const DIA = 86_400_000
 export const JANELA_INICIAL_DIAS = 30
 
-export type TipoItem = 'CONSENSO_APLICADO' | 'CONSENSO_REVERTIDO' | 'META_ATIVA' | 'META_NAO_FECHA' | 'QUESTIONAMENTO_ACORDO' | 'QUESTIONAMENTO_NAO_FECHA' | 'QUESTIONAMENTO_DECIDIDO'
+export type TipoItem = 'CONSENSO_APLICADO' | 'CONSENSO_REVERTIDO' | 'EFEITO_MEDIDO' | 'META_ATIVA' | 'META_NAO_FECHA' | 'QUESTIONAMENTO_ACORDO' | 'QUESTIONAMENTO_NAO_FECHA' | 'QUESTIONAMENTO_DECIDIDO'
 export interface Item { ref: string; tipo: TipoItem; titulo: string; detalhe: string; em: string }
 
 const nomeAg = (a: string | null | undefined) => (a === 'ULTRON' ? 'Ultron' : a === 'CLAUDE' ? 'Claude' : a ?? '—')
@@ -26,14 +26,22 @@ const corta = (t: string, n = 160) => (t.length > n ? `${t.slice(0, n - 1)}…` 
 /** O que os agentes fizeram numa janela, em itens com número. */
 export async function compilarItens(usuarioId: string, desde: Date, ate: Date): Promise<Item[]> {
   const janela = { gt: desde, lte: ate }
-  const [aplicados, revertidos, metas, quests] = await Promise.all([
+  const [aplicados, revertidos, metas, quests, medidos] = await Promise.all([
     prisma.cerebroConsenso.findMany({ where: { usuarioId, aplicadoEm: janela } }),
     prisma.cerebroConsenso.findMany({ where: { usuarioId, revertidoEm: janela } }),
     prisma.cerebroMeta.findMany({ where: { usuarioId, criadoEm: janela, estado: { in: ['ATIVA', 'NAO_FECHA'] } } }),
     prisma.cerebroQuestionamento.findMany({ where: { usuarioId, atualizadoEm: janela, estado: { in: ['ACORDO', 'NAO_FECHA', 'DECIDIDO'] } } }),
+    // Etapa 6: o efeito que o cérebro mediu sozinho aos 30 dias.
+    prisma.cerebroConsenso.findMany({ where: { usuarioId, efeitoMedidoEm: janela } }),
   ])
-  const fichas = new Map((await prisma.cerebroAfirmacao.findMany({ where: { id: { in: [...aplicados, ...revertidos].map(c => c.afirmacaoId) } }, select: { id: true, enunciado: true } })).map(f => [f.id, f.enunciado]))
+  const fichas = new Map((await prisma.cerebroAfirmacao.findMany({ where: { id: { in: [...aplicados, ...revertidos].map(c => c.afirmacaoId).concat(medidos.map(c => c.afirmacaoId)) } }, select: { id: true, enunciado: true } })).map(f => [f.id, f.enunciado]))
   const itens: Item[] = []
+  for (const c of medidos) {
+    const calc = c.calculoEfeito as unknown as Calculo | null
+    if (!calc) continue
+    itens.push({ ref: `EFEITO_MEDIDO:${c.id}`, tipo: 'EFEITO_MEDIDO', titulo: corta(fichas.get(c.afirmacaoId) ?? 'Ficha'), em: c.efeitoMedidoEm!.toISOString(),
+      detalhe: `Medido pelo cérebro aos 30 dias: ${calc.explicacao}${c.estado === 'REVERTIDO' ? ' · já revertida' : ''}` })
+  }
   for (const c of aplicados) {
     itens.push({ ref: `CONSENSO_APLICADO:${c.id}`, tipo: 'CONSENSO_APLICADO', titulo: corta(fichas.get(c.afirmacaoId) ?? 'Ficha'), em: c.aplicadoEm!.toISOString(),
       detalhe: [`${c.acao === 'ENTRAR_RAMIFICACAO' ? 'Ramificação nova' : 'Conhecimento novo'} aplicado por ${c.decididoPor === 'JOAO' ? 'você (desempate)' : 'consenso Ultron + Claude'}`, nomeCarta(c.norte) ? `norte: ${nomeCarta(c.norte)}` : null, c.metricaEfeito ? `métrica de efeito: ${metricasDeEfeito().find(m => m.chave === c.metricaEfeito)?.nome ?? c.metricaEfeito}` : 'sem métrica de efeito declarada', `teste: ${corta(c.teste, 120)}`].filter(Boolean).join(' · ') })

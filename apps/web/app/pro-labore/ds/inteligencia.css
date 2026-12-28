@@ -531,3 +531,18 @@ a.ar-ck-item { text-decoration: none; }
 /* Etapa 5: a lista de métricas do cálculo da reversão segue o campo de motivo; as opções no fundo escuro. */
 .ar-ck-painel-centro [data-consensos] .ar-ck-ficha-acoes select option { background: var(--ds-surface, #111); color: inherit; }
 .ar-ck-painel-centro [data-relatorio-ultron] [data-relatorio] + [data-relatorio] { margin-top: 14px; }
+
+/* Etapa 6 · sistemas nervosos do cérebro: seis cartões com o número real, o estado em texto (não só na cor). */
+.ar-ck-painel-centro [data-nervos] .ar-ck-nervos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] { min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--ds-border, rgba(255,255,255,.12)); background: rgba(255,255,255,.02); }
+.ar-ck-painel-centro [data-nervos] [data-nervo] h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 13.5px; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] h4 i { width: 7px; height: 7px; border-radius: 50%; background: rgba(236,236,239,.3); flex: none; }
+.ar-ck-painel-centro [data-nervos] [data-nervo][data-vivo] h4 i { background: #e8b54a; box-shadow: 0 0 0 3px rgba(232,181,74,.15); }
+.ar-ck-painel-centro [data-nervos] [data-nervo] h4 small { margin-left: auto; font-weight: 400; font-size: 11.5px; opacity: .65; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 8px 0; font-size: 12.5px; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] dl > div { display: contents; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] dt { opacity: .7; min-width: 0; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ar-ck-painel-centro [data-nervos] > h4 { margin: 4px 0 6px; font-size: 13px; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] .ar-ck-explica { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.ar-ck-painel-centro [data-nervos] [data-nervo] [data-leitura] { opacity: .9; }
