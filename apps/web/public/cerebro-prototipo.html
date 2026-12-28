@@ -2092,7 +2092,7 @@ $('stage').addEventListener('pointermove',function(e){
    if(ratio<0.70&&!pinch.exited){pinch.exited=true;exitDept()}
   }else{
    setImmerseTarget(pinch.target0+Math.log2(ratio)*0.58);
-   if(immerse>0.35){navX+=cx-pinch.cx;navY+=cy-pinch.cy}
+   if(immerse>0.35){navX+=(cx-pinch.cx)*1.7;navY+=(cy-pinch.cy)*1.7}
    else{yaw+=(cx-pinch.cx)*0.0035;
     pitch=clamp(pitch+(cy-pinch.cy)*0.0022,0.12,1.35)}
   }
@@ -2119,11 +2119,10 @@ $('stage').addEventListener('pointermove',function(e){
    innerYaw+=dx*0.005;
    innerPitch=clamp(innerPitch+dy*0.003,0.08,0.85);
   }else if(immerse>0.35){
-   /* dentro: arrastar ANDA pelo cérebro inteiro (pan 1:1 na mão),
-      com um fio de giro pra não perder a orientação */
-   navX+=dx;navY+=dy;navVX=dx/48;navVY=dy/48;
-   yaw+=dx*0.0035;
-   pitch=clamp(pitch+dy*0.0022,-0.35,1.35);
+   /* dentro: arrastar VIAJA pelo cérebro inteiro — ganho na mão pra
+      atravessar de um departamento ao oposto sem arrastar infinito,
+      direção estável (sem giro torcendo o caminho) */
+   navX+=dx*1.7;navY+=dy*1.7;navVX=dx*1.7/40;navVY=dy*1.7/40;
   }else{
    yawVel=dx*0.000012;
    yaw+=dx*0.005;
@@ -2224,10 +2223,10 @@ document.addEventListener('keydown',function(e){
   else if(trace||selDot||focused)unfocus()}
  if(e.key==='+'||e.key==='=')setImmerseTarget(immerseTarget+0.18);
  if(e.key==='-'||e.key==='_')setImmerseTarget(immerseTarget-0.18);
- if(e.key==='ArrowLeft'){if(diveTarget===1)innerYaw-=0.18;else if(immerse>0.35)navVX=0.9;else yaw-=0.18}
- if(e.key==='ArrowRight'){if(diveTarget===1)innerYaw+=0.18;else if(immerse>0.35)navVX=-0.9;else yaw+=0.18}
- if(e.key==='ArrowUp'&&immerse>0.35&&diveTarget===0)navVY=0.9;
- if(e.key==='ArrowDown'&&immerse>0.35&&diveTarget===0)navVY=-0.9;
+ if(e.key==='ArrowLeft'){if(diveTarget===1)innerYaw-=0.18;else if(immerse>0.35)navVX=2.2;else yaw-=0.18}
+ if(e.key==='ArrowRight'){if(diveTarget===1)innerYaw+=0.18;else if(immerse>0.35)navVX=-2.2;else yaw+=0.18}
+ if(e.key==='ArrowUp'&&immerse>0.35&&diveTarget===0)navVY=2.2;
+ if(e.key==='ArrowDown'&&immerse>0.35&&diveTarget===0)navVY=-2.2;
 });
 
 var dprTeto=window.innerWidth<700?1.25:2;
@@ -2306,11 +2305,14 @@ function loop(now){
     fora da esfera; ao sair da imersão, volta ao centro sozinho */
  if(!dragging&&(navVX||navVY)){
   navX+=navVX*Math.min(50,bruto);navY+=navVY*Math.min(50,bruto);
-  var dec=Math.exp(-Math.min(250,bruto)/200);navVX*=dec;navVY*=dec;
+  var dec=Math.exp(-Math.min(250,bruto)/420);navVX*=dec;navVY*=dec;
   if(Math.abs(navVX)<0.01)navVX=0;if(Math.abs(navVY)<0.01)navVY=0;
  }
- var navMax=Math.min(W,H)*0.9,navD=Math.hypot(navX,navY);
- if(navD>navMax){navX*=navMax/navD;navY*=navMax/navD}
+ /* parede só muito longe: atravessa a esfera inteira e alcança
+    qualquer departamento; o limite antigo (0,9×menor lado) era a
+    parede invisível cedo que o João sentiu em 28/12 11:42 */
+ var navMax=Math.max(W,H)*1.7,navD=Math.hypot(navX,navY);
+ if(navD>navMax){navX*=navMax/navD;navY*=navMax/navD;navVX=0;navVY=0}
  if(immerseTarget<0.02&&(navX||navY)){
   var kNav=reduced?1:1-Math.exp(-Math.min(250,bruto)/180);
   navX+=(0-navX)*kNav;navY+=(0-navY)*kNav;
