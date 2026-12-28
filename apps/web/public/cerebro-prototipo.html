@@ -27,10 +27,6 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
  background:radial-gradient(ellipse 92% 86% at 50% 46%,transparent 58%,rgba(0,0,0,.55) 100%)}
 #brain{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #labels,#entLabels{position:absolute;inset:0;z-index:6;pointer-events:none;touch-action:none}
-#simTag{position:absolute;z-index:20;left:22px;top:calc(20px + env(safe-area-inset-top,0px));
- font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
-#simTag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
- background:var(--gold);margin-right:9px;vertical-align:1px;animation:breatheDot 4.8s ease-in-out infinite}
 @keyframes breatheDot{0%,100%{opacity:1}50%{opacity:.35}}
 .blab{position:absolute;left:0;top:0;pointer-events:auto;text-align:center;
  padding:14px 12px;min-height:44px;touch-action:none;will-change:transform,opacity}
@@ -56,15 +52,8 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
 #cycle b{color:var(--ink);font-weight:600}
 #cycle .arr{color:var(--gold);margin:0 2px}
 #cycle .what{color:var(--muted)}
-#hint{position:absolute;z-index:20;left:22px;top:calc(42px + env(safe-area-inset-top,0px));
- font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;
- color:var(--muted);opacity:.75;pointer-events:none;transition:opacity .4s ease;
- max-width:min(520px,calc(100vw - 44px));line-height:1.7}
-body.inside #hint,body.immersed #hint{opacity:0}
 body.immersed #backBtn{display:block;animation:backIn .5s ease}
 body.immersed #cycle{opacity:.35}
-body.immersed #simTag{opacity:.35}
-#simTag{transition:opacity .4s ease}
 #cycle{transition:opacity .4s ease}
 #insideHead{position:absolute;z-index:20;left:22px;top:calc(48px + env(safe-area-inset-top,0px));
  pointer-events:none;opacity:0;transform:translateY(22px);filter:blur(8px);
@@ -129,8 +118,6 @@ body.tracing #labels,body.tracing #entLabels{opacity:.28}
 body.inside #backBtn{display:block;animation:backIn .5s ease}
 @keyframes backIn{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){
- #simTag{left:16px;top:calc(16px + env(safe-area-inset-top,0px));font-size:9px}
- #hint{left:16px;top:calc(38px + env(safe-area-inset-top,0px));font-size:8px}
  #info{bottom:calc(72px + var(--safe-b));padding:13px 14px 11px}
  #info h2{font-size:17px}
  #info p{font-size:12.5px}
@@ -146,7 +133,6 @@ body.inside #backBtn{display:block;animation:backIn .5s ease}
  #backBtn{right:12px}
 }
 @media(prefers-reduced-motion:reduce){
- #simTag::before{animation:none}
  #insideHead,#backBtn{transition:none}
 }
 </style></head>
@@ -155,8 +141,6 @@ body.inside #backBtn{display:block;animation:backIn .5s ease}
  <canvas id="brain" tabindex="0" aria-label="Segundo Cérebro em 3D: Ultron no centro cercado de neurônios de memória, sete departamentos em círculo — Hoje, CRM, Oferta, Marketing, Comercial, Equipe e Operação — cada um uma constelação densa de neurônios ligados por fios finos, com entidades aneladas. Pontinhos dourados viajam entre departamentos. Pinça ou roda do mouse para mergulhar para dentro da esfera e navegar entre os neurônios; pinça fechando, Esc ou botão voltar para sair. Arraste o fundo para girar e torça dois dedos para girar o conjunto. Segure um pontinho ou entidade para pegar na mão, arraste e solte com inércia e mola; pinça sobre a entidade focada expande o detalhe; dois toques focam e acendem o caminho numerado; dois toques no fundo desfocam. Toque num departamento para entrar dentro dele e ver suas entidades."></canvas>
  <div id="labels"></div>
  <div id="entLabels"></div>
- <div id="simTag">Segundo Cérebro · 225/242 fichas aprovadas · 27/12/2026</div>
- <div id="hint">segure um pontinho pra pegar · arraste ele · pinça nele expande · dois toques foca o caminho · pinça no fundo entra</div>
  <div id="insideHead">
   <div class="path">Segundo Cérebro <b>›</b> <span id="headPath"></span></div>
   <h1 id="headName"></h1>
