@@ -4540,11 +4540,24 @@ export interface ConsensoAgentes {
   rodadas: number; estado: 'ABERTO' | 'APLICADO' | 'DIVERGENTE' | 'REJEITADO' | 'REVERTIDO'
   decididoPor: string | null; decisaoJoao: string | null; aplicadoEm: string | null
   revertidoEm: string | null; revertidoPor: string | null; motivoReversao: string | null; relatorioLidoEm: string | null
+  metricaEfeito: string | null; calculoReversao: CalculoCompensou | null
   criadoEm: string; atualizadoEm: string; faltaPosicaoDe: string[]
   ficha: { id: string; enunciado: string; estado: string } | null
 }
+export interface CalculoCompensou {
+  metrica: string; nome: string; resultado: 'COMPENSOU' | 'PIOROU' | 'EMPATE' | 'CEDO' | 'SEM_NUMERO'; variacao: number | null
+  agentePodeReverter: boolean; explicacao: string
+}
+export interface MetricaEfeito { chave: string; nome: string; unidade: string; melhor: string }
+export interface ItemRelatorioUltron { ref: string; tipo: string; titulo: string; detalhe: string; em: string; explicacao: string | null }
+export interface RelatorioUltron {
+  id: string; desde: string; ate: string; estado: 'RASCUNHO' | 'ENVIADO' | 'LIDO'; resumo: string | null
+  enviadoEm: string | null; lidoEm: string | null; itens: ItemRelatorioUltron[]
+}
+export interface RelatoriosUltron { naoLidos: number; esperandoUltron: number; relatorios: RelatorioUltron[] }
 export interface RelatorioAutonomia {
   faixas: { faixa: 'LIVRE' | 'CONSENSO' | 'JOAO'; acoes: AcaoAgenteCerebro[] }[]
+  metricasEfeito: MetricaEfeito[]
   resumo: { aplicados: number; divergentes: number; abertos: number; revertidos: number; rejeitados: number; naoLidos: number }
   itens: ConsensoAgentes[]
 }
@@ -4672,7 +4685,9 @@ export const cerebroApi = {
   autonomia: () => request<RelatorioAutonomia>('/pro-labore/cerebro/autonomia'),
   autonomiaLido: () => request<{ marcados: number }>('/pro-labore/cerebro/autonomia/lido', { method: 'POST' }),
   desempatar: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/desempatar`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
-  reverterConsenso: (id: string, motivo: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/reverter`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+  reverterConsenso: (id: string, motivo: string, metrica?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/reverter`, { method: 'POST', body: JSON.stringify({ motivo, ...(metrica ? { metrica } : {}) }) }),
+  relatoriosUltron: () => request<RelatoriosUltron>('/pro-labore/cerebro/relatorios-ultron'),
+  relatorioUltronLido: (id: string) => request<RelatorioUltron>(`/pro-labore/cerebro/relatorios-ultron/${id}/lido`, { method: 'POST' }),
   aprovarGrupo: (grupo: string) => request<{ grupo: string; aprovadas: number }>('/pro-labore/cerebro/conhecimento/aprovar-grupo', { method: 'POST', body: JSON.stringify({ grupo }) }),
   pesquisar: (chave: string) => request<AfirmacaoCerebro | { naFila: PedidoPensamento }>(`/pro-labore/cerebro/pesquisa/${encodeURIComponent(chave)}/pesquisar`, { method: 'POST', body: '{}' }),
   nucleo: () => request<NucleoCerebro>('/pro-labore/cerebro/nucleo'),
