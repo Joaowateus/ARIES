@@ -36,6 +36,9 @@ button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
  letter-spacing:.16em;text-transform:uppercase;color:var(--gold);white-space:nowrap;
  text-shadow:0 1px 12px rgba(0,0,0,.95)}
 .blab .st:empty{display:none}
+.blab .num{font-family:var(--mono);font-size:.72em;font-weight:500;color:var(--gold);letter-spacing:.08em;margin-right:.45em;vertical-align:.14em}
+.blab .st .ind{color:rgba(238,217,160,.85)}
+.blab .st .ind.sem{color:rgba(201,202,205,.55)}
 .blab .st.red{color:var(--red)}
 .blab .st.construcao{color:#E8B34B}
 .blab .st.sombra{color:rgba(217,220,227,.55)}
@@ -69,6 +72,37 @@ body.immersed #cycle{opacity:.35}
  text-shadow:0 2px 24px rgba(0,0,0,.9)}
 #insideHead .sub{margin-top:7px;font-size:13px;color:var(--ink2);max-width:300px;line-height:1.45;
  text-shadow:0 1px 14px rgba(0,0,0,.95)}
+#headMeta{margin-top:9px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;
+ text-transform:uppercase;color:var(--gold2);line-height:1.7;max-width:330px;
+ text-shadow:0 1px 12px rgba(0,0,0,.95)}
+#headMeta .sem{color:rgba(201,202,205,.7)}
+#headMeta:empty{display:none}
+/* Big Meta cadastrada pelo João no sistema (29/12 10:46): dentro do 01,
+   sem Claude/comando. Le GET /cerebro/metas e grava na escrita do dono
+   POST /cerebro/metas/big; se o servidor ainda nao tiver essa escrita,
+   a tela declara e nao finge que gravou. */
+#bigMetaCard{position:absolute;z-index:23;left:22px;top:calc(300px + env(safe-area-inset-top,0px));
+ width:min(330px,calc(100vw - 32px));padding:13px 14px;border:1px solid rgba(217,180,92,.4);
+ border-radius:16px;background:rgba(8,8,10,.86);backdrop-filter:blur(12px);
+ box-shadow:0 18px 50px rgba(0,0,0,.55);display:none}
+body.inside.bigmeta #bigMetaCard{display:block}
+#bigMetaCard h3{margin:0;font-size:15px;font-weight:600}
+#bigMetaCard .bm-from{font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;
+ text-transform:uppercase;color:var(--gold)}
+#bigMetaCard label{display:block;margin-top:9px;font-family:var(--mono);font-size:8.5px;
+ letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#bigMetaCard input{width:100%;margin-top:3px;padding:9px 10px;border:1px solid rgba(217,220,227,.25);
+ border-radius:10px;background:rgba(255,255,255,.04);color:var(--ink);font:inherit;font-size:14px}
+#bigMetaCard input:focus{border-color:rgba(217,180,92,.8);outline:none}
+#bmDerivadas{margin-top:10px;font-size:12.5px;line-height:1.55;color:var(--ink2)}
+#bmDerivadas b{color:var(--gold2)}
+#bmSalvar{width:100%;margin-top:11px;min-height:46px;border-radius:999px;border:1px solid rgba(217,180,92,.65);
+ background:var(--gold2);color:#0A0A0C;font-weight:700;font-size:13.5px}
+#bmSalvar:disabled{opacity:.55}
+#bmStatus{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
+#bmStatus.ok{color:var(--gold2)}#bmStatus.erro{color:#FF9B8A}
+@media(max-width:700px){#bigMetaCard{left:16px;top:auto;bottom:calc(96px + var(--safe-b));
+ max-height:46dvh;overflow-y:auto}}
 #backBtn{position:absolute;z-index:21;right:18px;top:calc(16px + env(safe-area-inset-top,0px));
  padding:11px 16px;min-height:44px;border:1px solid rgba(217,180,92,.35);border-radius:999px;
  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
@@ -143,13 +177,28 @@ body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ea
 #layoutMenu button:hover{background:rgba(217,180,92,.12);color:var(--ink)}
 #layoutMenu button.ativo{color:var(--gold2);border:1px solid rgba(217,180,92,.55)}
 @media(max-width:700px){#layoutBtn{left:14px}#layoutMenu{left:14px}}
-#noteBalls{position:absolute;inset:0;z-index:8;pointer-events:none}
-.noteBall{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;
+#noteBalls{position:absolute;inset:0;z-index:9;pointer-events:none}
+/* bolinha da anotacao (item 7, 29/12): branca = conhecimento bruto nao
+   validado; halo + anel duplo + rotulo curto a distinguem dos neuronios
+   (pontinhos sem anel) e das douradas validadas. Rotulo aparece ao
+   aproximar/focar/abrir e nos primeiros segundos apos carregar. */
+.noteBall{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
  pointer-events:auto;cursor:pointer;touch-action:none;
- background:radial-gradient(circle,#FFFFFF 0 10px,#F7F7F2 11px 12px,rgba(244,244,241,.30) 13px 18px,rgba(244,244,241,0) 19px);
- filter:drop-shadow(0 0 10px rgba(255,255,255,.8))}
-.noteBall::after{content:'';position:absolute;inset:8px;border-radius:50%;
+ background:radial-gradient(circle,#FFFFFF 0 11px,#F7F7F2 12px 13px,rgba(244,244,241,.34) 14px 20px,rgba(244,244,241,0) 21px);
+ filter:drop-shadow(0 0 14px rgba(255,255,255,.95))}
+.noteBall::before{content:'';position:absolute;inset:5px;border-radius:50%;
+ border:1.6px solid rgba(255,255,255,.95);
+ box-shadow:0 0 0 4px rgba(244,244,241,.16),inset 0 0 12px rgba(255,255,255,.35)}
+.noteBall::after{content:'';position:absolute;inset:1px;border-radius:50%;
  border:1.2px solid rgba(255,255,255,.75);animation:noteBallPulse 2.4s ease-out infinite}
+.noteBall .nb-rotulo{position:absolute;left:50%;top:calc(100% - 4px);transform:translate(-50%,4px);
+ max-width:min(170px,44vw);padding:4px 9px;border:1px solid rgba(244,244,241,.55);border-radius:999px;
+ background:rgba(8,8,10,.88);backdrop-filter:blur(6px);color:#F7F7F2;
+ font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;
+ opacity:0;transition:opacity .25s ease,transform .25s ease}
+.noteBall:hover .nb-rotulo,.noteBall:focus-visible .nb-rotulo,
+.noteBall.aberta .nb-rotulo,.noteBall.mostra-rotulo .nb-rotulo{opacity:1;transform:translate(-50%,0)}
 @keyframes noteBallPulse{0%{transform:scale(.6);opacity:.9}70%{transform:scale(1.15);opacity:0}100%{transform:scale(1.15);opacity:0}}
 .noteBall.aberta{filter:drop-shadow(0 0 16px rgba(255,246,220,1))}
 @media(prefers-reduced-motion:reduce){.noteBall::after{animation:none}}
@@ -245,8 +294,20 @@ body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ea
   <div class="path">Segundo Cérebro <b>›</b> <span id="headPath"></span></div>
   <h1 id="headName"></h1>
   <div class="sub" id="headSub"></div>
+  <div id="headMeta"></div>
  </div>
  <button id="backBtn" type="button">← Cérebro</button>
+ <section id="bigMetaCard" aria-label="Big Meta da operação">
+  <div class="bm-from">01 · Estratégia · Big Meta</div>
+  <h3 id="bmTitulo">Cadastrar a Big Meta</h3>
+  <label>Operação<input id="bmOperacao" type="text" maxlength="80" placeholder="Ex.: M&amp;M — motos, ou uma operação nova"></label>
+  <label>Valor da meta<input id="bmValor" type="number" min="1" step="1" inputmode="numeric" placeholder="30"></label>
+  <label>Unidade / produto<input id="bmUnidade" type="text" maxlength="60" placeholder="motos vendidas"></label>
+  <label>Período (mês)<input id="bmMes" type="month"></label>
+  <div id="bmDerivadas"></div>
+  <button id="bmSalvar" type="button">Salvar Big Meta no sistema</button>
+  <div id="bmStatus" role="status" aria-live="polite"></div>
+ </section>
  <div id="info" role="status" aria-live="polite">
   <button id="infoMin" type="button" aria-label="Minimizar painel" style="position:absolute;right:48px;top:8px;width:38px;height:38px;border-radius:50%;color:var(--muted);font-size:18px">—</button><button id="infoClose" type="button" aria-label="Fechar">×</button>
   <div class="from" id="infoFrom"></div>
@@ -363,7 +424,7 @@ var DEPTS=[
         ['Logística','O produto certo no lugar certo.'],
         ['Gargalo','Onde a operação trava, nomeado.']]},
  {nome:'Financeiro',completo:'Financeiro e Controladoria',estado:'construcao',
-  sub:'Receita, custo, margem e caixa — em sombra leve até o João religar margem.',
+  sub:'Receita, custo, margem e caixa — margem só entra medida, nunca estimada.',
   ents:[['Margem da venda','Indicador declarado indisponível até religar — nunca estimado.'],
         ['Fluxo de caixa','Dinheiro que entra e sai, sem surpresa.'],
         ['Contas','Pagar e receber sob controle.'],
@@ -371,7 +432,7 @@ var DEPTS=[
         ['DRE','Resultado lido sem maquiagem.'],
         ['Controladoria','Número financeiro conferido na fonte.']]},
  {nome:'Pessoas',completo:'Pessoas e Desenvolvimento Organizacional',estado:'construcao',
-  sub:'Capacidade e competência da equipe — em sombra leve, crescendo com a operação.',
+  sub:'Capacidade e competência da equipe, crescendo com a operação.',
   ents:[['Capacidade','Quanto cada um aguenta hoje, de verdade.'],
         ['Treinamento','Treino no caso real da operação.'],
         ['Desempenho','Score único com fórmula visível.'],
@@ -423,12 +484,18 @@ var estruturaFonte='fallback',estruturaResumo=null;
    j.departamentos.forEach(function(d,idx){
     if(DEPTS[idx]&&mapa[d.estado]){
      DEPTS[idx].estado=mapa[d.estado];
+     /* indicador real inteiro (item 5, 29/12): antes so o rotulo era
+        guardado e nunca exibido. Valor/unidade/medido vem da rota;
+        sem medicao, a tela declara "sem dado" — nunca inventa. */
      DEPTS[idx].real={numero:d.numero,estado:d.estado,motivo:d.motivoEstado||'',
-      indicador:d.indicador?d.indicador.rotulo:'',fichas:d.fichas||null};
+      indicador:d.indicador||null,fichas:d.fichas||null,
+      entidades:Array.isArray(d.entidades)?d.entidades:[],
+      carta:d.carta||null};
     }
    });
    estruturaFonte='rota';estruturaResumo=j.resumo||null;
    if(typeof updateDeptStatus==='function')updateDeptStatus();
+   if(typeof renderHeadMeta==='function'&&focus>=0)renderHeadMeta(focus);
   }).catch(function(){/* fallback silencioso: lista fixa honesta */});
  }catch(e){}
 })();
@@ -545,7 +612,7 @@ var keysDown=new Set(),spaceDown=false;
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
    focused = última entidade focada (pinça nela expande o detalhe). */
 var grab=null,focused=null,detailExpanded=false,lastTap=null,traceRecenter=false;
-window.__cerebro={versao:'sem-botao-padrao+bolinha-persiste+realoca-livre+layouts5-28-12-2152+anotacoes-filamento+enquadra-centro+dept-realocavel-28-12-2016+globo-livre-28-12-1651',get immerse(){return immerse},
+window.__cerebro={versao:'selos-estaveis+numero01-12+indicador-real+bolinha-rotulo-29-12-1044+sem-botao-padrao+bolinha-persiste+realoca-livre+layouts5+anotacoes-filamento+globo-livre',get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
  get yaw(){return yaw},get pitch(){return pitch},
@@ -570,6 +637,9 @@ window.__cerebro={versao:'sem-botao-padrao+bolinha-persiste+realoca-livre+layout
   return{x:Math.round(p.x),y:Math.round(p.y)}})},
  get deptNames(){return DEPTS.map(function(d){return d.completo||d.nome})},
  get deptEstados(){return DEPTS.map(function(d){return d.estado})},
+ get deptSelos(){return DEPTS.map(function(d,i){return deptSelo(i)})},
+ get deptNumeros(){return DEPTS.map(function(d,i){return deptNumero(i)})},
+ get deptIndicadores(){return DEPTS.map(function(d,i){return indicadorResumo(i)})},
  get estruturaFonte(){return estruturaFonte},
  get estruturaResumo(){return estruturaResumo},
  get deptPos(){return lastDeptPos.map(function(p){
@@ -2215,6 +2285,49 @@ function nearestDot(x,y,proj,count,maxD){
  return best;
 }
 
+/* ===== numero, selo estavel e indicador real (itens 5,6,16 — 29/12) =====
+   Causa dos itens: o selo era sobrescrito pelo fluxo animado
+   ("mandando/recebendo") a cada ciclo e o fallback fixo afirmava
+   "ativo" sem leitura; o indicador da rota era descartado.
+   Agora: numero 01-12 sempre visivel; selo so muda quando a leitura
+   real chega (antes disso, "aguardando leitura" declarado nos 12);
+   fluxo continua narrado na linha de baixo, nao no selo. */
+function deptNumero(i){
+ var r=DEPTS[i]&&DEPTS[i].real;
+ if(r&&r.numero)return String(r.numero).padStart(2,'0');
+ return String(i+1).padStart(2,'0');}
+function deptSelo(i){
+ if(estruturaFonte!=='rota'||!DEPTS[i].real)return 'aguardando leitura';
+ var est=DEPTS[i].estado;
+ return est==='ativo'?'ativo':est==='sombra'?'em sombra':'em construção';}
+function fmtValor(v,unidade){
+ if(v===null||v===undefined||!isFinite(Number(v)))return null;
+ var n=Number(v);
+ if(unidade==='PCT')return n.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+ if(unidade==='BRL')return n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+ return n.toLocaleString('pt-BR',{maximumFractionDigits:1});}
+function indicadorResumo(i){ /* resumo curto pra esfera */
+ var r=DEPTS[i].real;
+ if(!r||!r.indicador)return null;
+ var v=r.indicador.medido?fmtValor(r.indicador.valor,r.indicador.unidade):null;
+ return v||'sem dado';}
+function indicadorPainel(i){ /* linha completa pro painel do departamento */
+ var r=DEPTS[i].real;
+ if(estruturaFonte!=='rota'||!r)
+  return '<span class="sem">indicador · sem dado — leitura do servidor ainda não chegou</span>';
+ var ind=r.indicador||{},v=ind.medido?fmtValor(ind.valor,ind.unidade):null;
+ var linha=v?('indicador · '+esc(v)+' — '+esc(ind.rotulo||''))
+  :('<span class="sem">indicador · sem dado — '+esc(ind.rotulo||'não medido')+' ainda não medido</span>');
+ if(ind.detalhe)linha+='<br>'+esc(ind.detalhe);
+ var comDado=(r.entidades||[]).filter(function(e){return (e.quantidade||0)>0}).length;
+ if((r.entidades||[]).length)
+  linha+='<br>entidades com dado real · '+comDado+' de '+r.entidades.length;
+ if(r.fichas)linha+='<br>fichas no cérebro · '+r.fichas.aprovadas+' aprovadas de '+r.fichas.total;
+ return linha;}
+function renderHeadMeta(i){
+ var el=$('headMeta');if(!el)return;
+ el.innerHTML=esc(deptNumero(i)+' · '+deptSelo(i))+'<br>'+indicadorPainel(i);}
+
 /* ===== nomes ===== */
 var labelRecs=[],entRecs=[];
 function buildLabels(){
@@ -2227,8 +2340,8 @@ function buildLabels(){
  DEPTS.forEach(function(d,i){
   var b=document.createElement('button');
   b.type='button';b.className='blab'+(d.estado?' '+d.estado:'');b.dataset.dept=i;
-  b.setAttribute('aria-label','Entrar em '+(d.completo||d.nome));
-  b.innerHTML='<span class="nm">'+esc(d.nome)+'</span>'+
+  b.setAttribute('aria-label','Entrar em '+deptNumero(i)+' '+(d.completo||d.nome));
+  b.innerHTML='<span class="nm"><span class="num">'+deptNumero(i)+'</span>'+esc(d.nome)+'</span>'+
    (d.travado?'<span class="st red">precisa de você</span>':'<span class="st"></span>');
   b.addEventListener('click',function(ev){
    if(Date.now()<suppressClickUntil)return;
@@ -2238,21 +2351,18 @@ function buildLabels(){
   labelRecs.push({el:b,dept:i,st:b.querySelector('.st')});
  });
 }
-/* o nome conta a conversa da vez; sem fluxo, mostra o estado honesto */
+/* selo ESTAVEL (item 6): so o estado real da rota + resumo do indicador.
+   O fluxo animado nao escreve mais aqui — ele ja e narrado na linha de
+   baixo (#cycle). Antes, "em construção" virava "mandando/recebendo" e
+   o fallback afirmava "ativo": estado trocando sozinho na home. */
 function updateDeptStatus(){
- var status={};
- activeFlows().slice().reverse().forEach(function(fi){
-  var f=FLOWS[fi];
-  status[f.f]='mandando \u2192 '+f.para;
-  status[f.t]='recebendo de '+f.de;
- });
  labelRecs.forEach(function(rec){
   if(rec.dept<0||!rec.st)return;
-  var est=DEPTS[rec.dept].estado;
-  if(status[rec.dept]){rec.st.textContent=status[rec.dept];rec.st.className='st';}
-  else if(est==='construcao'){rec.st.textContent='em construção';rec.st.className='st construcao';}
-  else if(est==='sombra'){rec.st.textContent='em sombra';rec.st.className='st sombra';}
-  else{rec.st.textContent='ativo';rec.st.className='st';}
+  var i=rec.dept,est=DEPTS[i].estado,selo=deptSelo(i),ind=indicadorResumo(i);
+  rec.el.className='blab'+(estruturaFonte==='rota'?' '+est:'');
+  rec.st.className='st'+(selo==='em construção'?' construcao':selo==='em sombra'?' sombra':'');
+  rec.st.innerHTML=esc(selo)+(ind?' · <span class="ind'+(ind==='sem dado'?' sem':'')+'">'+esc(ind)+'</span>':'');
+  rec.el.setAttribute('aria-label','Entrar em '+deptNumero(i)+' '+(DEPTS[i].completo||DEPTS[i].nome)+', '+selo+(ind?', indicador '+ind:''));
  });
 }
 function buildEntLabels(){
@@ -2362,8 +2472,10 @@ function setCycle(){
    $('cycle').innerHTML='<b>'+esc(d.ents[selEnt][0])+'</b> '+
     '<span class="what">· '+esc(d.ents[selEnt][1])+'</span>';
   }else{
-   $('cycle').innerHTML='<b>'+esc(d.nome)+'</b> '+
-    '<span class="what">· toque numa entidade pra ver o que ela faz · segure uma entidade pra pegar e arrastar · dois toques focam o caminho</span>';
+   var indC=indicadorResumo(focus);
+   $('cycle').innerHTML='<b>'+esc(deptNumero(focus)+' · '+d.nome)+'</b> '+
+    '<span class="what">· '+esc(deptSelo(focus))+(indC?' · indicador '+esc(indC):'')+
+    ' · toque numa entidade pra ver o que ela faz · segure uma entidade pra pegar e arrastar · dois toques focam o caminho</span>';
   }
   return;
  }
@@ -2379,11 +2491,14 @@ function enterDept(i,fromX,fromY){
  var p=lastDeptPos[i];
  ripple(fromX!==undefined?fromX:(p?p.x:W/2),fromY!==undefined?fromY:(p?p.y:H/2));
  innerYaw=0;innerPitch=0.38;innerYawT=0;innerPitchT=0.38;innerNavX=0;innerNavY=0;innerNavTX=0;innerNavTY=0;innerNavVX=0;innerNavVY=0;innerZoom=1;innerZoomT=1;
- $('headPath').textContent=DEPTS[i].completo||DEPTS[i].nome;
- $('headName').textContent=DEPTS[i].completo||DEPTS[i].nome;
+ $('headPath').textContent=deptNumero(i)+' · '+(DEPTS[i].completo||DEPTS[i].nome);
+ $('headName').textContent=deptNumero(i)+' · '+(DEPTS[i].completo||DEPTS[i].nome);
  $('headSub').textContent=DEPTS[i].sub;
+ renderHeadMeta(i);
  document.body.classList.remove('exiting');
  document.body.classList.add('inside');
+ document.body.classList.toggle('bigmeta',i===0);
+ if(i===0)bigMetaCarregar();
  buildEntLabels();setCycle();
  if(reduced){dive=1;diveRaw=1}
 }
@@ -2392,7 +2507,7 @@ function exitDept(){
     interna/externa de perfil recentra durante a saída — sem isso o CRM
     torcido (coluna vertical) persistia e só reload recuperava */
  diveTarget=0;selEnt=-1;grab=null;focused=null;detailExpanded=false;closeInfo();
- document.body.classList.remove('inside');
+ document.body.classList.remove('inside','bigmeta');
  document.body.classList.add('exiting');
  innerVel=0;
  setCycle();updateDeptStatus();
@@ -2426,7 +2541,7 @@ $('backBtn').addEventListener('click',function(){
    o filamento com a mão até o departamento. Soltar em cima conecta de
    verdade (ficha branca RECEBIDA por destino, aguardando absorção);
    soltar no vazio cancela sem perder nada. Sem caixinhas. */
-var noteUltimas=[],notePosicionado=false,noteSalvando=false;
+var noteUltimas=[],notePosicionado=false,noteSalvando=false,noteRotuloMostrado=false;
 var noteGrupo=null,noteConectados=new Set(),notePendentes=new Set();
 var noteTextoSalvo='',noteEditada=false,noteWireDrag=null;
 function noteDestNome(dest){
@@ -2523,10 +2638,21 @@ function noteRenderBalls(){
   b.dataset.grupo=a.grupo;b.dataset.idx=i;
   b.title='Conhecimento não validado, aguardando absorção: '+(a.titulo||'anotação');
   b.setAttribute('aria-label','Abrir anotação aguardando absorção: '+(a.titulo||''));
+  var rot=document.createElement('span');rot.className='nb-rotulo';
+  var dsRot=(a.destinos||[]).filter(function(d){return d.destino!=='N1'})
+   .map(function(d){return noteDestNome(d.destino)}).join(' + ');
+  rot.textContent='anotação'+(dsRot?' → '+dsRot:'');
+  b.appendChild(rot);
+  if(!noteRotuloMostrado)b.classList.add('mostra-rotulo');
   b.addEventListener('click',function(e){e.stopPropagation();noteAbrirGrupo(a)});
   box.appendChild(b);
  });
  notePosBalls();
+ if(!noteRotuloMostrado&&box.children.length){
+  noteRotuloMostrado=true;
+  setTimeout(function(){box.querySelectorAll('.mostra-rotulo')
+   .forEach(function(e){e.classList.remove('mostra-rotulo')})},7000);
+ }
 }
 function notePosBalls(){
  var balls=document.querySelectorAll('.noteBall');
@@ -2815,6 +2941,60 @@ function noteConectar(destino){
 noteRenderConns();noteRenderList();
 if((function(){try{return !!localStorage.getItem('pro_labore_token')}catch(e){return false}})())
  noteLoad(true);
+/* ===== Big Meta do João, cadastrada no sistema (29/12 10:46) =====
+   Leitura: GET /cerebro/metas (dono). Escrita do dono:
+   POST /cerebro/metas/big {operacao,valor,unidade,mes} — rota que o
+   servidor ainda precisa expor (hoje so ha leitura, rejeitar e a rota
+   de servico de agente do PR #499). Sem ela, salvar declara a falta e
+   mantem os valores na tela: nada e fingido como gravado. */
+var bmCarregada=false,bmSalvando=false;
+function bmMesAtual(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function bmDerivadasTxt(){
+ var v=Number($('bmValor').value),mes=$('bmMes').value||bmMesAtual();
+ var un=($('bmUnidade').value||'unidades').trim();
+ if(!v||v<1){$('bmDerivadas').innerHTML='Micrometas derivadas aparecem aqui ao digitar o valor.';return}
+ var dias=new Date(+mes.slice(0,4),+mes.slice(5,7),0).getDate();
+ var ritmo=(v/dias).toLocaleString('pt-BR',{maximumFractionDigits:2});
+ $('bmDerivadas').innerHTML='Micrometas derivadas: <b>'+ritmo+' '+esc(un)+' por dia</b> ('+
+  dias+' dias no mês). Por pessoa e leads pela conversão real fecham no servidor ao salvar, somando a Big Meta.';}
+function bmStatus(t,c){var e=$('bmStatus');e.textContent=t||'';e.className=c||''}
+function bigMetaCarregar(manterStatus){
+ if(!$('bmMes').value)$('bmMes').value=bmMesAtual();
+ bmDerivadasTxt();
+ if(bmCarregada)return;
+ noteFetch('/cerebro/metas').then(function(j){
+  bmCarregada=true;
+  var lista=Array.isArray(j)?j:(j.metas||j.itens||[]);
+  var big=j.bigMeta||j.big||lista.find(function(m){return m.tipo==='BIG'&&m.estado==='ATIVA'});
+  if(big){
+   $('bmTitulo').textContent='Editar a Big Meta';
+   if(big.alvo||big.valor)$('bmValor').value=big.alvo||big.valor;
+   var conta=big.conta||{};
+   if(conta.operacao||big.operacao)$('bmOperacao').value=conta.operacao||big.operacao;
+   if(conta.unidade||big.unidade)$('bmUnidade').value=conta.unidade||big.unidade;
+   if(big.mes)$('bmMes').value=big.mes;
+   bmDerivadasTxt();
+   if(!manterStatus)bmStatus('Big Meta ativa lida do sistema. Editar aqui muda no sistema, sem comando.','ok');
+  }else bmStatus('Nenhuma Big Meta ativa neste mês. Cadastra aqui — vale pra esta operação ou uma nova.','');
+ }).catch(function(e){bmStatus('Não consegui ler as metas ('+(e.message||e)+'). Podes preencher; salvar declara se gravou.','erro')});
+}
+['bmValor','bmUnidade','bmMes'].forEach(function(id){
+ $(id).addEventListener('input',bmDerivadasTxt)});
+$('bmSalvar').addEventListener('click',function(){
+ if(bmSalvando)return;
+ var corpo={operacao:$('bmOperacao').value.trim(),valor:Number($('bmValor').value),
+  unidade:$('bmUnidade').value.trim(),mes:$('bmMes').value||bmMesAtual()};
+ if(!corpo.operacao||!corpo.valor||corpo.valor<1||!corpo.unidade){
+  bmStatus('Preenche operação, valor e unidade/produto pra salvar.','erro');return}
+ bmSalvando=true;$('bmSalvar').disabled=true;bmStatus('Salvando no sistema…','');
+ noteFetch('/cerebro/metas/big',{method:'POST',body:JSON.stringify(corpo)})
+ .then(function(){bmCarregada=false;
+  bmStatus('Big Meta salva no sistema: '+corpo.valor+' '+corpo.unidade+' em '+corpo.mes+' ('+corpo.operacao+').','ok');
+  bigMetaCarregar(true);})
+ .catch(function(e){
+  bmStatus('NÃO gravou: '+(e.message||e)+' A escrita do dono (POST /cerebro/metas/big) ainda falta no servidor — teus valores ficaram na tela, nada foi fingido como salvo.','erro');})
+ .then(function(){bmSalvando=false;$('bmSalvar').disabled=false});
+});
 deptLayoutAplicar(DEPT_LAYOUT);
 $('layoutBtn').addEventListener('click',function(e){
  e.stopPropagation();var m=$('layoutMenu'),abrir=!m.classList.contains('open');
@@ -2881,7 +3061,7 @@ function setImmerseTarget(v){
  document.body.classList.toggle('immersed',immerseTarget>0.04);
 }
 $('stage').addEventListener('pointerdown',function(e){
- if(e.target.id==='backBtn'||e.target.id==='noteBtn'||e.target.id==='layoutBtn'||(e.target.closest&&e.target.closest('.noteBall,#layoutMenu')))return;
+ if(e.target.id==='backBtn'||e.target.id==='noteBtn'||e.target.id==='layoutBtn'||(e.target.closest&&e.target.closest('.noteBall,#layoutMenu,#bigMetaCard,#noteNode')))return;
  /* painel não é cérebro: sem captura aqui, senão o clique dos botões
     da aba (minimizar, destino, salvar) é roubado pelo palco */
  if(e.target.closest&&e.target.closest('#info,#noteNode'))return;
