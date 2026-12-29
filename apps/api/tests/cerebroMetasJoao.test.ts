@@ -149,4 +149,15 @@ test('na tela do 01 Estratégia: o dono cadastra e edita a Big Meta e as microme
   const m = await (await fetch(`${base}/pro-labore/cerebro/metas`, { headers: { Authorization: `Bearer ${tok('DONO')}` } })).json() as any
   assert.equal(m.bigMeta.alvo, 25); assert.equal(m.micrometas.length, 2)
   assert.equal((await tela('/pessoas', undefined, 'SUPERVISOR')).status, 403)
+  // O cartão da esfera manda { operacao, valor, unidade, mes }: grava igual, sem faturamento nem margem.
+  const mesAtual = mesDe()
+  assert.equal((await tela('/big', { operacao: 'Loja nova', valor: 30, unidade: 'R$ faturamento', mes: mesAtual })).status, 400, 'faturamento fica de fora')
+  assert.equal((await tela('/big', { operacao: 'Loja nova', valor: 30, unidade: 'motos', mes: '2000-01' })).status, 400, 'só o mês atual')
+  const esf = await tela('/big', { operacao: 'Loja nova', valor: 30, unidade: 'motos', mes: mesAtual })
+  assert.equal(esf.status, 201); assert.equal(esf.corpo.alvo, 30); assert.equal(esf.corpo.conta.operacao, 'Loja nova'); assert.equal(esf.corpo.conta.unidade, 'motos')
+  const [a2, m2] = mesAtual.split('-').map(Number)
+  const prox = new Date(Date.UTC(a2, m2, 1, 15))
+  await renovarMetasDoJoao(prox)
+  const ren = await prisma.cerebroMeta.findFirst({ where: { usuarioId: u.id, mes: mesDe(prox), tipo: 'BIG', estado: 'ATIVA' } })
+  assert.equal(ren!.alvo, 30); assert.equal((ren!.conta as any).operacao, 'Loja nova'); assert.equal((ren!.conta as any).unidade, 'motos')
 })
