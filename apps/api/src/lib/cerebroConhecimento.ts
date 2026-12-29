@@ -51,7 +51,7 @@ export async function lerConhecimento(usuarioId: string, papel: string, pessoa: 
     const g = grupos.get(chaveDoGrupo(a))
     if (!g) continue
     g.total++
-    if (a.estado === 'ARQUIVADA') { g.arquivadas++; continue }
+    if (a.estado === 'ARQUIVADA') g.arquivadas++ // listada também (sem botão), para o dono ver o que foi descartado
     if (APROVADOS.includes(a.estado)) g.aprovadas++
     if (AGUARDANDO.includes(a.estado)) g.aguardando++
     const exp = a.explicacao ?? null, corte = a.origemTabela === 'cerebro_cartas' ? 1600 : 600
