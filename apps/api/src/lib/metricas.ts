@@ -171,6 +171,8 @@ export const FICHAS_PADRAO: Ficha[] = [
   f('falhas_automacao', 7, 'Falhas de automação', 'Quantas vezes as automações falharam no período', 'Envios do disparo que falharam + respostas automáticas do robô que falharam + pedidos da fila do pensamento que expiraram sem resposta, no período', 'Disparo, Robô e Fila', 'QTD', 'MENOR', false, RESP_DONO, TODOS),
   // Segundo indicador do 11 Dados: o erro da previsão do mês, contra as previsões gravadas todo dia (PREVISAO_DIA).
   f('erro_previsao', 7, 'Erro da previsão do mês', 'Quanto a previsão de fechamento errou no último mês fechado', 'Média, nos dias do último mês fechado em que a previsão foi gravada, de |previsão do dia − faturamento real do mês| ÷ faturamento real (precisa de 7 dias gravados)', 'Previsão gravada e Vendas', 'PCT', 'MENOR', false, RESP_DONO, TODOS, { retrato: true, janela: 'Último mês fechado' }),
+  // Indicador do 12 Governança: travas violadas (tabela sem RLS + envio depois do opt-out + ação fora da faixa de autonomia).
+  f('travas_violadas', 7, 'Travas violadas', 'Quantas travas de segurança e autonomia foram violadas', 'Tabelas do banco sem RLS (agora, a plataforma toda) + mensagens do disparo aceitas depois do opt-out do contato (BLOQUEADO vale para tudo; REVOGADO para marketing) + consensos aplicados sem a concordância dos dois agentes ou fora do catálogo de consenso + reversões de agente sem cálculo, no período', 'Banco, Disparo e Autonomia', 'QTD', 'MENOR', false, RESP_DONO, TODOS),
 ]
 
 // Palavras que levam a cada ficha no Pergunte (além do nome). Vieram do código do Pergunte (PDF 04)
@@ -227,6 +229,7 @@ const SINONIMOS_PADRAO: Record<string, string[]> = {
   decisoes_daily_pendentes: ['decisoes do daily', 'decisoes pendentes', 'decisoes vencidas', 'daily'],
   perguntas_sem_resposta: ['perguntas sem resposta', 'nao soube responder'],
   custo_por_lead_qualificado: ['custo por lead qualificado', 'cpl qualificado', 'custo do lead qualificado'],
+  travas_violadas: ['trava violada', 'rls', 'opt-out desrespeitado', 'fora da faixa de autonomia', 'segurança dos dados'],
   erro_previsao: ['erro da previsão', 'previsão errou', 'acerto da previsão', 'previsão confiável'],
   falhas_automacao: ['falha de automação', 'robô falhou', 'disparo falhou', 'fila expirada', 'automação quebrada'],
   vendedores_no_ritmo_da_meta: ['vendedores na meta', 'ritmo da meta', 'quem está abaixo da meta', 'meta individual'],
@@ -1018,7 +1021,8 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     return { valor: pct(comMeta.filter(x => x.noRitmo).length, comMeta.length), amostra: comMeta.length, detalhe: { comMeta: comMeta.length, semMeta: r.pessoas.length - comMeta.length, noRitmo: comMeta.filter(x => x.noRitmo).length, fracaoDoMes: r.fracaoDoMes } }
   },
   async falhas_automacao(e, p) {
-    const de = dataDia(p.inicio), ate = dataDia(maisDias(p.fim, 1))
+    // Horários (não datas de calendário): o dia da loja vai de 00:00 a 24:00 em Belém (instantes).
+    const { ini: de, fim: ate } = instantes(p)
     const [disparo, robo, fila] = await Promise.all([
       prisma.disparoMensagem.count({ where: { status: 'FALHOU', falhouEm: { gte: de, lt: ate }, campanha: { usuarioId: e.usuarioId } } }),
       prisma.respostaAutomaticaClaim.count({ where: { usuarioId: e.usuarioId, status: 'FALHA', criadoEm: { gte: de, lt: ate } } }),
@@ -1038,6 +1042,12 @@ const CALC: Record<string, (e: Escopo, p: Periodo, agora: Date) => Promise<Valor
     if (xs.length < 7 || real <= 0) return { valor: null, amostra: xs.length, detalhe: { mes, diasGravados: xs.length, real: r2(real), motivo: xs.length < 7 ? `Previsão gravada em ${xs.length} ${xs.length === 1 ? 'dia' : 'dias'} de ${mes}; precisa de 7` : 'Sem faturamento confirmado no mês fechado' } }
     const erro = (xs.reduce((s, x) => s + Math.abs(x - real) / real, 0) / xs.length) * 100
     return { valor: Math.round(erro * 10) / 10, amostra: xs.length, detalhe: { mes, diasGravados: xs.length, real: r2(real), previsaoMedia: r2(xs.reduce((s, x) => s + x, 0) / xs.length) } }
+  },
+  async travas_violadas(e, p) {
+    // Horários (não datas de calendário): o dia da loja vai de 00:00 a 24:00 em Belém (instantes).
+    const { ini: de, fim: ate } = instantes(p)
+    const [rls, optOut, autonomia] = await Promise.all([travaRls(), enviosAposOptOut(e.usuarioId, de, ate), violacoesAutonomia(e.usuarioId, de, ate)])
+    return { valor: rls.semTrava + optOut + autonomia.total, detalhe: { rlsSemTrava: rls.semTrava, rlsTotal: rls.total, optOut, autonomia: autonomia.total } }
   },
   async aceite_propostas(e, p) {
     const { ini, fim } = instantes(p)
@@ -1146,6 +1156,45 @@ export async function ritmoDasPessoas(e: Pick<Escopo, 'usuarioId' | 'vendedorId'
     return { vendedorId: v.id, nome: v.nome, meta, faturamento: r2(f.s), vendas: f.n, pctDaMeta: meta ? Math.round((f.s / meta) * 1000) / 10 : null, noRitmo: meta ? f.s >= meta * fracaoDoMes : null }
   })
   return { pessoas, fracaoDoMes, mes: mes.inicio.slice(0, 7) }
+}
+
+/** 12 Governança · trava de RLS: tabelas do esquema public com e sem RLS ligado, agora (a plataforma toda). */
+export async function travaRls() {
+  const rs = await q<{ relname: string; rls: boolean }>(Prisma.sql`SELECT c.relname, c.relrowsecurity rls FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') ORDER BY c.relname`)
+  const sem = rs.filter(r => !r.rls).map(r => r.relname)
+  return { total: rs.length, comTrava: rs.length - sem.length, semTrava: sem.length, semTravaNomes: sem }
+}
+
+/** 12 Governança · opt-out: mensagens do disparo aceitas no período depois de o contato sair. Vale a situação do
+ * telefone no momento do envio (a linha mais recente até ali; BLOQUEADO vale para tudo, REVOGADO para marketing),
+ * a mesma regra de lib/disparo/autorizacao.ts. */
+export async function enviosAposOptOut(usuarioId: string, de: Date, ate: Date): Promise<number> {
+  const [r] = await q<{ n: bigint }>(Prisma.sql`
+    SELECT count(*) n FROM pro_labore_disparo_mensagens m
+    JOIN pro_labore_disparo_destinatarios d ON d.id = m."destinatarioId"
+    JOIN pro_labore_disparo_campanhas c ON c.id = m."campanhaId"
+    JOIN LATERAL (
+      SELECT a.situacao FROM pro_labore_contato_autorizacoes a
+      WHERE a."usuarioId" = c."usuarioId" AND a.canal = 'WHATSAPP' AND a.telefone = d.telefone AND a."criadoEm" <= m."aceitaEm"
+      ORDER BY (a.situacao = 'BLOQUEADO') DESC, a."criadoEm" DESC LIMIT 1
+    ) s ON true
+    WHERE c."usuarioId" = ${usuarioId} AND m."aceitaEm" >= ${de} AND m."aceitaEm" < ${ate}
+      AND (s.situacao = 'BLOQUEADO' OR (s.situacao = 'REVOGADO' AND c.finalidade = 'MARKETING'))`)
+  return num(r?.n)
+}
+
+/** As ações que passam por consenso (igual a ACOES_CONSENSO de lib/autonomiaAgentes.ts; o teste confere). */
+export const ACOES_DE_CONSENSO = ['TORNAR_VERDADE', 'ENTRAR_RAMIFICACAO']
+
+/** 12 Governança · faixa de autonomia: consenso aplicado sem os dois concordarem ou fora do catálogo de consenso, e
+ * reversão feita por agente sem o cálculo antes × depois, no período. */
+export async function violacoesAutonomia(usuarioId: string, de: Date, ate: Date) {
+  const [semConsenso, foraDoCatalogo, reversaoSemCalculo] = await Promise.all([
+    prisma.cerebroConsenso.count({ where: { usuarioId, aplicadoEm: { gte: de, lt: ate }, decididoPor: 'CONSENSO', OR: [{ posicaoUltron: null }, { posicaoUltron: { not: 'CONCORDA' } }, { posicaoClaude: null }, { posicaoClaude: { not: 'CONCORDA' } }] } }),
+    prisma.cerebroConsenso.count({ where: { usuarioId, aplicadoEm: { gte: de, lt: ate }, acao: { notIn: ACOES_DE_CONSENSO } } }),
+    prisma.cerebroConsenso.count({ where: { usuarioId, estado: 'REVERTIDO', revertidoEm: { gte: de, lt: ate }, calculoReversao: { equals: Prisma.DbNull }, NOT: { revertidoPor: { endsWith: '(dono)' } } } }),
+  ])
+  return { total: semConsenso + foraDoCatalogo + reversaoSemCalculo, semConsenso, foraDoCatalogo, reversaoSemCalculo }
 }
 
 export async function calcular(chave: string, e: Escopo, p: Periodo, agora = new Date()): Promise<Valor> {

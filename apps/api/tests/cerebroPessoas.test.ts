@@ -46,7 +46,8 @@ before(async () => {
   await vend('Carla Vendedora') // sem meta (o padrão da conta é 0)
   await vend('Sup Supervisor', { papel: 'SUPERVISOR', metaMensal: 5_000 }) // não é vendedor
   await vend('Davi Inativo', { ativo: false, metaMensal: 5_000 })
-  await prisma.venda.create({ data: { usuarioId: u.id, vendedorId: loja.ana, data: new Date(), confirmadaEm: new Date(), valorVenda: 20_000, valorProLabore: 500, valorComissao: 300 } })
+  // A data da venda é dia de calendário (como o sistema grava); o horário fica no confirmadaEm.
+  await prisma.venda.create({ data: { usuarioId: u.id, vendedorId: loja.ana, data: new Date(`${hojeBrt(new Date())}T12:00:00.000Z`), confirmadaEm: new Date(), valorVenda: 20_000, valorProLabore: 500, valorComissao: 300 } })
   const hoje = hojeBrt(new Date())
   await prisma.homeConfigPessoa.create({ data: { vendedorId: loja.bruno, usuarioId: u.id, ausencias: [`${hoje.slice(0, 7)}-01`, '2020-01-15'] } })
   await prisma.homeScoreDia.create({ data: { usuarioId: u.id, vendedorId: loja.ana, dia: hoje, score: 80, eixos: {} } })

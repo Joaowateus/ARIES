@@ -113,3 +113,16 @@ test('o agente não vê telefone nem conteúdo; a estrutura mostra o 10 ativo', 
   assert.equal(d.entidades.find((x: any) => x.nome === 'Integração com bancos').quantidade, null)
   assert.ok(d.agentes.some((a: any) => a.chave === AGENTE_TECNOLOGIA))
 })
+
+test('o dia da loja é o de Belém: falha às 22:00 (já 01:00 UTC do dia seguinte) conta no dia, e a das 23:59 do dia anterior não', async t => {
+  if (!temBanco) { t.skip('sem banco'); return }
+  const u = await prisma.proLaboreUsuario.create({ data: { nome: 'Loja Fuso', email: `fuso-${randomUUID()}@teste.local`, senhaHash: 'x' } })
+  const v = await prisma.vendedor.create({ data: { usuarioId: u.id, nome: 'Vendedor Fuso', papel: 'VENDEDOR', email: `${randomUUID()}@teste.local`, senhaHash: 'x' } })
+  const dia = '2026-12-10', depois = '2026-12-11'
+  const claim = (criadoEm: Date) => prisma.respostaAutomaticaClaim.create({ data: { usuarioId: u.id, pessoa: v.id, ator: 'MOTOR', status: 'FALHA', conversaId: randomUUID(), criadoEm } as any })
+  await claim(new Date(`${depois}T01:00:00.000Z`)) // 22:00 do dia 10 em Belém
+  await claim(new Date(`${dia}T02:59:00.000Z`)) // 23:59 do dia 9 em Belém
+  const robo = async (d: string) => ((await calcular('falhas_automacao', { usuarioId: u.id, papel: 'DONO' }, { inicio: d, fim: d })).detalhe as any).robo
+  // Com o corte em UTC daria [0, 1, 1]: a das 23:59 cairia no dia 10 e a das 22:00 no dia 11.
+  assert.deepEqual([await robo('2026-12-09'), await robo(dia), await robo(depois)], [1, 1, 0])
+})

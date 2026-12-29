@@ -30,6 +30,7 @@ import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
 import { lerTecnologia } from '../lib/cerebroTecnologia'
 import { lerDados } from '../lib/cerebroDados'
+import { lerGovernanca } from '../lib/cerebroGovernanca'
 import { arquivarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
 
 const router = Router()
@@ -334,6 +335,11 @@ router.get('/cerebro/tecnologia', ...baseSessao, async (req: Request, res: Respo
 router.get('/cerebro/dados', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerDados(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 12 · Governança (29/12): travas de RLS, opt-out e faixa de autonomia, e o que pode virar violação.
+router.get('/cerebro/governanca', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerGovernanca(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
