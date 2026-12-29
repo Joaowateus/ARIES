@@ -51,6 +51,7 @@
     "test:controladoria": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroControladoria.test.ts",
     "test:pessoas": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroPessoas.test.ts",
     "test:tecnologia": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroTecnologia.test.ts",
+    "test:dados": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroDados.test.ts",
     "test:anotacoes": "node --require ts-node/register --test --test-concurrency=1 tests/cerebroAnotacoes.test.ts",
     "verificar:rls": "node scripts/verificar-rls-migrations.mjs"
   },

@@ -29,6 +29,7 @@ import { lerOperacao } from '../lib/cerebroProcessos'
 import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
 import { lerTecnologia } from '../lib/cerebroTecnologia'
+import { lerDados } from '../lib/cerebroDados'
 import { arquivarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
 
 const router = Router()
@@ -328,6 +329,11 @@ router.get('/cerebro/pessoas', ...baseSessao, async (req: Request, res: Response
 router.get('/cerebro/tecnologia', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await lerTecnologia(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
+})
+// Departamento 11 · Dados (28/12): divergências, teste diário entre telas, erro da previsão, dicionário e detectores.
+router.get('/cerebro/dados', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await lerDados(c.usuarioId, c.papel)) } catch (e) { falha(res, e) }
 })
 router.post('/cerebro/relatorios-ultron/:id/lido', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

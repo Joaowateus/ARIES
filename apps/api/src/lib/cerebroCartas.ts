@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-dados', tipo: 'AGENTE', nome: 'Dados (fonte única e previsão)', nucleo: '05', acima: 'carta-dep-dados',
+    missao: 'Mostrar onde o número não bate entre telas e quanto a previsão do mês errou, e cobrar a correção na fonte.',
+    visao: 'O mesmo número em todas as telas, e a previsão do mês confiável.',
+    valores: ['Mede; não decide (01) e não age no lugar de cada departamento.', 'Número sem definição no dicionário não é número.', 'Nunca vê valor em R$: só contagens e o erro em %.', 'Executado pelo Ultron e pelo Claude pela rota de serviço de dados.'],
+    objetivo: 'Zerar a divergência entre telas e reduzir o erro da previsão.', medidoPor: 'Divergências (teste diário) e erro da previsão (dicionário: erro_previsao)' },
   { chave: 'carta-agente-tecnologia', tipo: 'AGENTE', nome: 'Tecnologia (saúde das automações)', nucleo: null, acima: 'carta-dep-tecnologia',
     missao: 'Mostrar no mesmo dia onde a automação falhou (disparo, robô, fila, sessão do WhatsApp) e cobrar o conserto de quem é dono.',
     visao: 'Automação que não falha em silêncio.',
@@ -151,7 +156,7 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
     missao: 'Ser a única fonte de número da loja: dicionário de métricas, funil, previsão e detectores.',
     visao: 'O mesmo número em todas as telas, e a previsão do mês confiável.',
     valores: ['Número sem definição no dicionário não é número.'],
-    objetivo: 'Zerar a divergência entre telas e reduzir o erro da previsão.', medidoPor: 'Divergências entre vendas e financeiro (teste diário)' },
+    objetivo: 'Zerar a divergência entre telas e reduzir o erro da previsão.', medidoPor: 'Divergências entre vendas e financeiro (teste diário) e erro da previsão do mês (dicionário: erro_previsao)' },
   { chave: 'carta-dep-governanca', tipo: 'DEPARTAMENTO', nome: 'Departamento 12 · Qualidade, Riscos e Governança', nucleo: null, acima: null,
     missao: 'Vigiar o que pode dar errado: LGPD, opt-out, permissões, segurança dos dados e faixas de autonomia.',
     visao: 'Nenhuma trava violada.',
