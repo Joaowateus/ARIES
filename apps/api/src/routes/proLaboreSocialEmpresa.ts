@@ -26,6 +26,7 @@ import { prisma } from '../lib/prisma'
 import { avisarLigacoes } from '../lib/ligacoesAviso'
 import { gerarOcorrenciasDeRotina, rodarRegua } from '../lib/atividades'
 import { guardarRetratos } from '../lib/metricas'
+import { renovarMetasDoJoao } from '../lib/cerebroMetas'
 import { avaliarTodas } from '../lib/qualidade'
 import { rodarDetectoresTodas } from '../lib/recomendacoes'
 import { DETECTORES_ONDA4 } from '../lib/detectoresOnda4'
@@ -384,6 +385,8 @@ router.post('/sm/cron/dia', async (req: Request, res: Response) => {
   const ajuste = await o.rodar('ajuste mensal', () => ajusteMensalTodas(agora), { sugestoesAjuste: 0 })
   // PDF 02 · dicionário de métricas: retrato do dia das métricas de "agora" (base das faixas).
   const retratos = await o.rodar('retratos', () => guardarRetratos(agora), { retratosMetricas: 0 })
+  // Decisão do João (29/12): a Big Meta e as micrometas dele valem todo mês; no mês novo, renovam com a mesma ordem.
+  const metasDoJoao = await o.rodar('metas do João', () => renovarMetasDoJoao(agora), { bigMetasRenovadas: 0, micrometasRenovadas: 0, micrometasQueNaoEntraram: 0 })
   const lembretes = await o.rodar('lembretes', () => lembretesAnuais(agora), { lembretesMeta: 0 })
   const sincronizacao = await o.rodar('social media', () => rodarJobSocialMedia('DIA'), {} as Awaited<ReturnType<typeof rodarJobSocialMedia>>)
   // Vendas fechadas no CRM viram pautas de entrega (seção 6), mesmo sem ninguém abrir a tela.
@@ -415,7 +418,7 @@ router.post('/sm/cron/dia', async (req: Request, res: Response) => {
   // Fase 0 · teste diário de divergência: Funil e conversão iguais entre ficha oficial, Painel e Inteligência.
   const numeros = await o.rodar('conferência dos números', () => conferirNumerosTodas(agora), { numerosConferidos: 0, numerosDivergentes: 0 })
   const centralConferencia = await o.rodar('central: conferência', lim => conferirCentral(Math.min(15_000, lim), agora), { centralConferidas: 0, centralDivergencias: 0 })
-  res.json({ ...homeScores, ...numeros, ...centralConferencia, ...qualidade, ...detectores, ...ajuste, ...sincronizacao, pautasDeEntrega, testesConcluidos, ...concorrentes, ...planejamento, ...lembretes, ...referencias, ...eventosLimpos, ...retratos, adiadas: o.adiadas, tempos: o.tempos })
+  res.json({ ...homeScores, ...numeros, ...centralConferencia, ...qualidade, ...detectores, ...ajuste, ...sincronizacao, pautasDeEntrega, testesConcluidos, ...concorrentes, ...planejamento, ...lembretes, ...referencias, ...eventosLimpos, ...retratos, ...metasDoJoao, adiadas: o.adiadas, tempos: o.tempos })
 })
 // Chamado a cada 5 min: novas tentativas vencidas, a publicação das pautas
 // agendadas que já chegaram no horário, a fila do webhook e o Pulso. Em

@@ -26,7 +26,7 @@ import { lerTecnologia } from '../lib/cerebroTecnologia'
 import { lerDados } from '../lib/cerebroDados'
 import { lerGovernanca } from '../lib/cerebroGovernanca'
 import { cartas, norteSugerido } from '../lib/cerebroCartas'
-import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta } from '../lib/cerebroMetas'
+import { confirmarBigMeta, contasParaMetas, criarMicrometa, lerMetas, proporBigMeta, registrarBigMetaDoJoao, registrarMicrometaDoJoao } from '../lib/cerebroMetas'
 import { enviarRelatorio, rascunhoDoRelatorio } from '../lib/cerebroRelatorio'
 import { metricasDeEfeito } from '../lib/cerebroCompensou'
 import { abrirQuestionamento, aceitarAcordo, falarQuestionamento, lerQuestionamentos, metricasDaMesa } from '../lib/cerebroQuestionamento'
@@ -288,6 +288,14 @@ router.post('/fila-pensamento/servico/metas/:id/confirmar', servico, async (req:
 })
 router.post('/fila-pensamento/servico/metas/micro', servico, async (req: Request, res: Response) => {
   try { res.status(201).json(await criarMicrometa(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+// Metas decididas pelo João (29/12): o agente registra citando a ordem (texto e hora); entram ATIVAS, valem todo mês
+// e só o João muda ou rejeita. Por conversão, o alvo sai da conversão real (o agente não informa número).
+router.post('/fila-pensamento/servico/metas/big-do-joao', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await registrarBigMetaDoJoao(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/fila-pensamento/servico/metas/micro-do-joao', servico, async (req: Request, res: Response) => {
+  try { res.status(201).json(await registrarMicrometaDoJoao(agenteValido(req.body?.agente), req.body ?? {})) } catch (e) { falha(res, e) }
 })
 
 // ---------- Questionamento entre departamentos com número (Etapa 4, 25/12) ----------

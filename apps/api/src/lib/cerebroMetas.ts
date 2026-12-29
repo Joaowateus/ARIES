@@ -84,6 +84,11 @@ async function contaExiste(usuarioId: string) {
 }
 
 type Tx = Pick<typeof prisma, 'cerebroMeta'>
+/** Meta decidida pelo João não é substituída por agente: só o João muda (ou rejeita). */
+async function semMetaDoJoao(where: Prisma.CerebroMetaWhereInput, erro: string) {
+  const n = await prisma.cerebroMeta.count({ where: { ...where, estado: 'ATIVA', conta: { path: ['decididaPor'], equals: 'JOAO' } } })
+  if (n) throw new ErroCerebro(409, erro)
+}
 /** Tudo o que estava amarrado nestas metas (descendo a árvore) perde a base: fica SUBSTITUIDA, com o motivo. */
 async function semBase(tx: Tx, ids: string[], motivo: string) {
   let fila = ids
@@ -109,8 +114,9 @@ export async function proporBigMeta(agente: Agente, corpo: Record<string, unknow
   const norte = String(corpo.norte ?? '').trim()
   if (!norte) throw new ErroCerebro(400, 'A Big Meta passa pelo norte: diga a carta que ela serve (ex.: carta-dep-comercial).')
   const comoServe = textoMin(corpo.comoServe, 20, 'O "como serve"')
-  await exigirNorteVerdade(usuarioId, norte)
   const mes = mesDe(agora)
+  await semMetaDoJoao({ usuarioId, mes, tipo: 'BIG' }, 'A Big Meta deste mês foi decidida pelo João; agente não propõe outra (só o João muda).')
+  await exigirNorteVerdade(usuarioId, norte)
   const aberta = await prisma.cerebroMeta.findFirst({ where: { usuarioId, mes, tipo: 'BIG', estado: 'PROPOSTA' }, select: { id: true } })
   if (aberta) throw new ErroCerebro(409, `Já há Big Meta proposta esperando confirmação neste mês (${aberta.id}).`)
   const atual = await atuaisDoMes(usuarioId, agora)
@@ -128,6 +134,7 @@ export async function confirmarBigMeta(agente: Agente, id: string, corpo: Record
     return vista(await prisma.cerebroMeta.update({ where: { id }, data: { estado: 'REJEITADA', confirmadaPor: agente, motivo: `${nomeAg(agente)} recusou: ${motivo}` } }))
   }
   if (m.norte) await exigirNorteVerdade(m.usuarioId, m.norte)
+  await semMetaDoJoao({ usuarioId: m.usuarioId, mes: m.mes, tipo: 'BIG' }, 'A Big Meta deste mês foi decidida pelo João; agente não a substitui (só o João muda).')
   return prisma.$transaction(async tx => {
     await substituir(tx, { usuarioId: m.usuarioId, mes: m.mes, tipo: 'BIG' }, `Substituída pela Big Meta ${m.id}.`)
     return vista(await tx.cerebroMeta.update({ where: { id }, data: { estado: 'ATIVA', confirmadaPor: agente, motivo } }))
@@ -147,6 +154,7 @@ export async function criarMicrometa(agente: Agente, corpo: Record<string, unkno
   const alvo = inteiro(corpo.alvo, 'alvo')
   const agenteCarta = typeof corpo.agenteCarta === 'string' && corpo.agenteCarta.trim() ? corpo.agenteCarta.trim() : null
   if (agenteCarta && !(ehCarta(agenteCarta) && agenteCarta.startsWith('carta-agente-') && cartas().some(c => c.chave === agenteCarta))) throw new ErroCerebro(400, 'agenteCarta deve ser a carta de um agente (carta-agente-…).')
+  await semMetaDoJoao({ usuarioId: pai.usuarioId, mes: pai.mes, tipo: 'MICRO', etapa }, `A micrometa de ${NOME_ETAPA[etapa as Etapa]} deste mês foi decidida pelo João; agente não a substitui (só o João muda).`)
   const [conv, atual] = await Promise.all([conversoesReais(pai.usuarioId, agora), atuaisDoMes(pai.usuarioId, agora)])
   const conta = fazerConta({ etapa: pai.etapa, alvo: pai.alvo }, etapa, alvo, conv, atual)
   const base = { usuarioId: pai.usuarioId, mes: pai.mes, tipo: 'MICRO', camada: pai.camada + 1, etapa, alvo, paiId: pai.id, norte: pai.norte, criadaPor: agente, agenteCarta, conta: conta as unknown as Prisma.InputJsonValue, motivo: conta.explicacao }
@@ -189,8 +197,19 @@ export async function lerMetas(usuarioId: string, agora = new Date()) {
     atuaisDoMes(usuarioId, agora), conversoesReais(usuarioId, agora),
   ])
   const ativas = linhas.filter(l => l.estado === 'ATIVA')
+  // Micrometas do João por pessoa (vendas dela no mês) e por dia (vendas de hoje): a mesma métrica de vendas.
+  const e = { usuarioId, papel: 'DONO' as const, semSuspeitos: true }, hoje = hojeBrt(agora)
+  const extra = new Map<string, number>()
+  await Promise.all(ativas.map(async l => {
+    const cj = contaJoao(l)
+    if (!cj) return
+    if (cj.chave === 'RITMO_DIA') extra.set(l.id, Number((await calcular('vendas', e, { inicio: hoje, fim: hoje }, agora)).valor ?? 0))
+    else if (cj.chave.startsWith('PESSOA:')) extra.set(l.id, Number((await calcular('vendas', { ...e, vendedorId: String(cj.vendedorId) }, mesCorrente(agora), agora)).valor ?? 0))
+  }))
   const comAtual = (l: Linha) => {
-    const feito = atual[l.etapa] ?? 0
+    const cj = contaJoao(l)
+    if (cj?.chave === 'RITMO_DIA') { const h = extra.get(l.id) ?? 0; return { ...vista(l), atualHoje: h, atualNoMes: atual.VENDA ?? 0, pct: l.alvo ? Math.round((h / l.alvo) * 1000) / 10 : null } }
+    const feito = extra.has(l.id) ? extra.get(l.id)! : atual[l.etapa] ?? 0
     return { ...vista(l), atualNoMes: feito, pct: l.alvo ? Math.round((feito / l.alvo) * 1000) / 10 : null }
   }
   return {
@@ -210,3 +229,136 @@ export async function contasParaMetas() {
   const contas = await prisma.proLaboreUsuario.findMany({ where: { id: { in: ids } }, select: { id: true, nome: true } })
   return { mes: mesDe(), contas: contas.map(c => ({ usuarioId: c.id, loja: c.nome })) }
 }
+
+// ---------- Metas decididas pelo João (29/12/2026, 00:11) ----------
+// A palavra é dele: a Big Meta e as micrometas que ele decidiu entram ATIVAS, sem esperar o norte virar verdade
+// nem a confirmação do outro agente (a regra do norte e da confirmação é para meta criada por agente). Quem registra
+// é um agente com a chave da fila, citando a ordem (texto e hora); o João vê em /cerebro/metas e pode rejeitar.
+// Valem todo mês: a rotina do dia renova no mês novo (renovarMetasDoJoao). Nada de faturamento nem margem: só vendas
+// (contagem) e, para leads qualificados, o número sai da conversão real medida — sem conversão, não entra.
+
+export interface OrdemJoao { texto: string; em: string }
+export const TIPOS_MICRO_DO_JOAO = ['RITMO_DIA', 'PESSOA', 'CONVERSAO'] as const
+type TipoMicroJoao = (typeof TIPOS_MICRO_DO_JOAO)[number]
+interface ContaJoao { decididaPor: 'JOAO'; ordem: OrdemJoao; recorrente: true; chave: string; [k: string]: unknown }
+
+function ordemDoJoao(v: unknown): OrdemJoao {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const texto = textoMin(o.texto, 10, 'O texto da ordem do João')
+  const em = typeof o.em === 'string' ? o.em.trim() : ''
+  if (!em || Number.isNaN(new Date(em).getTime())) throw new ErroCerebro(400, 'ordemJoao.em deve ser a data e hora da ordem (ISO).')
+  return { texto, em: new Date(em).toISOString() }
+}
+const contaJoao = (m: { conta: unknown }) => (m.conta && typeof m.conta === 'object' && (m.conta as ContaJoao).decididaPor === 'JOAO' ? (m.conta as ContaJoao) : null)
+const diasDoMes = (mes: string) => { const [a, m] = mes.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).getUTCDate() }
+
+/** Ritmo por dia contra a Big Meta do mês (pura): alvo × dias do mês cobre a meta? */
+export function contaRitmo(alvoBig: number, alvoDia: number, mes: string) {
+  const dias = diasDoMes(mes), cobre = alvoDia * dias
+  return { periodo: 'DIA', diasNoMes: dias, cobreNoMes: cobre, fecha: cobre >= alvoBig,
+    explicacao: cobre >= alvoBig ? `Fecha: ${alvoDia} por dia × ${dias} dias = ${cobre}, cobre a Big Meta de ${alvoBig}.` : `Não fecha neste mês: ${alvoDia} por dia × ${dias} dias = ${cobre}, abaixo da Big Meta de ${alvoBig}. Vale a decisão do João; o cérebro anota a diferença.` }
+}
+
+/** O agente registra a Big Meta decidida pelo João (vendas no mês). Entra ATIVA e substitui a do mês. */
+export async function registrarBigMetaDoJoao(agente: Agente, corpo: Record<string, unknown>, agora = new Date()) {
+  const usuarioId = String(corpo.usuarioId ?? '').trim()
+  await contaExiste(usuarioId)
+  const alvo = inteiro(corpo.vendas, 'vendas', 10000)
+  const ordem = ordemDoJoao(corpo.ordemJoao)
+  return criarBigDoJoao(usuarioId, mesDe(agora), alvo, ordem, agente, `Registrada por ${nomeAg(agente)} pela ordem do João de ${dataHoraBR(ordem.em)}.`, agora)
+}
+async function criarBigDoJoao(usuarioId: string, mes: string, alvo: number, ordem: OrdemJoao, agente: string, motivo: string, agora: Date) {
+  const atual = await atuaisDoMes(usuarioId, agora)
+  const conta: ContaJoao = { decididaPor: 'JOAO', ordem, recorrente: true, chave: 'BIG', vendasNoMes: atual.VENDA }
+  return prisma.$transaction(async tx => {
+    await substituir(tx, { usuarioId, mes, tipo: 'BIG' }, 'Substituída pela Big Meta decidida pelo João.')
+    return vista(await tx.cerebroMeta.create({ data: { usuarioId, mes, tipo: 'BIG', camada: 0, etapa: 'VENDA', alvo, norte: 'carta-dep-estrategia', comoServe: `Decisão do João: ${ordem.texto}`.slice(0, 2000), criadaPor: agente, confirmadaPor: 'JOAO', estado: 'ATIVA', conta: conta as unknown as Prisma.InputJsonValue, motivo } }))
+  })
+}
+
+async function vendedorDaConta(usuarioId: string, corpo: Record<string, unknown>) {
+  const id = typeof corpo.vendedorId === 'string' ? corpo.vendedorId.trim() : ''
+  const nome = typeof corpo.vendedor === 'string' ? corpo.vendedor.trim() : ''
+  if (!id && !nome) throw new ErroCerebro(400, 'Diga a pessoa: vendedorId ou vendedor (nome).')
+  const ativos = await prisma.vendedor.findMany({ where: { usuarioId, ativo: true, ...(id ? { id } : {}) }, select: { id: true, nome: true } })
+  const achados = id ? ativos : ativos.filter(v => v.nome.trim().toLowerCase().split(/\s+/)[0] === nome.toLowerCase().split(/\s+/)[0] || v.nome.trim().toLowerCase() === nome.toLowerCase())
+  if (!achados.length) throw new ErroCerebro(404, `Pessoa ativa não encontrada na conta: ${id || nome}.`)
+  if (achados.length > 1) throw new ErroCerebro(409, `Mais de uma pessoa ativa com o nome "${nome}": diga o vendedorId (${achados.map(a => a.id).join(', ')}).`)
+  return achados[0]
+}
+
+/** O agente registra uma micrometa decidida pelo João, amarrada numa meta ATIVA do mês:
+ *  RITMO_DIA (vendas por dia), PESSOA (vendas no mês de uma pessoa) ou CONVERSAO (etapa da jornada com o número
+ *  tirado da conversão real; o alvo NÃO é informado — sai da conta; sem conversão medida, fica NAO_FECHA). */
+export async function registrarMicrometaDoJoao(agente: Agente, corpo: Record<string, unknown>, agora = new Date()) {
+  const pai = await prisma.cerebroMeta.findUnique({ where: { id: String(corpo.paiId ?? '').trim() } })
+  if (!pai) throw new ErroCerebro(404, 'Meta de cima não encontrada')
+  if (pai.estado !== 'ATIVA') throw new ErroCerebro(409, 'A micrometa amarra numa meta ATIVA.')
+  if (pai.mes !== mesDe(agora)) throw new ErroCerebro(409, 'A meta de cima é de outro mês.')
+  const tipo = String(corpo.tipo ?? '').trim().toUpperCase() as TipoMicroJoao
+  if (!TIPOS_MICRO_DO_JOAO.includes(tipo)) throw new ErroCerebro(400, `tipo deve ser um de: ${TIPOS_MICRO_DO_JOAO.join(', ')}`)
+  const ordem = ordemDoJoao(corpo.ordemJoao)
+  return criarMicroDoJoao(pai, tipo, corpo, ordem, agente, `Registrada por ${nomeAg(agente)} pela ordem do João de ${dataHoraBR(ordem.em)}.`, agora)
+}
+async function criarMicroDoJoao(pai: Linha, tipo: TipoMicroJoao, corpo: Record<string, unknown>, ordem: OrdemJoao, agente: string, motivo: string, agora: Date) {
+  const base = { usuarioId: pai.usuarioId, mes: pai.mes, tipo: 'MICRO', camada: pai.camada + 1, paiId: pai.id, norte: pai.norte, criadaPor: agente, confirmadaPor: 'JOAO', motivo }
+  const joao = { decididaPor: 'JOAO' as const, ordem, recorrente: true as const }
+  let etapa = 'VENDA', alvo: number, conta: ContaJoao
+  if (tipo === 'RITMO_DIA') {
+    alvo = inteiro(corpo.alvo, 'alvo', 1000)
+    conta = { ...joao, chave: 'RITMO_DIA', ...contaRitmo(pai.alvo, alvo, pai.mes) }
+  } else if (tipo === 'PESSOA') {
+    alvo = inteiro(corpo.alvo, 'alvo', 10000)
+    const v = await vendedorDaConta(pai.usuarioId, corpo)
+    const outras = await prisma.cerebroMeta.findMany({ where: { paiId: pai.id, estado: 'ATIVA', conta: { path: ['chave'], string_starts_with: 'PESSOA:' } }, select: { alvo: true, conta: true } })
+    const soma = outras.filter(o => (o.conta as ContaJoao).vendedorId !== v.id).reduce((n, o) => n + o.alvo, 0) + alvo
+    conta = { ...joao, chave: `PESSOA:${v.id}`, vendedorId: v.id, vendedorNome: v.nome, somaDasPessoas: soma,
+      explicacao: soma >= pai.alvo ? `As pessoas somam ${soma}, cobre a meta de cima (${pai.alvo}).` : `As pessoas somam ${soma} até aqui; a meta de cima pede ${pai.alvo}.` }
+  } else {
+    etapa = String(corpo.etapa ?? '').trim().toUpperCase()
+    if (idx(etapa) < 0 || etapa === 'VENDA' || idx(etapa) >= idx(pai.etapa)) throw new ErroCerebro(400, `etapa deve vir antes de ${NOME_ETAPA[pai.etapa as Etapa] ?? pai.etapa} na jornada: ${ETAPAS.filter(e => idx(e) < idx(pai.etapa)).join(', ')}`)
+    if (corpo.alvo != null) throw new ErroCerebro(400, 'Na micrometa por conversão o alvo não é informado: ele sai da conversão real medida.')
+    const [conv, atual] = await Promise.all([conversoesReais(pai.usuarioId, agora), atuaisDoMes(pai.usuarioId, agora)])
+    const c = fazerConta({ etapa: pai.etapa, alvo: pai.alvo }, etapa, 1, conv, atual)
+    conta = { ...joao, chave: `CONVERSAO:${etapa}`, ...c }
+    if (c.necessario == null) {
+      const anotada = await prisma.cerebroMeta.create({ data: { ...base, etapa, alvo: 1, conta: conta as unknown as Prisma.InputJsonValue, estado: 'NAO_FECHA' } })
+      throw new ErroCerebro(422, `${c.explicacao} (anotada como ${anotada.id})`)
+    }
+    alvo = c.necessario
+    const cadeia = c.passos.map(x => `${x.nome} ${String(x.conversao).replace('.', ',')}%`).join(' × ')
+    conta = { ...conta, alvo, fecha: true, explicacao: `Pela conversão real dos últimos 90 dias (${cadeia}): ${pai.alvo} em ${NOME_ETAPA[pai.etapa as Etapa] ?? pai.etapa} pedem ${alvo} em ${NOME_ETAPA[etapa as Etapa]}.` }
+  }
+  return prisma.$transaction(async tx => {
+    await substituir(tx, { usuarioId: pai.usuarioId, mes: pai.mes, tipo: 'MICRO', conta: { path: ['chave'], equals: conta.chave } }, 'Substituída por micrometa nova decidida pelo João.')
+    return vista(await tx.cerebroMeta.create({ data: { ...base, etapa, alvo, conta: conta as unknown as Prisma.InputJsonValue, estado: 'ATIVA' } }))
+  })
+}
+
+/** Rotina do dia: no mês novo, a Big Meta do João (e as micrometas dele) renovam com a mesma ordem. Idempotente. */
+export async function renovarMetasDoJoao(agora = new Date()) {
+  const mes = mesDe(agora)
+  const ultimas = await prisma.cerebroMeta.findMany({ where: { tipo: 'BIG', estado: 'ATIVA', mes: { lt: mes }, conta: { path: ['decididaPor'], equals: 'JOAO' } }, orderBy: { mes: 'desc' } })
+  let renovadas = 0, microRenovadas = 0, microNaoEntraram = 0
+  const vistas = new Set<string>()
+  for (const big of ultimas) {
+    if (vistas.has(big.usuarioId)) continue
+    vistas.add(big.usuarioId)
+    const ja = await prisma.cerebroMeta.count({ where: { usuarioId: big.usuarioId, mes, tipo: 'BIG', estado: { in: ['ATIVA', 'PROPOSTA'] } } })
+    const cj = contaJoao(big)
+    if (ja || !cj?.recorrente) continue
+    const nova = await criarBigDoJoao(big.usuarioId, mes, big.alvo, cj.ordem, 'ROTINA', `Renovada em ${mes}: a decisão do João (${dataHoraBR(cj.ordem.em)}) vale todo mês.`, agora)
+    renovadas++
+    const pai = (await prisma.cerebroMeta.findUnique({ where: { id: nova.id } }))!
+    for (const m of await prisma.cerebroMeta.findMany({ where: { paiId: big.id, estado: 'ATIVA', tipo: 'MICRO' }, orderBy: { criadoEm: 'asc' } })) {
+      const mc = contaJoao(m)
+      if (!mc?.recorrente) continue
+      const tipo: TipoMicroJoao = mc.chave === 'RITMO_DIA' ? 'RITMO_DIA' : mc.chave.startsWith('PESSOA:') ? 'PESSOA' : 'CONVERSAO'
+      const corpo = tipo === 'CONVERSAO' ? { etapa: m.etapa } : tipo === 'PESSOA' ? { alvo: m.alvo, vendedorId: mc.vendedorId } : { alvo: m.alvo }
+      try { await criarMicroDoJoao(pai, tipo, corpo, mc.ordem, 'ROTINA', `Renovada em ${mes} pela decisão do João.`, agora); microRenovadas++ } catch { microNaoEntraram++ }
+    }
+  }
+  return { bigMetasRenovadas: renovadas, micrometasRenovadas: microRenovadas, micrometasQueNaoEntraram: microNaoEntraram }
+}
+
+const dataHoraBR = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))

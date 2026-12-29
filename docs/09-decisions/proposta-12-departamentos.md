@@ -448,3 +448,24 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Leitura da produção pelo agente**: a rota que já existe (`GET /fila-pensamento/servico/cerebro/estrutura?usuarioId=`) agora traz também `cartasEmRascunho`, a lista, uma a uma, das cartas da conta que esperam o OK do João.
   - Não há valor em R$.
   - Só leitura.
+
+## 21. Big Meta decidida pelo João (29/12, 00:11)
+
+- **A decisão**: Big Meta de 30 motos vendidas todo mês, com estas micrometas:
+  - 1 moto por dia;
+  - Ellen 15 por mês e Naiza 15 por mês;
+  - leads qualificados pela conversão real medida.
+  - Não entra conversão inventada, faturamento nem margem: a trava de faturamento e margem o João ainda não definiu.
+- **Como entra** (`lib/cerebroMetas.ts`):
+  - Rotas: `POST /fila-pensamento/servico/metas/big-do-joao` e `POST /fila-pensamento/servico/metas/micro-do-joao`.
+  - O agente registra citando a ordem (texto e hora). A meta entra **ATIVA**, sem esperar carta verdade nem o segundo agente, porque a palavra é do João.
+  - Na meta fica: `confirmadaPor: JOAO`, `conta.decididaPor: JOAO` e a ordem. O norte é `carta-dep-estrategia` (01).
+  - O João vê em `/cerebro/metas` e pode rejeitar.
+  - Agente não substitui meta do João (409 na Big Meta e na micrometa da mesma etapa).
+- **As micrometas**:
+  - `RITMO_DIA`: vendas por dia, lidas como as vendas de hoje. A conta diz se cobre o mês: 1 por dia cobre 30 em mês de 31 dias, mas não em fevereiro (28). Nesse caso vale a decisão e o cérebro anota a diferença.
+  - `PESSOA`: vendas no mês de uma pessoa ativa da conta, achada pelo nome ou pelo id. A soma das pessoas é conferida contra a Big Meta (15 + 15 = 30).
+  - `CONVERSAO`: uma etapa da jornada (ex.: SQL). **O alvo não é informado**: sai da conversão real dos últimos 90 dias, a mesma conta do Funil. Sem conversão medida, fica NAO_FECHA, anotada.
+- **Todo mês**: a rotina do dia (`renovarMetasDoJoao`, depois dos retratos) renova a Big Meta e as micrometas do João no mês novo, com a mesma ordem. Ela é idempotente. A micrometa por conversão é recalculada com a conversão do momento.
+- **Leitura**: em `GET /metas/conta/:usuarioId`, a pessoa mostra as vendas dela no mês e o ritmo mostra `atualHoje`. O 01 Estratégia passa a medir: % da Big Meta e "Big Meta ativa = 1".
+- **Sem migração**: tudo cabe na `conta` (JSON) de `pro_labore_cerebro_metas`.
