@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash .claude/scripts/merge-verde.sh *)",
+      "Bash(bash .claude/scripts/prova-rota.sh *)",
+      "Bash(bash .claude/scripts/pr-abrir.sh *)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(git push origin claude/*)",
+      "Bash(git push -q origin claude/*)",
+      "Bash(git fetch *)",
+      "Bash(git pull *)",
+      "Bash(git merge --no-edit FETCH_HEAD)",
+      "Bash(gh api repos/joaowateus/aries/*)",
+      "Bash(curl -s https://api.ariessalessystems.app/health*)"
+    ],
+    "ask": [
+      "Bash(git push *--force*)", "Bash(git push * -f*)", "Bash(git push *+*)",
+      "Bash(git push *--delete*)", "Bash(git push * -d *)", "Bash(git push * :*)",
+      "Bash(git push *--mirror*)", "Bash(git push *claude/soe-project-setup-sqgryt*)",
+      "Bash(git push *HEAD:*)", "Bash(git pull *--rebase*)",
+      "Bash(git branch -D*)", "Bash(git branch -d*)", "Bash(git reset --hard*)",
+      "Bash(git rebase*)", "Bash(git commit --amend*)",
+      "Bash(gh api * -X *)", "Bash(gh api * --method *)", "Bash(gh api * -f *)",
+      "Bash(gh api * -F *)", "Bash(gh api * --field *)", "Bash(gh api * --input *)",
+      "Bash(gh api -X *)", "Bash(gh repo delete*)", "Bash(gh * delete*)",
+      "Bash(curl * -X DELETE*)", "Edit(.claude/**)", "Edit(.github/**)"
+    ]
+  }
+}
