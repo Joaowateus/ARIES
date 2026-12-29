@@ -84,6 +84,18 @@ test('ponta a ponta: dono anota em dois departamentos, agente lê mascarado, con
   const grupo = criada.corpo.grupo
   const fichaPd = criada.corpo.destinos.find((d: any) => d.destino === '02').fichaId
 
+  // filamento: conectar destino novo à mesma anotação, idempotente
+  const conectada = await pessoa('POST', `/cerebro/anotacoes/${grupo}/conectar`, null, { destino: '04' })
+  assert.equal(conectada.status, 200, JSON.stringify(conectada.corpo))
+  assert.deepEqual(conectada.corpo.destinos.map((d: any) => d.destino), ['02', '04', '05'])
+  assert.ok(conectada.corpo.destinos.every((d: any) => d.estado === 'RECEBIDA'))
+  const deNovo = await pessoa('POST', `/cerebro/anotacoes/${grupo}/conectar`, null, { destino: '04' })
+  assert.equal(deNovo.status, 200)
+  assert.equal(deNovo.corpo.destinos.length, 3, 'conectar de novo não duplica ficha')
+  assert.equal((await pessoa('POST', `/cerebro/anotacoes/${grupo}/conectar`, loja.ana, { destino: '03' })).status, 403)
+  assert.equal((await pessoa('POST', `/cerebro/anotacoes/${grupo}/conectar`, null, { destino: '99' })).status, 400)
+  assert.equal((await pessoa('POST', '/cerebro/anotacoes/abcdef0123456789abcdef01/conectar', null, { destino: '03' })).status, 404)
+
   const lista = await pessoa('GET', '/cerebro/anotacoes', null)
   assert.equal(lista.status, 200)
   assert.ok(lista.corpo.itens.some((a: any) => a.grupo === grupo && a.estado === 'AGUARDANDO_ABSORCAO'))

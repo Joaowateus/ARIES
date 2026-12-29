@@ -121,49 +121,59 @@ body.tracing #labels,body.tracing #entLabels{opacity:.28}
 #info.expanded{width:min(520px,calc(100vw - 28px));max-height:min(62dvh,560px)}
 body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ease}
 
-/* aba móvel de anotações (João 28/12 17:02): mesmo padrão escuro/dourado
-   do painel de entidade, arrastável, sem virar Perguntar/Resumo */
+/* nó de anotação no espaço do cérebro (João 28/12 20:16: "eu queria
+   construir a anotação, um botãozinho de salvar no cérebro, e pegar o
+   filamento e conectar até onde eu quero" — não formulário de caixinhas) */
 #noteBtn{position:absolute;z-index:21;right:18px;bottom:calc(86px + var(--safe-b));width:46px;height:46px;border:1px solid rgba(217,180,92,.35);border-radius:50%;font-size:19px;color:var(--gold2);background:rgba(5,5,6,.55);backdrop-filter:blur(6px)}
 #noteBtn:hover{border-color:rgba(217,180,92,.7)}
-#notePanel{position:absolute;z-index:23;left:18px;top:84px;width:min(460px,calc(100vw - 28px));
- max-height:min(76dvh,640px);overflow-y:auto;overscroll-behavior:contain;
- padding:0 16px 14px;border:1px solid rgba(217,180,92,.32);border-radius:16px;
+#noteWires{position:absolute;inset:0;z-index:7;width:100%;height:100%;pointer-events:none}
+.blab.alvo .nm{color:var(--gold2);text-shadow:0 0 18px rgba(217,180,92,.95)}
+#noteNode{position:absolute;z-index:23;left:18px;top:84px;width:min(340px,calc(100vw - 24px));
+ max-height:min(78dvh,620px);overflow-y:auto;overscroll-behavior:contain;
+ padding:0 14px 13px;border:1px solid rgba(244,244,241,.38);border-radius:18px;
  background:rgba(8,8,10,.88);backdrop-filter:blur(12px);
- box-shadow:0 18px 50px rgba(0,0,0,.55);display:none}
-#notePanel.open{display:block;animation:noteIn .35s cubic-bezier(.22,1,.36,1)}
-@keyframes noteIn{from{opacity:0}to{opacity:1}}
-#noteHead{position:relative;z-index:2;margin:0 -16px;padding:14px 92px 10px 16px;
- background:rgba(8,8,10,.94);border-bottom:1px solid rgba(217,180,92,.16);
+ box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 34px rgba(244,244,241,.10);display:none}
+#noteNode.open{display:block;animation:noteIn .35s cubic-bezier(.22,1,.36,1)}
+@keyframes noteIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+#noteHead{position:relative;z-index:2;margin:0 -14px;padding:12px 84px 9px 14px;display:flex;gap:10px;align-items:center;
+ background:rgba(8,8,10,.94);border-bottom:1px solid rgba(244,244,241,.16);
  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 #noteHead:active{cursor:grabbing}
-#notePanel .from{font-family:var(--mono);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
-#notePanel h2{margin:5px 0 0;font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.15}
-#notePanel .hint{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink2)}
+#noteDot{flex:none;width:17px;height:17px;border-radius:50%;background:#F7F7F2;
+ box-shadow:0 0 0 5px rgba(244,244,241,.16),0 0 22px rgba(244,244,241,.75)}
+#noteNode .from{font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
+#noteEstado{margin-top:2px;font-size:11.5px;color:var(--gold2)}
 #noteMin,#noteClose{position:absolute;top:8px;width:38px;height:38px;border-radius:50%;color:var(--muted);font-size:18px;line-height:1}
 #noteMin{right:48px}#noteClose{right:8px;font-size:17px}
 #noteMin:hover,#noteClose:hover{color:var(--ink)}
-#notePanel.min #noteBody{display:none}
-#noteBody{padding-top:12px}
-.noteLab{display:block;margin:12px 0 6px;font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
-.noteLab:first-child{margin-top:0}
-#noteTitle,#noteText{width:100%;box-sizing:border-box;border:1px solid rgba(217,220,227,.22);border-radius:11px;
- background:rgba(255,255,255,.035);color:var(--ink);font:inherit;font-size:14px;line-height:1.45;padding:10px 11px;outline:none}
-#noteTitle:focus,#noteText:focus{border-color:rgba(217,180,92,.7);box-shadow:0 0 0 2px rgba(217,180,92,.14)}
-#noteText{min-height:104px;resize:vertical}
-#noteDests{display:flex;flex-wrap:wrap;gap:7px}
-.noteDest{min-height:36px;padding:8px 11px;border:1px solid rgba(217,220,227,.22);border-radius:999px;
- font-size:12px;color:var(--ink);background:rgba(255,255,255,.03)}
-.noteDest:hover{border-color:rgba(217,180,92,.65);color:var(--gold2)}
-.noteDest.on{border-color:rgba(217,180,92,.85);color:#0A0A0C;background:var(--gold2);font-weight:600}
-#notePreview{margin-top:11px;padding:10px 11px;border:1px solid rgba(217,180,92,.22);border-radius:11px;
- background:rgba(217,180,92,.06);font-size:12.5px;line-height:1.5;color:var(--ink2)}
-#notePreview b{color:var(--gold2);font-weight:600}
-#noteSave{width:100%;min-height:46px;margin-top:12px;border:1px solid rgba(217,180,92,.65);border-radius:999px;
- color:#0A0A0C;background:var(--gold2);font:inherit;font-size:14px;font-weight:700}
+#noteNode.min #noteBody{display:none}
+#noteBody{padding-top:11px}
+#noteText{width:100%;box-sizing:border-box;border:1px solid rgba(217,220,227,.22);border-radius:11px;
+ background:rgba(255,255,255,.035);color:var(--ink);font:inherit;font-size:14px;line-height:1.45;padding:10px 11px;outline:none;min-height:96px;resize:vertical}
+#noteText:focus{border-color:rgba(244,244,241,.7);box-shadow:0 0 0 2px rgba(244,244,241,.13)}
+#noteConns{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#noteConns:empty{display:none}
+.noteConn{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;padding:5px 9px;border-radius:999px;
+ border:1px solid rgba(217,180,92,.65);color:var(--gold2);background:rgba(217,180,92,.08)}
+.noteConn.pendente{border-style:dashed;color:var(--ink2)}
+#noteHint{margin-top:9px;font-size:12px;line-height:1.45;color:var(--ink2)}
+#noteHint b{color:var(--gold2);font-weight:600}
+#noteActions{display:flex;gap:8px;margin-top:11px;align-items:stretch}
+#noteSave{flex:1;min-height:46px;border:1px solid rgba(217,180,92,.65);border-radius:999px;
+ color:#0A0A0C;background:var(--gold2);font:inherit;font-size:13.5px;font-weight:700;padding:0 10px}
 #noteSave:disabled{opacity:.55}
-#noteStatus{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
+#noteWire{flex:none;display:flex;align-items:center;gap:7px;min-height:46px;padding:0 13px;border-radius:999px;
+ border:1px dashed rgba(217,180,92,.8);color:var(--gold2);background:rgba(217,180,92,.07);
+ font-size:12.5px;font-weight:600;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#noteWire:active{cursor:grabbing;background:rgba(217,180,92,.18)}
+#noteWire .ponta{flex:none;width:11px;height:11px;border-radius:50%;background:var(--gold2);
+ box-shadow:0 0 12px rgba(217,180,92,.9)}
+#noteStatus{margin-top:9px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
 #noteStatus.ok{color:var(--gold2)}#noteStatus.erro{color:#FF9B8A}
-#noteList{display:flex;flex-direction:column;gap:8px}
+#noteListBtn{margin-top:10px;padding:6px 2px;font-family:var(--mono);font-size:9px;letter-spacing:.16em;
+ text-transform:uppercase;color:var(--muted)}
+#noteListBtn:hover{color:var(--gold2)}
+#noteList{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .noteItem{display:flex;gap:8px;align-items:stretch}
 .noteOpen{flex:1;text-align:left;border:1px solid rgba(217,220,227,.18);border-radius:11px;
  background:rgba(255,255,255,.03);color:var(--ink);padding:9px 11px;font:inherit}
@@ -173,15 +183,17 @@ body.inside #backBtn,body.exiting #backBtn{display:block;animation:backIn .5s ea
 .noteArchive{flex:none;border:1px solid rgba(217,220,227,.18);border-radius:11px;color:var(--muted);
  background:transparent;padding:0 10px;font:inherit;font-size:11.5px}
 .noteArchive:hover{color:var(--ink);border-color:rgba(217,180,92,.6)}
+#deptReset{position:absolute;z-index:21;left:18px;bottom:calc(86px + var(--safe-b));min-height:40px;padding:0 14px;
+ border:1px solid rgba(217,180,92,.35);border-radius:999px;font-family:var(--mono);font-size:10px;
+ letter-spacing:.1em;text-transform:uppercase;color:var(--gold2);background:rgba(5,5,6,.55);backdrop-filter:blur(6px)}
+#deptReset:hover{border-color:rgba(217,180,92,.7)}
 @media(max-width:700px){
- #notePanel{width:calc(100vw - 20px);max-height:min(78dvh,640px);padding:0 13px 12px}
- #noteHead{margin:0 -13px;padding-left:13px}
- #notePanel h2{font-size:17px}
+ #noteNode{width:calc(100vw - 20px);max-height:min(80dvh,640px);padding:0 12px 12px}
+ #noteHead{margin:0 -12px;padding-left:12px}
  #noteBtn{right:14px}
+ #deptReset{left:14px}
 }
 
-#centerBtn{position:absolute;z-index:21;left:18px;bottom:calc(86px + var(--safe-b));width:46px;height:46px;border:1px solid rgba(217,180,92,.35);border-radius:50%;font-size:19px;color:var(--gold2);background:rgba(5,5,6,.55);backdrop-filter:blur(6px);display:none}
-body.displaced #centerBtn{display:block;animation:backIn .35s ease}
 #stage.grabbing{cursor:grabbing!important}
 @keyframes backIn{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){
@@ -214,7 +226,6 @@ body.displaced #centerBtn{display:block;animation:backIn .35s ease}
   <div class="sub" id="headSub"></div>
  </div>
  <button id="backBtn" type="button">← Cérebro</button>
- <button id="centerBtn" type="button" aria-label="Enquadrar o foco atual" title="Enquadrar foco">◎</button>
  <div id="info" role="status" aria-live="polite">
   <button id="infoMin" type="button" aria-label="Minimizar painel" style="position:absolute;right:48px;top:8px;width:38px;height:38px;border-radius:50%;color:var(--muted);font-size:18px">—</button><button id="infoClose" type="button" aria-label="Fechar">×</button>
   <div class="from" id="infoFrom"></div>
@@ -224,27 +235,27 @@ body.displaced #centerBtn{display:block;animation:backIn .35s ease}
   <div class="links" id="infoLinks"></div>
  </div>
 
- <button id="noteBtn" type="button" aria-label="Anotar no cérebro" title="Anotar e conectar a um departamento">✎</button>
- <section id="notePanel" aria-label="Anotação conectada a departamento">
+ <button id="noteBtn" type="button" aria-label="Criar anotação no cérebro" title="Criar anotação e conectar pelo filamento">✎</button>
+ <button id="deptReset" type="button" hidden title="Voltar os departamentos à organização padrão">↺ organização padrão</button>
+ <svg id="noteWires" aria-hidden="true"></svg>
+ <section id="noteNode" aria-label="Anotação no cérebro">
   <div id="noteHead">
-   <button id="noteMin" type="button" aria-label="Minimizar anotações">—</button>
-   <button id="noteClose" type="button" aria-label="Fechar anotações">×</button>
-   <div class="from">Segundo Cérebro › anotação</div>
-   <h2>Anotar e conectar</h2>
-   <p class="hint">Escreve livre. A informação entra nova no departamento escolhido e fica aguardando absorção pelos agentes.</p>
+   <span id="noteDot" aria-hidden="true"></span>
+   <div><div class="from">Tua anotação · conhecimento novo</div><div id="noteEstado">ainda não salva</div></div>
+   <button id="noteMin" type="button" aria-label="Minimizar anotação">—</button>
+   <button id="noteClose" type="button" aria-label="Fechar anotação">×</button>
   </div>
   <div id="noteBody">
-   <label class="noteLab" for="noteTitle">Título (opcional)</label>
-   <input id="noteTitle" maxlength="120" autocomplete="off" placeholder="Ex.: ideia para testar no atendimento">
-   <label class="noteLab" for="noteText">Anotação</label>
-   <textarea id="noteText" maxlength="4000" placeholder="O que o departamento precisa saber, testar ou acrescentar no desenvolvimento dele?"></textarea>
-   <div class="noteLab">Conectar a</div>
-   <div id="noteDests" aria-label="Departamentos de destino"></div>
-   <div id="notePreview" role="status"></div>
-   <button id="noteSave" type="button">Salvar no cérebro</button>
+   <textarea id="noteText" maxlength="4000" placeholder="Escreve aqui a informação nova que o departamento precisa saber, testar ou acrescentar no desenvolvimento dele…"></textarea>
+   <div id="noteConns" aria-label="Departamentos conectados pelo filamento"></div>
+   <div id="noteHint">Digita, salva no cérebro e depois <b>pega o filamento dourado e arrasta até o departamento</b>. Solta em cima dele pra conectar. Dá pra puxar outro filamento pra outro departamento.</div>
+   <div id="noteActions">
+    <button id="noteSave" type="button">Salvar no cérebro</button>
+    <div id="noteWire" role="button" tabindex="0" aria-label="Pegar o filamento e arrastar até um departamento" title="Pega e arrasta até o departamento"><span class="ponta"></span>puxar filamento</div>
+   </div>
    <div id="noteStatus" role="status" aria-live="polite"></div>
-   <div class="noteLab">Suas últimas anotações</div>
-   <div id="noteList"></div>
+   <button id="noteListBtn" type="button" aria-expanded="false">últimas anotações</button>
+   <div id="noteList" hidden></div>
   </div>
  </section>
  <div id="cycle" role="status" aria-label="Conversão acontecendo agora"></div>
@@ -504,7 +515,7 @@ var keysDown=new Set(),spaceDown=false;
    grab = entidade/pontinho pegado (offset de tela dx,dy + física);
    focused = última entidade focada (pinça nela expande o detalhe). */
 var grab=null,focused=null,detailExpanded=false,lastTap=null,traceRecenter=false;
-window.__cerebro={versao:'anotacoes-28-12-1702+globo-livre-28-12-1651',get immerse(){return immerse},
+window.__cerebro={versao:'anotacoes-filamento+enquadra-centro+dept-realocavel-28-12-2016+globo-livre-28-12-1651',get immerse(){return immerse},
  get immerseTarget(){return immerseTarget},
  get diveRaw(){return diveRaw},get focus(){return focus},
  get yaw(){return yaw},get pitch(){return pitch},
@@ -534,8 +545,14 @@ window.__cerebro={versao:'anotacoes-28-12-1702+globo-livre-28-12-1651',get immer
  get deptPos(){return lastDeptPos.map(function(p){
   return{x:Math.round(p.x),y:Math.round(p.y)}})},
  get deptZ(){return lastDeptPos.map(function(p){return +(p.z||0).toFixed(3)})},
- get anotacaoAberta(){return !!($('notePanel')&&$('notePanel').classList.contains('open'))},
- get anotacaoDestinos(){return Array.from(noteDestSel)},
+ get anotacaoAberta(){return !!($('noteNode')&&$('noteNode').classList.contains('open'))},
+ get anotacaoDestinos(){return Array.from(new Set([].concat(Array.from(noteConectados),Array.from(notePendentes))))},
+ get anotacaoNo(){return{grupo:noteGrupo,conectados:Array.from(noteConectados),
+  pendentes:Array.from(notePendentes),editada:noteEditada,
+  filamento:!!noteWireDrag,alvo:noteWireDrag?noteWireDrag.alvo:-1}},
+ get deptRealocados(){return Object.keys(DEPT_REALOC).map(Number)},
+ get deptPosRealocados(){return JSON.parse(JSON.stringify(DEPT_REALOC))},
+ get centroEnquadrado(){return Math.hypot(navTX,navTY)<8&&Math.hypot(innerNavTX,innerNavTY)<8},
  get anotacoesUltimas(){return noteUltimas.map(function(a){return{grupo:a.grupo,titulo:a.titulo,estado:a.estado,destinos:a.destinos.map(function(d){return d.destino})}})}};
 var lastDeptPos=[],lastEntPos=[],entStagger=[],lastCorePos=null;
 /* pontinho selecionado: {scope:'out'|'in',id} — nenhum é só enfeite */
@@ -584,9 +601,39 @@ function deptAngle(i){return -Math.PI/2+(i/DEPTS.length)*Math.PI*2}
    ondulada (latitude alterna frente/fundo a cada 3) — girar o globo em
    qualquer direção traz quem estava do lado/atrás pra frente sem o anel
    plano virar coluna de perfil nem dobrar torto. Ordem do ciclo mantida. */
-function deptPos3D(i){
+function deptPosBase(i){
  var a=deptAngle(i),lat=-0.48*Math.sin(2*a),r=0.94;
  return [Math.cos(lat)*Math.cos(a)*r,Math.cos(lat)*Math.sin(a)*r,Math.sin(lat)*r];}
+/* DEPARTAMENTO REALOCÁVEL (João 28/12 20:20: "se eu tiver a opção de
+   colocar onde eu quiser cada departamento fica até melhor... realocado"):
+   segurar e arrastar o departamento muda a posição dele no globo e ele
+   fica ali. Persistência nesta rodada: neste aparelho (localStorage),
+   declarado na tela — não finge sincronização com a conta. */
+var DEPT_REALOC={};
+try{var _dr=JSON.parse(localStorage.getItem('cerebro-dept-pos-v1')||'{}');
+ if(_dr&&typeof _dr==='object')DEPT_REALOC=_dr}catch(e){}
+function deptPos3D(i){
+ var o=DEPT_REALOC[i];
+ if(o&&o.length===3&&o.every(isFinite))return o.slice();
+ return deptPosBase(i);}
+function deptRealocSalvar(){
+ try{localStorage.setItem('cerebro-dept-pos-v1',JSON.stringify(DEPT_REALOC))}catch(e){}
+ var b=$('deptReset');if(b)b.hidden=!Object.keys(DEPT_REALOC).length;
+}
+function deptRealocar(i,dx,dy){
+ /* dx,dy de tela -> delta 3D no plano da câmera (inversa da rotação),
+    raio limitado pra departamento nunca sumir da esfera */
+ var p=lastDeptPos[i],esc=ringR()*Math.max(0.35,(p&&p.scale)||1);
+ var rcos=Math.cos(roll),rsin=Math.sin(roll);
+ var vx=(dx*rcos+dy*rsin)/esc,vy=(-dx*rsin+dy*rcos)/esc;
+ var d3=[ROT[0]*vx+ROT[3]*vy,ROT[1]*vx+ROT[4]*vy,ROT[2]*vx+ROT[5]*vy];
+ var atual=deptPos3D(i);
+ var novo=[atual[0]+d3[0],atual[1]+d3[1],atual[2]+d3[2]];
+ var raio=Math.hypot(novo[0],novo[1],novo[2])||1;
+ var alvo=clamp(raio,0.52,1.22);
+ DEPT_REALOC[i]=novo.map(function(v){return +(v/raio*alvo).toFixed(4)});
+ deptRealocSalvar();
+}
 function linkNearest(ids,per,maxDist,w,dept,onlyId,onlyPer,store,pool){
  var seen={};
  store.forEach(function(l){seen[l.a+'_'+l.b]=1;seen[l.b+'_'+l.a]=1});
@@ -677,7 +724,7 @@ DEPTS.forEach(function(d,i){
  for(j=0;j<11;j++){
   var t=0.16+(j/10)*0.68;
   var bend=0.20*Math.sin(Math.PI*t);
-  var nid=addNeuron('branch',i,0,0,0,
+  var nid=addNeuron('branch',i,bx,by,bz,
    bx*t+px*bend+(rand()-0.5)*0.012,
    by*t+py*bend+(rand()-0.5)*0.012,
    bz*t+0.055*Math.sin(Math.PI*t+i)+(rand()-0.5)*0.012,
@@ -948,7 +995,12 @@ function draw(now){
   var n=NEURONS[i],wx,wy,wz;
   var drift=reduced?0:Math.sin(now*0.00035+n.phase)*0.004;
   if(n.kind==='bg'){wx=n.ox*breathe;wy=n.oy*breathe;wz=n.oz*breathe}
-  else if(n.kind==='branch'){wx=n.ox;wy=n.oy+drift;wz=n.oz}
+  else if(n.kind==='branch'){
+   var dpB=deptPos3D(n.dept),dbx=dpB[0]-n.bx,dby=dpB[1]-n.by,dbz=dpB[2]-n.bz;
+   var fB=clamp(Math.hypot(n.ox,n.oy,n.oz)/0.94,0,1)*0.92;
+   wx=n.ox+dbx*fB;wy=n.oy+drift+dby*fB;wz=n.oz+dbz*fB}
+  else if(n.dept>=0){var dpN=deptPos3D(n.dept);
+   wx=dpN[0]+n.ox*k;wy=dpN[1]+n.oy*k+drift;wz=dpN[2]+n.oz*k}
   else{wx=n.bx+n.ox*k;wy=n.by+n.oy*k+drift;wz=n.bz+n.oz*k}
   project(wx,wy,wz,PROJ[i]);
  }
@@ -1877,7 +1929,7 @@ function grabInfo(){
    ['Fazendo agora',fl.out.length?('Mandando pra '+fl.out[0].para+': '+fl.out[0].txt+'.'):'Recebendo das outras ramificações.'],
    ['Entrega',fl.out.length?(fl.out[0].para+' › '+DEPTS[fl.out[0].t].ents[fl.out[0].te][0]+'.'):'Volta pro Ultron.']];
   showInfo('Ramificação · na mão',dd.nome,
-   dd.sub+' Fazendo agora: '+steps[1][1],
+   dd.sub+' Fazendo agora: '+steps[1][1]+' Arrasta ele pra onde tu quiser: soltar realoca o departamento e ele fica ali (guardado neste aparelho).',
    deptChips(g.dept,'Entrar em '+dd.nome),steps);
   return;
  }
@@ -1920,6 +1972,13 @@ function startGrab(target,x,y){
 }
 function releaseGrab(){
  if(!grab||grab.state!=='held')return;
+ if(grab.kind==='dept'&&Math.hypot(grab.dx,grab.dy)>8){
+  /* realocado: fica onde o João colocou (neste aparelho), sem mola */
+  deptRealocar(grab.dept,grab.dx,grab.dy);
+  var it=$('infoText');
+  if(it)it.textContent+=' Ficou onde tu colocou, guardado neste aparelho. O botão ↺ organização padrão volta tudo.';
+  grab=null;return;
+ }
  var fromEl=$('infoFrom');
  if(fromEl)fromEl.textContent=fromEl.textContent.replace(/\s*·\s*na mão\s*$/,'');
  if(reduced){grab=null;return}
@@ -2283,16 +2342,20 @@ function centerView(){ /* ◎ enquadra o foco; já enquadrado, volta ao todo */
  innerYawT=Math.round(innerYawT/(Math.PI*2))*Math.PI*2;innerPitchT=0.38;
  if(diveTarget===0){immerseTarget=0;zoomForaT=1}
 }
-$('centerBtn').addEventListener('click',centerView);
 $('backBtn').addEventListener('click',function(){
  if(diveTarget===0&&immerseTarget>0.02)exitImmerse();else exitDept()});
 
 
-/* ===== aba móvel de anotações (João 28/12 17:02) =====
-   Salva de verdade em POST /pro-labore/cerebro/anotacoes (só dono):
-   ficha branca RECEBIDA ligada ao(s) departamento(s), aguardando
-   absorção. Erro não apaga o texto digitado. */
-var noteDestSel=new Set(['N1']),noteUltimas=[],notePosicionado=false,noteSalvando=false;
+/* ===== anotação-nó + filamento (João 28/12 20:16) =====
+   "eu queria construir a anotação, um botãozinho de salvar no cérebro,
+   e pegar o filamento e conectar até onde eu quero" — a anotação nasce
+   como pontinho branco dele no espaço, ele digita nela, salva, e puxa
+   o filamento com a mão até o departamento. Soltar em cima conecta de
+   verdade (ficha branca RECEBIDA por destino, aguardando absorção);
+   soltar no vazio cancela sem perder nada. Sem caixinhas. */
+var noteUltimas=[],notePosicionado=false,noteSalvando=false;
+var noteGrupo=null,noteConectados=new Set(),notePendentes=new Set();
+var noteTextoSalvo='',noteEditada=false,noteWireDrag=null;
 function noteDestNome(dest){
  if(dest==='N1')return 'Segundo Cérebro';
  var i=parseInt(dest,10)-1;
@@ -2302,29 +2365,24 @@ function noteToken(){try{return localStorage.getItem('pro_labore_token')}catch(e
 function noteStatus(txt,classe){
  var el=$('noteStatus');el.textContent=txt||'';el.className=classe||'';
 }
-function notePreview(){
- var ds=Array.from(noteDestSel);
- var el=$('notePreview');
- if(!ds.length){el.innerHTML='Escolhe <b>pelo menos um departamento</b> para conectar a anotação.';return}
- el.innerHTML='Vai entrar como <b>informação nova</b> em <b>'+
-  esc(ds.map(noteDestNome).join(' + '))+'</b>, estado <b>aguardando absorção</b>. '+
-  'Os agentes leem na fila do departamento; vira verdade por consenso com prova ou pelo teu OK.';
+function noteEstadoTxt(){
+ var el=$('noteEstado');
+ if(noteEditada){el.textContent='editada — salvar cria uma nova anotação';return}
+ if(!noteGrupo){el.textContent=notePendentes.size?'filamento preso — falta salvar':'ainda não salva';return}
+ var ds=Array.from(noteConectados).filter(function(d){return d!=='N1'});
+ el.textContent=ds.length?('conectada a '+ds.map(noteDestNome).join(' + ')+' · aguardando absorção')
+  :'salva no cérebro · aguardando absorção';
 }
-function noteBuildDests(){
- var box=$('noteDests');box.innerHTML='';
- var todos=DEPTS.map(function(d,i){return{dest:String(i+1).padStart(2,'0'),label:String(i+1).padStart(2,'0')+' '+d.nome}});
- todos.push({dest:'N1',label:'Cérebro geral'});
- todos.forEach(function(o){
-  var b=document.createElement('button');
-  b.type='button';b.className='noteDest'+(noteDestSel.has(o.dest)?' on':'');
-  b.dataset.dest=o.dest;b.textContent=o.label;
-  b.setAttribute('aria-pressed',noteDestSel.has(o.dest)?'true':'false');
-  b.addEventListener('click',function(){
-   if(noteDestSel.has(o.dest))noteDestSel.delete(o.dest);else noteDestSel.add(o.dest);
-   noteBuildDests();notePreview();
-  });
-  box.appendChild(b);
- });
+function noteRenderConns(){
+ var box=$('noteConns');box.innerHTML='';
+ noteConectados.forEach(function(d){
+  var s=document.createElement('span');s.className='noteConn';
+  s.textContent='⌁ '+noteDestNome(d);box.appendChild(s);});
+ notePendentes.forEach(function(d){
+  if(noteConectados.has(d))return;
+  var s=document.createElement('span');s.className='noteConn pendente';
+  s.textContent='⌁ '+noteDestNome(d)+' (falta registrar)';box.appendChild(s);});
+ noteEstadoTxt();
 }
 function noteData(iso){
  try{return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
@@ -2333,7 +2391,7 @@ function noteData(iso){
 function noteRenderList(){
  var box=$('noteList');box.innerHTML='';
  if(!noteUltimas.length){
-  var v=document.createElement('div');v.className='hint';
+  var v=document.createElement('div');v.style.cssText='font-size:12.5px;color:var(--ink2)';
   v.textContent='Nenhuma anotação ainda nesta conta.';
   box.appendChild(v);return;
  }
@@ -2346,12 +2404,13 @@ function noteRenderList(){
    (a.estadoNome||a.estado)+' · '+noteData(a.criadoEm);
   open.appendChild(t);open.appendChild(m);
   open.addEventListener('click',function(){
-   $('noteTitle').value=a.titulo||'';
+   noteGrupo=a.grupo;noteTextoSalvo=a.texto||'';noteEditada=false;
    $('noteText').value=a.texto||'';
-   noteDestSel=new Set(a.destinos.map(function(d){return d.destino}));
-   noteBuildDests();notePreview();
-   noteStatus('Anotação reaberta. Salvar de novo cria uma nova ficha ligada ao destino escolhido.','ok');
-   $('notePanel').scrollTop=0;
+   noteConectados=new Set(a.destinos.map(function(d){return d.destino}));
+   notePendentes=new Set();
+   noteRenderConns();
+   noteStatus('Anotação reaberta, com os filamentos dela. Puxa outro filamento pra conectar em mais um departamento.','ok');
+   $('noteNode').scrollTop=0;
   });
   row.appendChild(open);
   if(a.estado!=='ARQUIVADA'){
@@ -2385,51 +2444,97 @@ function noteLoad(){
  });
 }
 function notePlace(){
- var p=$('notePanel');
+ var p=$('noteNode');
  if(notePosicionado)return;
- var w=Math.min(460,window.innerWidth-28);
- var x=window.innerWidth<700?10:Math.max(14,window.innerWidth-w-22);
- var y=window.innerWidth<700?64:84;
+ var w=Math.min(340,window.innerWidth-24);
+ var x=window.innerWidth<700?10:clamp(window.innerWidth*0.60,14,window.innerWidth-w-14);
+ var y=window.innerWidth<700?64:clamp(window.innerHeight*0.30,60,window.innerHeight-320);
  p.style.left=x+'px';p.style.top=y+'px';notePosicionado=true;
 }
 function noteOpen(){
- var p=$('notePanel');
- if(focus>=0&&diveTarget===1&&!$('noteText').value.trim()){
-  noteDestSel=new Set([String(focus+1).padStart(2,'0')]);
- }
+ var p=$('noteNode');
  notePlace();p.classList.add('open');p.classList.remove('min');
  $('noteMin').textContent='—';
- noteBuildDests();notePreview();noteLoad();
+ noteRenderConns();noteLoad();noteDrawWires();
  setTimeout(function(){$('noteText').focus()},60);
 }
-function noteClose(){$('notePanel').classList.remove('open')}
+function noteClose(){$('noteNode').classList.remove('open');noteClearAlvo();noteDrawWires()}
 $('noteBtn').addEventListener('click',function(){
- if($('notePanel').classList.contains('open'))noteClose();else noteOpen();
+ if($('noteNode').classList.contains('open'))noteClose();else noteOpen();
 });
 $('noteClose').addEventListener('click',noteClose);
 $('noteMin').addEventListener('click',function(){
- var p=$('notePanel'),min=p.classList.toggle('min');
+ var p=$('noteNode'),min=p.classList.toggle('min');
  $('noteMin').textContent=min?'+':'—';
- $('noteMin').setAttribute('aria-label',min?'Expandir anotações':'Minimizar anotações');
+ $('noteMin').setAttribute('aria-label',min?'Expandir anotação':'Minimizar anotação');
+ noteDrawWires();
 });
+$('noteListBtn').addEventListener('click',function(){
+ var l=$('noteList'),abrir=l.hidden;
+ l.hidden=!abrir;
+ $('noteListBtn').setAttribute('aria-expanded',abrir?'true':'false');
+ if(abrir)noteLoad();
+});
+$('noteText').addEventListener('input',function(){
+ if(noteGrupo&&$('noteText').value.trim()!==noteTextoSalvo&&!noteEditada){
+  noteEditada=true;
+  notePendentes=new Set(Array.from(noteConectados).filter(function(d){return d!=='N1'}));
+  noteConectados=new Set();
+  noteRenderConns();noteDrawWires();
+ }
+});
+function noteAplicarResposta(a){
+ noteGrupo=a.grupo;noteTextoSalvo=a.texto||$('noteText').value.trim();noteEditada=false;
+ noteConectados=new Set(a.destinos.map(function(d){return d.destino}));
+ notePendentes=new Set(Array.from(notePendentes).filter(function(d){return !noteConectados.has(d)}));
+ noteUltimas=[a].concat(noteUltimas.filter(function(x){return x.grupo!==a.grupo}));
+ noteRenderList();noteRenderConns();noteDrawWires();
+}
 $('noteSave').addEventListener('click',function(){
  if(noteSalvando)return;
- var titulo=$('noteTitle').value.trim(),texto=$('noteText').value.trim();
- var destinos=Array.from(noteDestSel);
+ var texto=$('noteText').value.trim();
  if(texto.length<8){noteStatus('Escreve a anotação com pelo menos 8 caracteres.','erro');$('noteText').focus();return}
- if(!destinos.length){noteStatus('Escolhe pelo menos um departamento para conectar.','erro');return}
+ /* já salva e sem filamento novo: nada a registrar */
+ if(noteGrupo&&!noteEditada&&!notePendentes.size){
+  noteStatus('Já está salva no cérebro, aguardando absorção. Pega o filamento e arrasta até um departamento pra conectar.','ok');
+  return;
+ }
+ /* já salva, só filamentos novos pendentes: registra cada conexão */
+ if(noteGrupo&&!noteEditada&&notePendentes.size){
+  noteSalvando=true;$('noteSave').disabled=true;
+  var fila=Array.from(notePendentes);
+  var passo=function(){
+   if(!fila.length){
+    noteSalvando=false;$('noteSave').disabled=false;
+    noteStatus('Conectou. A anotação entra como informação nova no departamento, aguardando absorção pelos agentes.','ok');
+    noteLoad();return;
+   }
+   var dest=fila.shift();
+   noteFetch('/cerebro/anotacoes/'+encodeURIComponent(noteGrupo)+'/conectar',
+    {method:'POST',body:JSON.stringify({destino:dest})})
+   .then(function(a){noteAplicarResposta(a);passo()})
+   .catch(function(e){
+    noteSalvando=false;$('noteSave').disabled=false;
+    noteStatus((e.message||'Não conectou.')+' O filamento continua preso aqui pra tentar de novo.','erro');
+    noteRenderConns();noteDrawWires();
+   });
+  };
+  passo();return;
+ }
+ var destinos=Array.from(new Set([].concat(Array.from(noteConectados),Array.from(notePendentes))));
+ if(!destinos.length)destinos=['N1'];
  noteSalvando=true;$('noteSave').disabled=true;$('noteSave').textContent='Salvando…';
  noteStatus('Salvando no cérebro…','');
- noteFetch('/cerebro/anotacoes',{method:'POST',body:JSON.stringify({titulo:titulo,texto:texto,destinos:destinos})})
+ noteFetch('/cerebro/anotacoes',{method:'POST',body:JSON.stringify({titulo:'',texto:texto,destinos:destinos})})
  .then(function(a){
-  noteUltimas=[a].concat(noteUltimas.filter(function(x){return x.grupo!==a.grupo}));
-  noteRenderList();
-  $('noteTitle').value='';$('noteText').value='';
-  noteStatus('Salvou em '+a.destinos.map(function(d){return d.nome}).join(' + ')+
-   ' · '+(a.estadoNome||a.estado)+'. '+a.proximoPasso,'ok');
+  noteAplicarResposta(a);
+  var ds=a.destinos.filter(function(d){return d.destino!=='N1'});
+  noteStatus(ds.length
+   ?'Salvou e conectou em '+ds.map(function(d){return d.nome}).join(' + ')+' · '+(a.estadoNome||a.estado)+'. '+a.proximoPasso
+   :'Salvou no cérebro · '+(a.estadoNome||a.estado)+'. Agora pega o filamento e arrasta até o departamento.','ok');
   return noteLoad();
  }).catch(function(e){
-  noteStatus(e.message||'Não salvou. Teu texto continua aqui para tentar de novo.','erro');
+  noteStatus(e.message||'Não salvou. Teu texto e teus filamentos continuam aqui para tentar de novo.','erro');
  }).then(function(){
   noteSalvando=false;$('noteSave').disabled=false;$('noteSave').textContent='Salvar no cérebro';
  });
@@ -2437,12 +2542,15 @@ $('noteSave').addEventListener('click',function(){
 function noteArchive(grupo){
  noteStatus('Arquivando…','');
  noteFetch('/cerebro/anotacoes/'+encodeURIComponent(grupo)+'/arquivar',{method:'POST',body:'{}'})
- .then(function(){noteStatus('Anotação arquivada. O histórico continua guardado.','ok');return noteLoad()})
+ .then(function(){
+  if(noteGrupo===grupo){noteGrupo=null;noteConectados=new Set();notePendentes=new Set();
+   noteTextoSalvo='';noteEditada=false;noteRenderConns();noteDrawWires()}
+  noteStatus('Anotação arquivada. O histórico continua guardado.','ok');return noteLoad()})
  .catch(function(e){noteStatus(e.message||'Não arquivou.','erro')});
 }
-/* arrastar a aba pela cabeça, sem arrastar o cérebro atrás */
+/* arrastar o nó pela cabeça, sem arrastar o cérebro atrás */
 (function(){
- var head=$('noteHead'),panel=$('notePanel'),dragNote=null;
+ var head=$('noteHead'),panel=$('noteNode'),dragNote=null;
  head.addEventListener('pointerdown',function(e){
   if(e.target.closest('button'))return;
   var r=panel.getBoundingClientRect();
@@ -2456,13 +2564,131 @@ function noteArchive(grupo){
   var x=clamp(e.clientX-dragNote.dx,6,Math.max(6,window.innerWidth-r.width-6));
   var y=clamp(e.clientY-dragNote.dy,6,Math.max(6,window.innerHeight-54));
   panel.style.left=x+'px';panel.style.top=y+'px';notePosicionado=true;
+  noteDrawWires();
   e.preventDefault();e.stopPropagation();
  });
  function end(e){if(dragNote&&e.pointerId===dragNote.id)dragNote=null}
  head.addEventListener('pointerup',end);
  head.addEventListener('pointercancel',end);
 })();
-noteBuildDests();notePreview();noteRenderList();
+/* ===== o filamento na mão: pegar, arrastar, soltar no departamento ===== */
+function noteOrigem(){
+ var el=$('noteWire'),r=el.getBoundingClientRect();
+ if(r.width)return{x:r.left+12,y:r.top+r.height/2};
+ var d=$('noteDot').getBoundingClientRect();
+ return{x:d.left+d.width/2,y:d.top+d.height/2};
+}
+function noteAlvoEm(x,y){
+ if(diveTarget!==0)return -1;
+ var raio=window.innerWidth<700?86:112,best=-1,bestD=raio;
+ lastDeptPos.forEach(function(p,i){
+  var d=Math.hypot(p.x-x,p.y-y);
+  if(d<bestD){bestD=d;best=i}
+ });
+ return best;
+}
+function noteClearAlvo(){
+ labelRecs.forEach(function(rec){if(rec.el)rec.el.classList.remove('alvo')});
+}
+function notePathD(a,b){
+ var mx=(a.x+b.x)/2,my=(a.y+b.y)/2-Math.min(70,Math.hypot(b.x-a.x,b.y-a.y)*0.18);
+ return 'M'+a.x.toFixed(1)+' '+a.y.toFixed(1)+' Q'+mx.toFixed(1)+' '+my.toFixed(1)+' '+b.x.toFixed(1)+' '+b.y.toFixed(1);
+}
+function noteDrawWires(){
+ var svg=$('noteWires');if(!svg)return;
+ var aberto=$('noteNode').classList.contains('open');
+ if(!aberto&&!noteWireDrag){svg.innerHTML='';return}
+ var o=noteOrigem(),html='';
+ function fio(destino,classe){
+  var p=destino==='N1'?center():lastDeptPos[parseInt(destino,10)-1];
+  if(!p)return;
+  var cor=classe==='pendente'?'rgba(238,217,160,.75)':'rgba(217,180,92,.92)';
+  var dash=classe==='pendente'?' stroke-dasharray="5 6"':'';
+  html+='<path d="'+notePathD(o,p)+'" fill="none" stroke="'+cor+'" stroke-width="1.8"'+dash+'/>';
+  html+='<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="4" fill="rgba(255,246,220,.95)"/>';
+ }
+ noteConectados.forEach(function(d){if(d!=='N1')fio(d,'ok')});
+ notePendentes.forEach(function(d){if(!noteConectados.has(d))fio(d,'pendente')});
+ if(noteWireDrag){
+  var alvo=noteWireDrag.alvo>=0?lastDeptPos[noteWireDrag.alvo]:{x:noteWireDrag.x,y:noteWireDrag.y};
+  html+='<path d="'+notePathD(o,alvo)+'" fill="none" stroke="rgba(255,240,200,.95)" stroke-width="2.2"/>';
+  html+='<circle cx="'+alvo.x.toFixed(1)+'" cy="'+alvo.y.toFixed(1)+'" r="'+(noteWireDrag.alvo>=0?16:6)+
+   '" fill="none" stroke="rgba(255,240,200,.9)" stroke-width="1.6"/>';
+ }
+ svg.innerHTML=html;
+}
+function noteConectar(destino){
+ var nome=noteDestNome(destino);
+ if(noteConectados.has(destino)){
+  noteStatus('Já está conectada em '+nome+', aguardando absorção. Puxa outro filamento pra outro departamento se quiser.','ok');
+  return;
+ }
+ if(!noteGrupo||noteEditada){
+  notePendentes.add(destino);noteRenderConns();noteDrawWires();
+  noteStatus('Filamento preso em '+nome+'. Agora toca em Salvar no cérebro pra registrar a conexão.','ok');
+  return;
+ }
+ notePendentes.add(destino);noteRenderConns();noteDrawWires();
+ noteStatus('Conectando em '+nome+'…','');
+ noteFetch('/cerebro/anotacoes/'+encodeURIComponent(noteGrupo)+'/conectar',
+  {method:'POST',body:JSON.stringify({destino:destino})})
+ .then(function(a){
+  noteAplicarResposta(a);
+  noteStatus('Conectou em '+nome+' · '+(a.estadoNome||a.estado)+'. '+a.proximoPasso,'ok');
+  noteLoad();
+ }).catch(function(e){
+  noteStatus((e.message||'Não conectou.')+' O filamento continua preso em '+nome+' — toca em Salvar no cérebro pra tentar de novo.','erro');
+  noteRenderConns();noteDrawWires();
+ });
+}
+(function(){
+ var wire=$('noteWire');
+ wire.addEventListener('pointerdown',function(e){
+  e.preventDefault();e.stopPropagation();
+  try{wire.setPointerCapture(e.pointerId)}catch(_){}
+  noteWireDrag={id:e.pointerId,x:e.clientX,y:e.clientY,alvo:noteAlvoEm(e.clientX,e.clientY)};
+  if(diveTarget!==0)noteStatus('Volta pra fora do departamento pra puxar o filamento até outro departamento.','erro');
+  noteDrawWires();
+ });
+ wire.addEventListener('pointermove',function(e){
+  if(!noteWireDrag||e.pointerId!==noteWireDrag.id)return;
+  e.preventDefault();e.stopPropagation();
+  noteWireDrag.x=e.clientX;noteWireDrag.y=e.clientY;
+  noteWireDrag.alvo=noteAlvoEm(e.clientX,e.clientY);
+  noteClearAlvo();
+  if(noteWireDrag.alvo>=0){
+   var rec=labelRecs[noteWireDrag.alvo+1];
+   if(rec&&rec.el)rec.el.classList.add('alvo');
+  }
+  noteDrawWires();
+ });
+ function solta(e){
+  if(!noteWireDrag||e.pointerId!==noteWireDrag.id)return;
+  var alvo=noteAlvoEm(e.clientX,e.clientY);
+  noteWireDrag=null;noteClearAlvo();
+  e.preventDefault();e.stopPropagation();
+  if(alvo>=0)noteConectar(String(alvo+1).padStart(2,'0'));
+  else{
+   noteStatus('Soltou no vazio — nada se perdeu. Pega o filamento de novo e solta em cima do departamento.','');
+   noteDrawWires();
+  }
+ }
+ wire.addEventListener('pointerup',solta);
+ wire.addEventListener('pointercancel',function(e){
+  if(noteWireDrag&&e.pointerId===noteWireDrag.id){noteWireDrag=null;noteClearAlvo();noteDrawWires()}
+ });
+})();
+/* filamentos acompanham o globo girando / departamento realocado */
+(function(){
+ function tick(){if($('noteNode').classList.contains('open')||noteWireDrag)noteDrawWires();
+  requestAnimationFrame(tick)}
+ requestAnimationFrame(tick);
+})();
+noteRenderConns();noteRenderList();
+$('deptReset').addEventListener('click',function(){
+ DEPT_REALOC={};deptRealocSalvar();ripple(W/2,H*0.46);
+});
+deptRealocSalvar();
 
 /* ===== girar na mão, tocar pra entrar ===== */
 var drag=null,suppressClickUntil=0,holdTimer=null;
@@ -2520,11 +2746,15 @@ function setImmerseTarget(v){
  document.body.classList.toggle('immersed',immerseTarget>0.04);
 }
 $('stage').addEventListener('pointerdown',function(e){
- if(e.target.id==='backBtn'||e.target.id==='centerBtn'||e.target.id==='noteBtn')return;
+ if(e.target.id==='backBtn'||e.target.id==='noteBtn'||e.target.id==='deptReset')return;
  /* painel não é cérebro: sem captura aqui, senão o clique dos botões
     da aba (minimizar, destino, salvar) é roubado pelo palco */
- if(e.target.closest&&e.target.closest('#info,#notePanel'))return;
- try{$('stage').setPointerCapture(e.pointerId)}catch(_){}
+ if(e.target.closest&&e.target.closest('#info,#noteNode'))return;
+ /* rótulo de departamento/entidade: sem captura do palco, senão o
+    clique curto (mergulhar) é roubado; segurar/arrastar continua
+    subindo pro palco e realoca/pega igual */
+ if(!(e.target.closest&&e.target.closest('.blab,.elab')))
+  try{$('stage').setPointerCapture(e.pointerId)}catch(_){}
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pointers.size===2){
   var pts=[...pointers.values()];
@@ -2669,13 +2899,12 @@ $('stage').addEventListener('pointermove',function(e){
    var distG=Math.hypot(dx,dy)||1;
    globoVel={ax:-dy/distG,ay:dx/distG,
     vel:clamp(angG/Math.max(1,dtN)*16,-0.008,0.008)};
-   if(!soOlha){
-    var panG=panSuave(navTX,navTY,dx*0.22,dy*0.22,ancoraRaio());
-    navTX=panG[0];navTY=panG[1];
-    var ivxG=dx*0.22/dtN,ivyG=dy*0.22/dtN;
-    navVX=(navVX*ivxG<0?ivxG:navVX*0.35+ivxG*0.65);
-    navVY=(navVY*ivyG<0?ivyG:navVY*0.35+ivyG*0.65);
-   }else{navVX=0;navVY=0}
+   /* ENQUADRAMENTO AUTOMÁTICO (João 28/12 20:19: "já deixa fixo
+      enquadrado no centro da tela, porém sem limitar as movimentações"):
+      girar o globo não empurra mais o centro — o cérebro gira no lugar,
+      enquadrado, sem precisar do botão ◎ (removido). Andar/zoom continuam
+      livres durante o gesto; ao soltar, o foco volta sozinho pro centro. */
+   navVX=0;navVY=0;
    rollInertia=0;
    giroAcumulado+=Math.abs(angG);
    if(!giroAprendido&&giroAcumulado>0.25){giroAprendido=true;
@@ -2731,7 +2960,7 @@ function endPointer(e){
   focusAt(e.clientX,e.clientY,drag);drag=null;dragging=false;return;
  }
  if(drag&&!drag.moved&&e.clientX!==undefined){
-  if(e.target.closest&&e.target.closest('#info,#notePanel')){drag=null;dragging=false;return}
+  if(e.target.closest&&e.target.closest('#info,#noteNode')){drag=null;dragging=false;return}
   if(diveTarget===1){
    var dblIn=isDoubleTap(e.clientX,e.clientY);
    if(drag.elab){
@@ -2808,7 +3037,7 @@ function endireitaZoom(k){
  }
 }
 $('stage').addEventListener('wheel',function(e){
- if(e.target.closest&&e.target.closest('#notePanel,#info'))return;
+ if(e.target.closest&&e.target.closest('#noteNode,#info'))return;
  e.preventDefault();
  var d=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?400:1);
  var dxw=e.deltaX*(e.deltaMode===1?33:1);
@@ -3019,9 +3248,24 @@ function loop(now){
   innerNavTX-=innerNavTX*excesso2*(dragging?0.08:0.16);
   innerNavTY-=innerNavTY*excesso2*(dragging?0.08:0.16);
   innerNavVX*=0.9;innerNavVY*=0.9}
- document.body.classList.toggle('displaced',
-  Math.hypot(navTX,navTY)>60||Math.hypot(innerNavTX,innerNavTY)>60||
-  Math.abs(((rollT+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI)>0.08||innerZoomT>1.25||innerZoomT<0.8||zoomForaT>1.25);
+ /* enquadramento automático: sem mão no gesto, o foco assenta de volta
+    no centro da tela sozinho — fora rápido, dentro/departamento com
+    respiro maior pra andar sem briga. Ângulo e zoom não são tocados:
+    nenhuma movimentação fica limitada, só não exige resgate. */
+ if(!dragging&&!pinch&&!keysDown.size){
+  var ociosoMs=now-ultimoUso;
+  if(diveTarget===0&&immerseTarget<=0.35&&ociosoMs>350){
+   var kEnq=reduced?1:1-Math.exp(-Math.min(250,bruto)/420);
+   navTX+=(0-navTX)*kEnq;navTY+=(0-navTY)*kEnq;
+   if(Math.hypot(navTX,navTY)<0.6){navTX=0;navTY=0}
+  }else if(ociosoMs>1200){
+   var kEnq2=reduced?1:1-Math.exp(-Math.min(250,bruto)/520);
+   navTX+=(0-navTX)*kEnq2;navTY+=(0-navTY)*kEnq2;
+   innerNavTX+=(0-innerNavTX)*kEnq2;innerNavTY+=(0-innerNavTY)*kEnq2;
+   if(Math.hypot(navTX,navTY)<0.6){navTX=0;navTY=0}
+   if(Math.hypot(innerNavTX,innerNavTY)<0.6){innerNavTX=0;innerNavTY=0}
+  }
+ }
  stepGrab(bruto);
  try{draw(now)}catch(err){/* desenho nunca mata o loop: voltar sempre vive */}
  requestAnimationFrame(loop);
