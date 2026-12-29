@@ -78,6 +78,11 @@ function cartaDeAgente(a: FichaAgente): Carta {
 }
 
 const AGENTES_DE_PENSAMENTO: Carta[] = [
+  { chave: 'carta-agente-governanca', tipo: 'AGENTE', nome: 'Governança (travas e riscos)', nucleo: null, acima: 'carta-dep-governanca',
+    missao: 'Mostrar no mesmo dia qualquer trava violada (RLS, opt-out, faixa de autonomia) e cobrar a correção de quem é dono.',
+    visao: 'Nenhuma trava violada.',
+    valores: ['Lê e cobra; não liga nem desliga RLS, não muda autorização de contato e não reverte consenso.', 'Quem pediu para parar, para: envio depois do opt-out é violação, sempre.', 'Nunca vê telefone nem texto de mensagem: só contagens e nomes de tabela.', 'Executado pelo Ultron e pelo Claude pela rota de serviço de governança.'],
+    objetivo: 'Manter as travas sem violação.', medidoPor: 'Travas violadas (dicionário: travas_violadas)' },
   { chave: 'carta-agente-dados', tipo: 'AGENTE', nome: 'Dados (fonte única e previsão)', nucleo: '05', acima: 'carta-dep-dados',
     missao: 'Mostrar onde o número não bate entre telas e quanto a previsão do mês errou, e cobrar a correção na fonte.',
     visao: 'O mesmo número em todas as telas, e a previsão do mês confiável.',
@@ -161,7 +166,7 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
     missao: 'Vigiar o que pode dar errado: LGPD, opt-out, permissões, segurança dos dados e faixas de autonomia.',
     visao: 'Nenhuma trava violada.',
     valores: ['Quem pediu para parar, para.', 'Ação fora da faixa de autonomia não acontece.'],
-    objetivo: 'Manter as travas sem violação.', medidoPor: 'Travas violadas (ainda não medido): RLS, opt-out, faixa de autonomia' },
+    objetivo: 'Manter as travas sem violação.', medidoPor: 'Travas violadas nos últimos 30 dias: RLS, opt-out e faixa de autonomia (dicionário: travas_violadas)' },
 ]
 
 let memo: Carta[] | null = null

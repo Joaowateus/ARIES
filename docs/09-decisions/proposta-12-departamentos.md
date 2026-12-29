@@ -403,3 +403,34 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Agente novo**: `carta-agente-dados` (núcleo 05), acima de `carta-dep-dados`. Ele mede e cobra; não decide (isso é do 01) e não age no lugar de cada departamento.
 - **Carta do departamento**: `carta-dep-dados` é nova (não herdada), então foi completada: o `medidoPor` inclui o erro da previsão. A carta foi versionada.
 - **Estrutura**: a entidade sem fonte "Previsão do mês" vira "Previsões gravadas no mês". Entra "Testes diários de divergência (30 dias)".
+
+## 19. PR 12: Departamento 12 · Qualidade, Riscos e Governança (29/12)
+
+- **Indicador principal**: `travas_violadas` (QTD, menor é melhor), nos últimos 30 dias. É a proposta da seção 2: "travas violadas igual a zero". Soma três travas:
+  - **RLS**: tabelas do esquema public sem RLS ligado, lidas agora do catálogo do banco (`pg_class.relrowsecurity`).
+    - Vale para a plataforma toda, não só para a conta.
+    - O esperado em produção é 242 de 242 (a recontagem do Ultron está pendente).
+    - No banco local, só as migrações ligam o RLS (17 de 242), então o número local é alto. É a verdade do banco local.
+  - **Opt-out**: mensagens do disparo aceitas depois de o contato sair. Vale a situação do telefone no momento do envio, a mesma regra de `lib/disparo/autorizacao.ts`: a linha mais recente vale, BLOQUEADO vale para tudo e REVOGADO vale para marketing.
+  - **Faixa de autonomia**: conta como violação
+    - consenso aplicado sem os dois agentes de acordo;
+    - consenso aplicado fora do catálogo de consenso;
+    - reversão feita por agente sem o cálculo antes × depois.
+    - A lista das ações de consenso fica repetida em `metricas.ts` (`ACOES_DE_CONSENSO`) para evitar ciclo de importação; o teste confere que é igual à de `autonomiaAgentes.ts`.
+- **Governança** (`lib/cerebroGovernanca.ts`), só leitura. Mostra:
+  - o RLS (total, com e sem trava, os nomes das tabelas sem trava);
+  - o opt-out (contatos revogados e bloqueados, envios depois do opt-out, mensagens ainda agendadas para quem saiu);
+  - a autonomia (consensos em aberto, aplicados, revertidos e as violações por tipo).
+  - Próximos passos: primeiro o que está violado; depois o que pode virar violação (mensagem agendada para quem saiu).
+- **Privacidade**: não há valor em R$. Telefone e texto de mensagem nunca saem; só contagens e nomes de tabela. A leitura é igual para o dono e para o agente.
+  - Dono: `GET /pro-labore/cerebro/governanca`.
+  - Agente: `GET /pro-labore/fila-pensamento/servico/governanca/travas?usuarioId=`.
+- **Agente novo**: `carta-agente-governanca`, acima de `carta-dep-governanca`. Ele lê e cobra; não liga nem desliga RLS, não muda autorização de contato e não reverte consenso.
+- **Carta do departamento**: `carta-dep-governanca` é nova (não herdada), então foi completada: o `medidoPor` aponta para a métrica. A carta foi versionada.
+- **Estrutura**: o 12 passa a ser medido. A entidade sem fonte "Trava de RLS" vira "Tabelas sem RLS (plataforma)". Entra "Envios depois do opt-out (30 dias)".
+- **Sem migração.** Com este PR, os 12 departamentos estão de pé.
+- **Correção junto (achada nesta rodada, às 21h de Belém):**
+  - O 10 Tecnologia (`falhas_automacao`) cortava o dia em horário UTC. A falha das 21h às 24h de Belém caía no dia seguinte.
+  - Agora `falhas_automacao` e `travas_violadas` usam o dia da loja (`instantes()`, 00h–24h em Belém), como as outras métricas de horário.
+  - Teste novo em `test:tecnologia`: com o corte antigo ele falha; com o novo, passa.
+  - O teste do 09 Pessoas gravava a venda com o horário atual. Agora grava com a data de calendário, como o sistema faz (`Venda.data` é dia). Isso é só no teste; a métrica não mudou.

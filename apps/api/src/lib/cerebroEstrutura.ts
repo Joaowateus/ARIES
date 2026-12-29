@@ -14,7 +14,7 @@
  * não as duas; SOMBRA = nada real ainda, só a carta e o conhecimento.
  */
 import { prisma } from './prisma'
-import { calcular, FICHAS_PADRAO, hojeBrt, PREVISAO_DIA, ritmoDasPessoas, type Periodo } from './metricas'
+import { calcular, enviosAposOptOut, FICHAS_PADRAO, hojeBrt, PREVISAO_DIA, ritmoDasPessoas, travaRls, type Periodo } from './metricas'
 // Chave diária do teste de divergência entre telas (lib/conferenciaNumeros.ts).
 export const CHAVE_TESTE_DIARIO = 'conferencia_numeros#divergencias'
 import { avaliarSaudeSessao } from './whatsappSaudeRegras'
@@ -114,6 +114,8 @@ const c = {
   optOut: (u: string) => prisma.contatoAutorizacao.count({ where: { usuarioId: u, situacao: { in: ['REVOGADO', 'BLOQUEADO'] } } }),
   consensos: (u: string) => prisma.cerebroConsenso.count({ where: { usuarioId: u } }),
   revertidos: (u: string) => prisma.cerebroConsenso.count({ where: { usuarioId: u, estado: 'REVERTIDO' } }),
+  semRls: async () => (await travaRls()).semTrava,
+  enviosAposOptOut: (u: string, a: Date) => enviosAposOptOut(u, new Date(`${hojeBrt(new Date(a.getTime() - 29 * DIA))}T03:00:00.000Z`), new Date(`${hojeBrt(new Date(a.getTime() + DIA))}T03:00:00.000Z`)),
 }
 const e = (nome: string, contar: Contar | null = null): EntidadeDef => ({ nome, contar })
 
@@ -193,9 +195,9 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     ramificacoes: [] },
   { numero: '12', chave: 'governanca', nome: 'Qualidade, Riscos e Governança', carta: 'carta-dep-governanca', herdada: false,
     motores: [], receitaPrevisivel: false, dono: 'João',
-    indicador: { tipo: 'NAO_MEDIDO', rotulo: 'Travas violadas (RLS, opt-out, faixa de autonomia)' },
+    indicador: { tipo: 'METRICA', rotulo: 'Travas violadas (RLS, opt-out, faixa de autonomia; 30 dias)', metrica: 'travas_violadas' },
     fronteira: 'Governa o risco (pode fazer? é seguro? é legal?). Se o conhecimento é verdade, quem diz é o Nível 1.',
-    entidades: [e('Contatos com opt-out', c.optOut), e('Consensos na faixa de autonomia', c.consensos), e('Consensos revertidos', c.revertidos), e('Trava de RLS')],
+    entidades: [e('Contatos com opt-out', c.optOut), e('Consensos na faixa de autonomia', c.consensos), e('Consensos revertidos', c.revertidos), e('Tabelas sem RLS (plataforma)', c.semRls), e('Envios depois do opt-out (30 dias)', c.enviosAposOptOut)],
     ramificacoes: [] },
 ]
 
