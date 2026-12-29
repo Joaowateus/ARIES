@@ -30,7 +30,7 @@ import { lerControladoria } from '../lib/cerebroControladoria'
 import { lerPessoas } from '../lib/cerebroPessoas'
 import { lerTecnologia } from '../lib/cerebroTecnologia'
 import { lerDados } from '../lib/cerebroDados'
-import { arquivarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
+import { arquivarAnotacao, conectarAnotacao, criarAnotacao, listarAnotacoes } from '../lib/cerebroAnotacoes'
 
 const router = Router()
 const texto = (v: unknown, max = 120) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -79,6 +79,12 @@ router.post('/cerebro/anotacoes', ...baseSessao, async (req: Request, res: Respo
 router.get('/cerebro/anotacoes', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!
   try { res.json(await listarAnotacoes(c.usuarioId, c.papel, Number(req.query.limite) || 12)) }
+  catch (e) { falha(res, e) }
+})
+// Filamento arrastado pelo dono: conecta a anotação já salva a outro departamento.
+router.post('/cerebro/anotacoes/:grupo/conectar', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.json(await conectarAnotacao(c.usuarioId, c.papel, c.pessoa, String(req.params.grupo), req.body?.destino)) }
   catch (e) { falha(res, e) }
 })
 router.post('/cerebro/anotacoes/:grupo/arquivar', ...baseSessao, async (req: Request, res: Response) => {

@@ -1,6 +1,7 @@
 // Anotações do João ligadas a departamento (28/12/2026).
 //
-// A aba móvel do cérebro não cria tabela nova: cada destino vira uma ficha branca
+// O nó de anotação do cérebro (filamento arrastado pelo João, 28/12 20:16)
+// não cria tabela nova: cada destino vira uma ficha branca
 // (RECEBIDA) na memória única, na origem fora da sincronia dos ensinamentos do dono.
 // O destino escolhido fica no origemId (anotacao-<01..12|N1>-<grupo>), então a
 // estrutura conta a ficha no departamento certo, a fila dos agentes enxerga o que
@@ -172,6 +173,64 @@ export async function arquivarAnotacao(usuarioId: string, papel: string, grupoBr
     where: { id: { in: validas.map(l => l.id) } }, select: SELECT_ANOTACAO,
   })
   return vistaGrupo(depois)
+}
+
+/**
+ * Conectar pelo filamento (João 28/12 20:16): a anotação já salva no cérebro
+ * ganha um destino novo arrastando o filamento até o departamento. Cria a
+ * ficha branca RECEBIDA daquele destino no mesmo grupo; idempotente se o
+ * destino já estiver conectado. Salvar/conectar não é absorver.
+ */
+export async function conectarAnotacao(
+  usuarioId: string, papel: string, pessoa: string, grupoBruto: string, destinoBruto: unknown,
+) {
+  if (papel !== 'DONO') throw new ErroCerebro(403, 'Só o dono conecta anotação no cérebro.')
+  const grupo = String(grupoBruto ?? '').trim()
+  if (!/^[a-f0-9]{16,}$/.test(grupo)) throw new ErroCerebro(400, 'Anotação inválida.')
+  const [destino] = validarDestinos([destinoBruto])
+  const linhas = await prisma.cerebroAfirmacao.findMany({
+    where: { usuarioId, origemTabela: FONTE_ENSINAMENTOS.tabela, origemId: { endsWith: `-${grupo}` } },
+    select: SELECT_ANOTACAO,
+  })
+  const validas = linhas.filter(l => destinoAnotacao(l.origemTabela, l.origemId) && grupoDaLinha(l) === grupo)
+  if (!validas.length) throw new ErroCerebro(404, 'Anotação não encontrada')
+  if (validas.some(l => destinoAnotacao(l.origemTabela, l.origemId) === destino && l.estado !== 'ARQUIVADA')) {
+    return vistaGrupo(validas)
+  }
+  const base = validas.find(l => l.estado !== 'ARQUIVADA') ?? validas[0]
+  const texto = base.explicacao ?? base.enunciado
+  const fonte = await prisma.cerebroFonte.upsert({
+    where: { usuarioId_chave: { usuarioId, chave: FONTE_ENSINAMENTOS.chave } },
+    create: { usuarioId, chave: FONTE_ENSINAMENTOS.chave, tipo: FONTE_ENSINAMENTOS.tipo, nome: FONTE_ENSINAMENTOS.nome },
+    update: {}, select: { id: true },
+  })
+  const carta = cartas().find(c => c.chave === cartaDoDestino(destino))
+  const criada = await prisma.$transaction(async tx => {
+    const a = await tx.cerebroAfirmacao.create({
+      data: {
+        usuarioId, enunciado: base.enunciado, explicacao: texto, tipo: 'ENSINAMENTO', escopo: 'EMPRESA',
+        nucleo: carta?.nucleo ?? null, estado: 'RECEBIDA', confianca: 0.3,
+        confiancaMotivo: `Anotação do João conectada pelo filamento a ${nomeDestinoAnotacao(destino)}; informação nova aguardando absorção pelo departamento.`,
+        fonteId: fonte.id, origemTabela: FONTE_ENSINAMENTOS.tabela,
+        origemId: `anotacao-${destino}-${grupo}`,
+        origemHash: createHash('sha256').update(`${usuarioId}|${destino}|${base.enunciado}|${texto}`).digest('hex').slice(0, 32),
+        visibilidade: 'PRIVADO', papelAutor: 'DONO', pessoaAutor: pessoa, autor: 'João',
+        aprovadoPor: null, aprovadoEm: null,
+        palavrasChave: [...new Set(['anotacao-joao', `departamento-${destino.toLowerCase()}`, ...palavras(`${base.enunciado} ${texto}`)])].slice(0, 14),
+        versao: 1,
+      },
+      select: SELECT_ANOTACAO,
+    })
+    await tx.cerebroAfirmacaoVersao.create({
+      data: {
+        afirmacaoId: a.id, usuarioId, versao: 1, enunciado: base.enunciado, explicacao: texto, tipo: 'ENSINAMENTO',
+        estado: 'RECEBIDA', confianca: 0.3,
+        motivo: `Anotação do João conectada pelo filamento a ${nomeDestinoAnotacao(destino)}; aguardando absorção.`,
+      },
+    })
+    return a
+  })
+  return vistaGrupo([...validas, criada])
 }
 
 /** Caminho do agente do departamento: lê só o que espera absorção, mascarado (P1). */
