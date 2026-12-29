@@ -469,3 +469,28 @@ Diferenças do PR 1 em relação ao texto acima:
 - **Todo mês**: a rotina do dia (`renovarMetasDoJoao`, depois dos retratos) renova a Big Meta e as micrometas do João no mês novo, com a mesma ordem. Ela é idempotente. A micrometa por conversão é recalculada com a conversão do momento.
 - **Leitura**: em `GET /metas/conta/:usuarioId`, a pessoa mostra as vendas dela no mês e o ritmo mostra `atualHoje`. O 01 Estratégia passa a medir: % da Big Meta e "Big Meta ativa = 1".
 - **Sem migração**: tudo cabe na `conta` (JSON) de `pro_labore_cerebro_metas`.
+
+## 22. Big Meta na mão do João, cartas dos 12 e agentes alinhados (29/12)
+
+- **Tela do 01 Estratégia** (`/pro-labore/cerebro/estrategia`, só o dono):
+  - O João cadastra e edita a Big Meta (vendas por mês), o ritmo por dia, a meta de cada vendedora ativa e a micrometa de uma etapa da jornada.
+  - O número da etapa não é digitado: sai da conversão real dos últimos 90 dias. Sem conversão medida, não entra e fica anotado.
+  - Rotas com o login do dono: `POST /cerebro/metas/big`, `POST /cerebro/metas/micro` e `GET /cerebro/metas/pessoas`. Gestor e vendedor recebem 403.
+  - Editar é cadastrar de novo: a anterior fica SUBSTITUIDA, no histórico. Nada é apagado.
+  - Vale para uma operação nova: cada conta tem as suas metas, e a rotina do dia renova todo mês.
+  - O painel "Big Meta e micrometas" do cérebro ganhou o link para essa tela. A esfera do centro não mudou.
+- **As 6 cartas herdadas viram departamento dos 12** (a chave não muda):
+  - 03 Produtos, Serviços e Ofertas (`carta-dep-oferta`);
+  - 04 Marketing e Aquisição (`carta-dep-demanda`);
+  - 05 Comercial e Vendas (`carta-dep-comercial`);
+  - 07 Operações e Processos (`carta-dep-operacao`);
+  - 08 Financeiro e Controladoria (`carta-dep-dinheiro`);
+  - 09 Pessoas e Desenvolvimento Organizacional (`carta-dep-equipe`).
+  - Mudam o nome e o "medido por", que passa a ser o indicador do dicionário. Missão, visão, valores e objetivo ficam os de antes.
+  - Pela sincronia, o texto novo vira uma versão nova e volta como rascunho para o OK do João. A versão anterior fica guardada.
+- **Agentes alinhados ao departamento onde trabalham**:
+  - Leitura executiva e diário de decisões: norte no 01.
+  - Diagnóstico dos departamentos e motor de recomendações: norte no 11.
+  - IA do Social Media: norte no 04.
+  - Resgate e reativação: norte no 05 (o CRM continua ramificação do 05).
+- **14 cartas de departamento esperando o OK do João**: os 12 departamentos, mais o CRM (ramificação do 05) e o antigo "Cérebro".

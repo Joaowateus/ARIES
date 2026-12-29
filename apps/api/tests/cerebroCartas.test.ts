@@ -108,7 +108,7 @@ test('norte obrigatório: sem norte, norte que não é carta e carta que ainda n
   assert.equal((await sim(pd.corpo.id, 'ULTRON')).corpo.estado, 'APLICADO')
   // Agora a carta do agente entra, com o norte automático (a de cima).
   const pa = await agente('POST', '/consensos', { agente: 'ULTRON', acao: 'TORNAR_VERDADE', afirmacaoId: agenteCarta.id, ...BASE })
-  assert.equal(pa.status, 201); assert.equal(pa.corpo.norte, 'carta-dep-comercial'); assert.equal(pa.corpo.norteNome, 'Departamento Comercial')
+  assert.equal(pa.status, 201); assert.equal(pa.corpo.norte, 'carta-dep-comercial'); assert.equal(pa.corpo.norteNome, 'Departamento 05 · Comercial e Vendas')
   assert.equal((await sim(pa.corpo.id, 'CLAUDE')).corpo.estado, 'APLICADO')
   // E a melhoria comum entra servindo a carta.
   const pr = await agente('POST', '/consensos', { agente: 'CLAUDE', acao: 'TORNAR_VERDADE', afirmacaoId: regra.id, ...BASE, norte: 'carta-dep-comercial', comoServe: 'O compromisso do cliente é o atendimento padrão da carta do Comercial.' })
@@ -118,7 +118,7 @@ test('norte obrigatório: sem norte, norte que não é carta e carta que ainda n
   const v = await prisma.cerebroAfirmacaoVersao.findFirstOrThrow({ where: { afirmacaoId: regra.id }, orderBy: { versao: 'desc' } })
   assert.match(v.motivo ?? '', /servindo carta-dep-comercial/)
   const rel = await pessoa('GET', '/cerebro/autonomia')
-  assert.ok(rel.corpo.itens.some((i: any) => i.id === pr.corpo.id && i.norteNome === 'Departamento Comercial' && /atendimento padrão/.test(i.comoServe)))
+  assert.ok(rel.corpo.itens.some((i: any) => i.id === pr.corpo.id && i.norteNome === 'Departamento 05 · Comercial e Vendas' && /atendimento padrão/.test(i.comoServe)))
 })
 
 test('se o norte deixa de ser verdade no meio da conversa, a melhoria não entra (o João ainda pode desempatar)', async t => {

@@ -8,7 +8,7 @@ import { lerPesquisa, pesquisarAgora } from '../lib/cerebroPesquisa'
 import { lerMetodologia, pensarMetodologia } from '../lib/cerebroEstudoUse'
 import { aprovarGrupo, lerConhecimento } from '../lib/cerebroConhecimento'
 import { desempatar, marcarRelatorioLido, relatorioAutonomia, reverterConsenso } from '../lib/autonomiaAgentes'
-import { lerMetas, rejeitarMeta } from '../lib/cerebroMetas'
+import { lerMetas, rejeitarMeta, cadastrarBigMetaPeloDono, cadastrarMicrometaPeloDono, pessoasParaMetas } from '../lib/cerebroMetas'
 import { decidirQuestionamento, lerQuestionamentos } from '../lib/cerebroQuestionamento'
 import { marcarRelatorioDoUltronLido, relatoriosDoUltron } from '../lib/cerebroRelatorio'
 import { acompanharDecisao, desligarContexto01, lerNucleo01, ligarContexto01, reverDecisao } from '../lib/cerebroNucleo01'
@@ -271,6 +271,20 @@ router.get('/cerebro/metas', ...baseSessao, async (req: Request, res: Response) 
   const c = req.museSessao!
   if (c.papel !== 'DONO' && c.papel !== 'SUPERVISOR') { res.status(403).json({ error: 'As metas do cérebro são lidas pela gestão.' }); return }
   res.json(await lerMetas(c.usuarioId))
+})
+// 01 Estratégia (29/12): o João cadastra e edita a Big Meta e as micrometas na tela (só o dono).
+router.post('/cerebro/metas/big', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.status(201).json(await cadastrarBigMetaPeloDono(c.usuarioId, c.papel, req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.post('/cerebro/metas/micro', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  try { res.status(201).json(await cadastrarMicrometaPeloDono(c.usuarioId, c.papel, req.body ?? {})) } catch (e) { falha(res, e) }
+})
+router.get('/cerebro/metas/pessoas', ...baseSessao, async (req: Request, res: Response) => {
+  const c = req.museSessao!
+  if (c.papel !== 'DONO') { res.status(403).json({ error: 'Só o dono.' }); return }
+  res.json({ pessoas: await pessoasParaMetas(c.usuarioId) })
 })
 router.post('/cerebro/metas/:id/rejeitar', ...baseSessao, async (req: Request, res: Response) => {
   const c = req.museSessao!

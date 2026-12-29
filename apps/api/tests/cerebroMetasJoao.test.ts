@@ -124,3 +124,29 @@ test('todo mês: no mês novo a rotina renova a Big Meta e as micrometas do Joã
   assert.equal(micros.find(x => (x.conta as any).chave === 'RITMO_DIA')!.alvo, 1)
   assert.equal(await prisma.cerebroMeta.count({ where: { usuarioId: loja.id, mes: mesDe(), estado: 'ATIVA' } }), 5, 'o mês atual fica como estava')
 })
+
+test('na tela do 01 Estratégia: o dono cadastra e edita a Big Meta e as micrometas; quem não é dono não cadastra', async t => {
+  if (!temBanco) { t.skip('sem banco'); return }
+  const u = await prisma.proLaboreUsuario.create({ data: { nome: 'Operação Nova', email: `op-nova-${randomUUID()}@teste.local`, senhaHash: 'x' } })
+  const p = await prisma.vendedor.create({ data: { usuarioId: u.id, nome: 'Pessoa Nova', papel: 'VENDEDOR', email: `${randomUUID()}@teste.local`, senhaHash: 'x' } })
+  const tok = (papel: string) => signProLaboreToken({ sub: u.id, email: 'x@teste.local', nome: 'X', papel } as any)
+  const tela = async (rota: string, corpo?: unknown, papel = 'DONO') => {
+    const r = await fetch(`${base}/pro-labore/cerebro/metas${rota}`, { method: corpo ? 'POST' : 'GET', headers: { Authorization: `Bearer ${tok(papel)}`, 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined })
+    return { status: r.status, corpo: await r.json() as any }
+  }
+  assert.equal((await tela('/big', { vendas: 20 }, 'SUPERVISOR')).status, 403)
+  assert.equal((await tela('/big', { vendas: 0 })).status, 400)
+  const b1 = await tela('/big', { vendas: 20 })
+  assert.equal(b1.status, 201); assert.equal(b1.corpo.estado, 'ATIVA'); assert.equal(b1.corpo.confirmadaPor, 'JOAO')
+  const b2 = await tela('/big', { vendas: 25 })
+  assert.equal(b2.status, 201); assert.equal(b2.corpo.alvo, 25)
+  assert.equal((await prisma.cerebroMeta.findUnique({ where: { id: b1.corpo.id } }))!.estado, 'SUBSTITUIDA', 'a anterior fica no histórico')
+  assert.deepEqual((await tela('/pessoas')).corpo.pessoas, [{ id: p.id, nome: 'Pessoa Nova' }])
+  assert.equal((await tela('/micro', { paiId: b2.corpo.id, tipo: 'PESSOA', alvo: 10, vendedorId: p.id })).status, 201)
+  assert.equal((await tela('/micro', { paiId: b2.corpo.id, tipo: 'RITMO_DIA', alvo: 1 })).status, 201)
+  assert.equal((await tela('/micro', { paiId: b2.corpo.id, tipo: 'CONVERSAO', etapa: 'SQL' })).status, 422, 'sem conversão medida não inventa número')
+  assert.equal((await tela('/micro', { paiId: b2.corpo.id, tipo: 'CONVERSAO', etapa: 'SQL', alvo: 50 })).status, 400, 'o número da etapa não é digitado')
+  const m = await (await fetch(`${base}/pro-labore/cerebro/metas`, { headers: { Authorization: `Bearer ${tok('DONO')}` } })).json() as any
+  assert.equal(m.bigMeta.alvo, 25); assert.equal(m.micrometas.length, 2)
+  assert.equal((await tela('/pessoas', undefined, 'SUPERVISOR')).status, 403)
+})
