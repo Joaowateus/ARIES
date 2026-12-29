@@ -267,9 +267,9 @@ export async function registrarBigMetaDoJoao(agente: Agente, corpo: Record<strin
   const ordem = ordemDoJoao(corpo.ordemJoao)
   return criarBigDoJoao(usuarioId, mesDe(agora), alvo, ordem, agente, `Registrada por ${nomeAg(agente)} pela ordem do João de ${dataHoraBR(ordem.em)}.`, agora)
 }
-async function criarBigDoJoao(usuarioId: string, mes: string, alvo: number, ordem: OrdemJoao, agente: string, motivo: string, agora: Date) {
+async function criarBigDoJoao(usuarioId: string, mes: string, alvo: number, ordem: OrdemJoao, agente: string, motivo: string, agora: Date, rotulo: { operacao?: string; unidade?: string } = {}) {
   const atual = await atuaisDoMes(usuarioId, agora)
-  const conta: ContaJoao = { decididaPor: 'JOAO', ordem, recorrente: true, chave: 'BIG', vendasNoMes: atual.VENDA }
+  const conta: ContaJoao = { decididaPor: 'JOAO', ordem, recorrente: true, chave: 'BIG', vendasNoMes: atual.VENDA, ...rotulo }
   return prisma.$transaction(async tx => {
     await substituir(tx, { usuarioId, mes, tipo: 'BIG' }, 'Substituída pela Big Meta decidida pelo João.')
     return vista(await tx.cerebroMeta.create({ data: { usuarioId, mes, tipo: 'BIG', camada: 0, etapa: 'VENDA', alvo, norte: 'carta-dep-estrategia', comoServe: `Decisão do João: ${ordem.texto}`.slice(0, 2000), criadaPor: agente, confirmadaPor: 'JOAO', estado: 'ATIVA', conta: conta as unknown as Prisma.InputJsonValue, motivo } }))
@@ -347,7 +347,8 @@ export async function renovarMetasDoJoao(agora = new Date()) {
     const ja = await prisma.cerebroMeta.count({ where: { usuarioId: big.usuarioId, mes, tipo: 'BIG', estado: { in: ['ATIVA', 'PROPOSTA'] } } })
     const cj = contaJoao(big)
     if (ja || !cj?.recorrente) continue
-    const nova = await criarBigDoJoao(big.usuarioId, mes, big.alvo, cj.ordem, 'ROTINA', `Renovada em ${mes}: a decisão do João (${dataHoraBR(cj.ordem.em)}) vale todo mês.`, agora)
+    const rot = { ...(typeof cj.operacao === 'string' ? { operacao: cj.operacao } : {}), ...(typeof cj.unidade === 'string' ? { unidade: cj.unidade } : {}) }
+    const nova = await criarBigDoJoao(big.usuarioId, mes, big.alvo, cj.ordem, 'ROTINA', `Renovada em ${mes}: a decisão do João (${dataHoraBR(cj.ordem.em)}) vale todo mês.`, agora, rot)
     renovadas++
     const pai = (await prisma.cerebroMeta.findUnique({ where: { id: nova.id } }))!
     for (const m of await prisma.cerebroMeta.findMany({ where: { paiId: big.id, estado: 'ATIVA', tipo: 'MICRO' }, orderBy: { criadoEm: 'asc' } })) {
@@ -370,8 +371,17 @@ const ordemDaTela = (o: string, agora: Date): OrdemJoao => ({ texto: `Cadastrada
 
 export async function cadastrarBigMetaPeloDono(usuarioId: string, papel: string, corpo: Record<string, unknown>, agora = new Date()) {
   if (papel !== 'DONO') throw new ErroCerebro(403, 'A Big Meta é cadastrada pelo dono.')
-  const alvo = inteiro(corpo.vendas, 'vendas', 10000)
-  return criarBigDoJoao(usuarioId, mesDe(agora), alvo, ordemDaTela(`${alvo} vendas por mês, todo mês`, agora), 'JOAO', 'Cadastrada pelo João na tela do 01 Estratégia.', agora)
+  // Aceita os dois formatos: a tela do 01 ({ vendas }) e o cartão da esfera ({ operacao, valor, unidade, mes }).
+  const alvo = inteiro(corpo.vendas ?? corpo.valor, corpo.vendas != null ? 'vendas' : 'valor', 10000)
+  const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+  const unidade = texto(corpo.unidade, 40), operacao = texto(corpo.operacao, 80)
+  // A Big Meta conta vendas. Faturamento, receita e margem ficam de fora até o João definir a trava.
+  if (/r\$|reais|fatura|receita|margem|lucro|dinheiro/i.test(unidade)) throw new ErroCerebro(400, 'A Big Meta conta vendas (unidades vendidas). Faturamento, receita e margem ficam de fora até o João definir a trava.')
+  const mes = mesDe(agora)
+  if (corpo.mes != null && String(corpo.mes).trim() !== mes) throw new ErroCerebro(400, `Cadastre a Big Meta do mês atual (${mes}); ela renova sozinha todo mês.`)
+  const rotulo = { ...(operacao ? { operacao } : {}), ...(unidade ? { unidade } : {}) }
+  const desc = `${alvo} ${unidade || 'vendas'} por mês, todo mês${operacao ? ` (${operacao})` : ''}`
+  return criarBigDoJoao(usuarioId, mes, alvo, ordemDaTela(desc, agora), 'JOAO', 'Cadastrada pelo João no 01 Estratégia.', agora, rotulo)
 }
 
 export async function cadastrarMicrometaPeloDono(usuarioId: string, papel: string, corpo: Record<string, unknown>, agora = new Date()) {
