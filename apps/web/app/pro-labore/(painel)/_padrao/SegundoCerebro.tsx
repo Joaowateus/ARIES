@@ -424,6 +424,7 @@ function MetodologiaUse({ aoDecidir }: { aoDecidir: () => void }) {
 const NOME_ESTADO_FICHA: Record<string, string> = {
   RECEBIDA: 'esperando você', INVESTIGADA: 'pesquisada, esperando você', APROVADA: 'aprovada', DISTRIBUIDA: 'em uso', RESULTADO_OBSERVADO: 'resultado observado',
   HIPOTESE: 'hipótese', EM_TESTE: 'em teste', VALIDADA: 'validada', ANALISADA: 'analisada',
+  ARQUIVADA: 'arquivada (descartada; para valer, ensine de novo)',
 }
 
 
@@ -759,7 +760,7 @@ function ConhecimentoTodo({ aoDecidir }: { aoDecidir: () => void }) {
       <details key={g.chave} className="ar-ck-grupo" data-grupo={g.chave}>
         <summary>
           <b>{g.nome}</b>
-          <span>{g.total} {g.total === 1 ? 'ficha' : 'fichas'} · {g.aprovadas} aprovada{g.aprovadas === 1 ? '' : 's'}{g.aguardando ? ` · ${g.aguardando} esperando você` : ''}</span>
+          <span>{g.total} {g.total === 1 ? 'ficha' : 'fichas'} · {g.aprovadas} aprovada{g.aprovadas === 1 ? '' : 's'}{g.aguardando ? ` · ${g.aguardando} esperando você` : ''}{g.arquivadas ? ` · ${g.arquivadas} arquivada${g.arquivadas === 1 ? '' : 's'}` : ''}</span>
           <small>{g.descricao}</small>
         </summary>
         {d?.podeAprovar && aprovaveis > 1 && (
