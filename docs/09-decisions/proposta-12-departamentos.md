@@ -74,7 +74,7 @@ Os estados abaixo são o que espero que o cálculo dê hoje.
 | 06 | Experiência, Atendimento e Retenção | **nova** `carta-dep-experiencia` | m08 Retenção (sai do CRM) | Vendas por indicação e recompra (não medido no dicionário). Hoje já existem a aba Pós-venda e a indicação no CRM. | Em construção |
 | 07 | Operações e Processos | `carta-dep-operacao` (era sombra) | m07 Entrega | Entregas no prazo, sem pendência (não medido). Já existe o núcleo 04 (resgate por passo). | Em construção |
 | 08 | Financeiro e Controladoria | `carta-dep-dinheiro` | m03 Economia | Contribuição por venda (não medida). Hoje: ticket médio, custo por venda, comissões. Em R$: só o dono vê. | Ativo (só o dono) |
-| 09 | Pessoas | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
+| 09 | Pessoas e Desenvolvimento Organizacional | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
 | 10 | Tecnologia, Sistemas e Automação | **nova** `carta-dep-tecnologia` | — (sustenta todos) | Falhas de automação por semana (robô, disparo, fila), com a saúde da API como base. | Em construção |
 | 11 | Dados, Inteligência e Performance | **nova** `carta-dep-dados` (núcleo 05) | m09 Gestão (previsão e acompanhamento), m01 (a parte interna: números da loja) | Divergência entre telas igual a zero (o teste diário já existe) e erro da previsão. | Ativo pela divergência |
 | 12 | Qualidade, Riscos e Governança | **nova** `carta-dep-governanca` | — (vigia todos) | Travas violadas igual a zero: tabelas com RLS (242/242 esperado), opt-out respeitado, ação fora da faixa de autonomia igual a zero. | Em construção |
@@ -434,3 +434,17 @@ Diferenças do PR 1 em relação ao texto acima:
   - Agora `falhas_automacao` e `travas_violadas` usam o dia da loja (`instantes()`, 00h–24h em Belém), como as outras métricas de horário.
   - Teste novo em `test:tecnologia`: com o corte antigo ele falha; com o novo, passa.
   - O teste do 09 Pessoas gravava a venda com o horário atual. Agora grava com a data de calendário, como o sistema faz (`Venda.data` é dia). Isso é só no teste; a métrica não mudou.
+
+## 20. Validação dos 12 (29/12)
+
+- **Nome do 09 conferido com a lista do João**: era "Pessoas"; agora é "Pessoas e Desenvolvimento Organizacional".
+  - Mudou na estrutura (`cerebroEstrutura.ts`), na leitura do 09 (`cerebroPessoas.ts`) e na tabela da seção 2.
+  - Os outros 11 nomes já batiam com a lista (a mesma do desenho do Ultron).
+  - Nenhuma chave mudou e nada foi gravado: o nome do departamento vem do cadastro, não do banco.
+- **A carta herdada `carta-dep-equipe` não foi renomeada.** Ela ainda se chama "Departamento Equipe (sombra)" e diz "medido por: Erro da previsão (motor 09)". O erro da previsão foi para o 11, e o 09 mede `vendedores_no_ritmo_da_meta`.
+  - Renomear muda o texto de 5 cartas: `carta-dep-equipe`, `carta-ramo-m09-gestao`, `carta-agente-ajuste-mensal`, `carta-agente-resumo-do-hoje` e `carta-agente-pessoas`. As 4 de baixo citam a de cima pelo nome.
+  - Pela regra da sincronia, texto que muda vira versão nova (o histórico fica) e volta para o OK do João.
+  - Por isso fica junto da renomeação das cartas herdadas, que espera a ordem dele.
+- **Leitura da produção pelo agente**: a rota que já existe (`GET /fila-pensamento/servico/cerebro/estrutura?usuarioId=`) agora traz também `cartasEmRascunho`, a lista, uma a uma, das cartas da conta que esperam o OK do João.
+  - Não há valor em R$.
+  - Só leitura.

@@ -13,7 +13,7 @@ import { APROVAVEIS_NO_CEREBRO, ErroCerebro, destinoAnotacao } from '../lib/cere
 import { lerAnotacoesAgente, nomeDestinoAnotacao } from '../lib/cerebroAnotacoes'
 import { mascararSensivel } from '../lib/mascarar'
 import { ensinarAgente } from '../lib/cerebroNervos'
-import { lerEstrutura } from '../lib/cerebroEstrutura'
+import { cartasEmRascunho, lerEstrutura } from '../lib/cerebroEstrutura'
 import { lerLaboratorio } from '../lib/cerebroPD'
 import { lerVitrine } from '../lib/cerebroOfertas'
 import { lerAquisicao } from '../lib/cerebroMarketing'
@@ -196,8 +196,13 @@ router.post('/fila-pensamento/servico/cerebro/ensinar', servico, async (req: Req
 })
 
 // Estrutura dos 12 (28/12): o agente lê os departamentos, o estado e o indicador; valor em R$ sai nulo (P1).
+// Validação dos 12 (29/12): vem junto, uma a uma, as cartas da conta que esperam o OK do João.
 router.get('/fila-pensamento/servico/cerebro/estrutura', servico, async (req: Request, res: Response) => {
-  try { res.json(await lerEstrutura(String(req.query.usuarioId ?? ''), 'AGENTE', new Date(), false)) } catch (e) { falha(res, e) }
+  const usuarioId = String(req.query.usuarioId ?? '')
+  try {
+    const estrutura = await lerEstrutura(usuarioId, 'AGENTE', new Date(), false)
+    res.json({ ...estrutura, cartasEmRascunho: await cartasEmRascunho(usuarioId) })
+  } catch (e) { falha(res, e) }
 })
 
 // Departamento 02 · P&D (28/12): o agente do laboratório lê o que está em teste e cobra o que falta (texto mascarado).

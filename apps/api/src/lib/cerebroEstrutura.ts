@@ -175,7 +175,7 @@ export const DEPARTAMENTOS_12: DepartamentoDef[] = [
     // Margem por venda (motor 03) não tem fonte: a moto do estoque não guarda o custo de compra (dinheiroMinimoRegras).
     entidades: [e('Lançamentos financeiros', c.lancamentos), e('Comissões pagas', c.comissoes), e('Vendas', c.vendas), e('Comissões a pagar', c.comissoesAPagar), e('Divergências Vendas × Financeiro', c.divergenciasFinanceiro), e('Custo da moto (margem)')],
     ramificacoes: [] },
-  { numero: '09', chave: 'pessoas', nome: 'Pessoas', carta: 'carta-dep-equipe', herdada: true,
+  { numero: '09', chave: 'pessoas', nome: 'Pessoas e Desenvolvimento Organizacional', carta: 'carta-dep-equipe', herdada: true,
     motores: ['m09-gestao'], receitaPrevisivel: false, dono: 'João',
     indicador: { tipo: 'METRICA', rotulo: 'Vendedores no ritmo da meta (mês atual)', metrica: 'vendedores_no_ritmo_da_meta' },
     fronteira: 'Age sobre as pessoas (plano, treino, ausência, política de comissão). Quem mede é o 11.',
@@ -320,6 +320,13 @@ export async function fichasPorDestino(usuarioId: string) {
  * A estrutura com o estado de cada departamento calculado na conta. `comReais` = o dono (vê o valor em R$); para os
  * agentes, o valor em R$ sai nulo (P1).
  */
+/** Cartas da conta que ainda esperam o OK do João (ou o consenso Ultron + Claude), uma a uma. Só leitura. */
+export async function cartasEmRascunho(usuarioId: string) {
+  const linhas = await prisma.cerebroAfirmacao.findMany({ where: { usuarioId, origemTabela: 'cerebro_cartas', estado: { in: ['RECEBIDA', 'INVESTIGADA'] } }, select: { origemId: true, estado: true, versao: true, atualizadoEm: true }, orderBy: { origemId: 'asc' } })
+  const porChave = new Map(cartas().map(c => [c.chave, c]))
+  return linhas.map(l => { const c = porChave.get(l.origemId); return { chave: l.origemId, nome: c?.nome ?? l.origemId, tipo: c?.tipo ?? null, acima: c?.acima ?? null, estado: l.estado, versao: l.versao, desde: l.atualizadoEm.toISOString() } })
+}
+
 export async function lerEstrutura(usuarioId: string, papel: string, agora = new Date(), comReais = papel === 'DONO') {
   if (papel !== 'DONO' && papel !== 'AGENTE') throw new ErroCerebro(403, 'A estrutura do cérebro é do dono.')
   const u = await prisma.proLaboreUsuario.findUnique({ where: { id: usuarioId }, select: { id: true } })

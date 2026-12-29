@@ -55,7 +55,7 @@ export async function lerPessoas(usuarioId: string, papel: string, agora = new D
   }))
   const abaixo = pessoas.filter(x => x.noRitmo === false), semMeta = pessoas.filter(x => !x.temMeta)
   return {
-    departamento: { numero: '09', nome: 'Pessoas', carta: 'carta-dep-equipe', agente: AGENTE_PESSOAS },
+    departamento: { numero: '09', nome: 'Pessoas e Desenvolvimento Organizacional', carta: 'carta-dep-equipe', agente: AGENTE_PESSOAS },
     indicador: { metrica: 'vendedores_no_ritmo_da_meta', rotulo: 'Vendedores no ritmo da meta (mês atual)', valor: ind.valor == null ? null : Number(ind.valor), unidade: 'PCT', amostra: ind.amostra ?? 0 },
     mes: ritmo.mes, fracaoDoMes: ritmo.fracaoDoMes,
     numeros: { vendedoresAtivos: pessoas.length, comMeta: pessoas.length - semMeta.length, semMeta: semMeta.length, noRitmo: pessoas.filter(x => x.noRitmo).length, abaixoDoRitmo: abaixo.length, ocorrenciasAbertas: ocAbertas.reduce((s, g) => s + g._count, 0), ocorrenciasComPrazoVencido: ocVencidas },
