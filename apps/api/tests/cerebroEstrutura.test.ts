@@ -21,7 +21,7 @@ process.env.FILA_PENSAMENTO_CHAVE = CHAVE
 const app = require('../src/app').default
 
 const ORDEM = ['Estratégia e Inteligência Empresarial', 'Pesquisa e Desenvolvimento', 'Produtos, Serviços e Ofertas', 'Marketing e Aquisição', 'Comercial e Vendas',
-  'Experiência, Atendimento e Retenção', 'Operações e Processos', 'Financeiro e Controladoria', 'Pessoas', 'Tecnologia, Sistemas e Automação',
+  'Experiência, Atendimento e Retenção', 'Operações e Processos', 'Financeiro e Controladoria', 'Pessoas e Desenvolvimento Organizacional', 'Tecnologia, Sistemas e Automação',
   'Dados, Inteligência e Performance', 'Qualidade, Riscos e Governança']
 
 test('os 12 na ordem do João, apontando para cartas que existem; as 8 de antes continuam com a mesma chave', () => {
@@ -142,6 +142,13 @@ test('agente lê a estrutura sem valor em R$ (P1)', async t => {
   assert.ok(inds.some((i: any) => i.emReais), 'há indicador em R$ (custo por lead, custo por venda)')
   for (const i of inds) if (i.emReais) assert.equal(i.valor, null, i.rotulo)
   assert.ok(!JSON.stringify(r.corpo).includes('R$'))
+  // As cartas que esperam o OK do João, uma a uma (a sincronia acima pôs as novas como rascunho).
+  const rasc = r.corpo.cartasEmRascunho as any[]
+  const esperadas = await prisma.cerebroAfirmacao.count({ where: { usuarioId: loja.id, origemTabela: 'cerebro_cartas', estado: { in: ['RECEBIDA', 'INVESTIGADA'] } } })
+  assert.ok(esperadas > 0); assert.equal(rasc.length, esperadas)
+  const gov = rasc.find(x => x.chave === 'carta-dep-governanca')
+  assert.equal(gov.nome, 'Departamento 12 · Qualidade, Riscos e Governança'); assert.equal(gov.tipo, 'DEPARTAMENTO')
+  assert.equal(r.corpo.departamentos[8].nome, 'Pessoas e Desenvolvimento Organizacional')
 })
 
 test('o CRM questiona só dentro do Comercial', async t => {

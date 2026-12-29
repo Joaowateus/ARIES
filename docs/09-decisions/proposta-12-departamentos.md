@@ -74,7 +74,7 @@ Os estados abaixo são o que espero que o cálculo dê hoje.
 | 06 | Experiência, Atendimento e Retenção | **nova** `carta-dep-experiencia` | m08 Retenção (sai do CRM) | Vendas por indicação e recompra (não medido no dicionário). Hoje já existem a aba Pós-venda e a indicação no CRM. | Em construção |
 | 07 | Operações e Processos | `carta-dep-operacao` (era sombra) | m07 Entrega | Entregas no prazo, sem pendência (não medido). Já existe o núcleo 04 (resgate por passo). | Em construção |
 | 08 | Financeiro e Controladoria | `carta-dep-dinheiro` | m03 Economia | Contribuição por venda (não medida). Hoje: ticket médio, custo por venda, comissões. Em R$: só o dono vê. | Ativo (só o dono) |
-| 09 | Pessoas | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
+| 09 | Pessoas e Desenvolvimento Organizacional | `carta-dep-equipe` (era sombra) | m09 Gestão (parte das pessoas: plano por vendedor) | Vendedores na meta individual (%). Já existem metas por pessoa e ausências. | Em construção |
 | 10 | Tecnologia, Sistemas e Automação | **nova** `carta-dep-tecnologia` | — (sustenta todos) | Falhas de automação por semana (robô, disparo, fila), com a saúde da API como base. | Em construção |
 | 11 | Dados, Inteligência e Performance | **nova** `carta-dep-dados` (núcleo 05) | m09 Gestão (previsão e acompanhamento), m01 (a parte interna: números da loja) | Divergência entre telas igual a zero (o teste diário já existe) e erro da previsão. | Ativo pela divergência |
 | 12 | Qualidade, Riscos e Governança | **nova** `carta-dep-governanca` | — (vigia todos) | Travas violadas igual a zero: tabelas com RLS (242/242 esperado), opt-out respeitado, ação fora da faixa de autonomia igual a zero. | Em construção |
@@ -434,3 +434,38 @@ Diferenças do PR 1 em relação ao texto acima:
   - Agora `falhas_automacao` e `travas_violadas` usam o dia da loja (`instantes()`, 00h–24h em Belém), como as outras métricas de horário.
   - Teste novo em `test:tecnologia`: com o corte antigo ele falha; com o novo, passa.
   - O teste do 09 Pessoas gravava a venda com o horário atual. Agora grava com a data de calendário, como o sistema faz (`Venda.data` é dia). Isso é só no teste; a métrica não mudou.
+
+## 20. Validação dos 12 (29/12)
+
+- **Nome do 09 conferido com a lista do João**: era "Pessoas"; agora é "Pessoas e Desenvolvimento Organizacional".
+  - Mudou na estrutura (`cerebroEstrutura.ts`), na leitura do 09 (`cerebroPessoas.ts`) e na tabela da seção 2.
+  - Os outros 11 nomes já batiam com a lista (a mesma do desenho do Ultron).
+  - Nenhuma chave mudou e nada foi gravado: o nome do departamento vem do cadastro, não do banco.
+- **A carta herdada `carta-dep-equipe` não foi renomeada.** Ela ainda se chama "Departamento Equipe (sombra)" e diz "medido por: Erro da previsão (motor 09)". O erro da previsão foi para o 11, e o 09 mede `vendedores_no_ritmo_da_meta`.
+  - Renomear muda o texto de 5 cartas: `carta-dep-equipe`, `carta-ramo-m09-gestao`, `carta-agente-ajuste-mensal`, `carta-agente-resumo-do-hoje` e `carta-agente-pessoas`. As 4 de baixo citam a de cima pelo nome.
+  - Pela regra da sincronia, texto que muda vira versão nova (o histórico fica) e volta para o OK do João.
+  - Por isso fica junto da renomeação das cartas herdadas, que espera a ordem dele.
+- **Leitura da produção pelo agente**: a rota que já existe (`GET /fila-pensamento/servico/cerebro/estrutura?usuarioId=`) agora traz também `cartasEmRascunho`, a lista, uma a uma, das cartas da conta que esperam o OK do João.
+  - Não há valor em R$.
+  - Só leitura.
+
+## 21. Big Meta decidida pelo João (29/12, 00:11)
+
+- **A decisão**: Big Meta de 30 motos vendidas todo mês, com estas micrometas:
+  - 1 moto por dia;
+  - Ellen 15 por mês e Naiza 15 por mês;
+  - leads qualificados pela conversão real medida.
+  - Não entra conversão inventada, faturamento nem margem: a trava de faturamento e margem o João ainda não definiu.
+- **Como entra** (`lib/cerebroMetas.ts`):
+  - Rotas: `POST /fila-pensamento/servico/metas/big-do-joao` e `POST /fila-pensamento/servico/metas/micro-do-joao`.
+  - O agente registra citando a ordem (texto e hora). A meta entra **ATIVA**, sem esperar carta verdade nem o segundo agente, porque a palavra é do João.
+  - Na meta fica: `confirmadaPor: JOAO`, `conta.decididaPor: JOAO` e a ordem. O norte é `carta-dep-estrategia` (01).
+  - O João vê em `/cerebro/metas` e pode rejeitar.
+  - Agente não substitui meta do João (409 na Big Meta e na micrometa da mesma etapa).
+- **As micrometas**:
+  - `RITMO_DIA`: vendas por dia, lidas como as vendas de hoje. A conta diz se cobre o mês: 1 por dia cobre 30 em mês de 31 dias, mas não em fevereiro (28). Nesse caso vale a decisão e o cérebro anota a diferença.
+  - `PESSOA`: vendas no mês de uma pessoa ativa da conta, achada pelo nome ou pelo id. A soma das pessoas é conferida contra a Big Meta (15 + 15 = 30).
+  - `CONVERSAO`: uma etapa da jornada (ex.: SQL). **O alvo não é informado**: sai da conversão real dos últimos 90 dias, a mesma conta do Funil. Sem conversão medida, fica NAO_FECHA, anotada.
+- **Todo mês**: a rotina do dia (`renovarMetasDoJoao`, depois dos retratos) renova a Big Meta e as micrometas do João no mês novo, com a mesma ordem. Ela é idempotente. A micrometa por conversão é recalculada com a conversão do momento.
+- **Leitura**: em `GET /metas/conta/:usuarioId`, a pessoa mostra as vendas dela no mês e o ritmo mostra `atualHoje`. O 01 Estratégia passa a medir: % da Big Meta e "Big Meta ativa = 1".
+- **Sem migração**: tudo cabe na `conta` (JSON) de `pro_labore_cerebro_metas`.
