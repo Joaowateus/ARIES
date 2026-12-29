@@ -24,7 +24,7 @@ test('o 03 tem agente ligado e o indicador do motor 04 no dicionário; a carta h
   const f = FICHAS_PADRAO.find(x => x.chave === 'aceite_propostas')!
   assert.equal(f.unidade, 'PCT'); assert.equal(f.melhor, 'MAIOR')
   const dep = cartas().find(c => c.chave === 'carta-dep-oferta')!
-  assert.equal(dep.nome, 'Departamento Oferta', 'nome e texto da carta herdada ficam para depois dos 12 de pé')
+  assert.equal(dep.nome, 'Departamento 03 · Produtos, Serviços e Ofertas', 'a carta herdada ganha o nome dos 12 (rascunho para o OK do João, 29/12)')
 })
 
 test('próximos passos: proposta vencida primeiro, depois moto parada sem mídia', () => {

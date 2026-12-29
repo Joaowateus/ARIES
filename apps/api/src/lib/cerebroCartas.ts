@@ -62,18 +62,28 @@ const DEP_DO_AGENTE: Record<string, ChaveDepartamento> = {
   'assistente-comercial': 'COMERCIAL', 'copiloto-comercial': 'COMERCIAL', detectores: 'CRM',
   'diagnostico-departamentos': 'CEREBRO', disparo: 'DEMANDA', 'detectores-marketing': 'DEMANDA',
   'detectores-operacao': 'OPERACAO', 'ajuste-mensal': 'EQUIPE', 'resumo-do-hoje': 'EQUIPE',
+  // Alinhamento aos 12 (29/12): cada agente com o norte no departamento onde trabalha.
+  'social-media-ia': 'DEMANDA', 'resgate-reativacao': 'COMERCIAL',
+}
+/** Agentes que trabalham em departamento novo dos 12 (01 e 11): o norte acima é a carta desse departamento. */
+const NORTE_NOS_12: Record<string, { acima: string; nome: string }> = {
+  'leitura-executiva': { acima: 'carta-dep-estrategia', nome: '01 Estratégia e Inteligência Empresarial' },
+  'diario-decisoes': { acima: 'carta-dep-estrategia', nome: '01 Estratégia e Inteligência Empresarial' },
+  'diagnostico-departamentos': { acima: 'carta-dep-dados', nome: '11 Dados, Inteligência e Performance' },
+  'motor-recomendacoes': { acima: 'carta-dep-dados', nome: '11 Dados, Inteligência e Performance' },
 }
 
 function cartaDeAgente(a: FichaAgente): Carta {
   const dep = DEP_DO_AGENTE[a.chave] ?? 'CEREBRO'
+  const n12 = NORTE_NOS_12[a.chave]
   return {
     chave: `carta-agente-${a.chave}`, tipo: 'AGENTE', nome: a.nome, nucleo: a.nucleo as Carta['nucleo'],
     missao: a.ficha.objetivo,
-    visao: `Subir de autonomia só por prova: hoje no nível ${a.autonomia}${a.autonomia >= 3 ? ' (já autorizado pelo dono)' : ''}, cada nível novo com teste, reversão e o norte do departamento ${NOME_DEPARTAMENTO_USE[dep]}.`,
+    visao: `Subir de autonomia só por prova: hoje no nível ${a.autonomia}${a.autonomia >= 3 ? ' (já autorizado pelo dono)' : ''}, cada nível novo com teste, reversão e o norte do departamento ${n12?.nome ?? NOME_DEPARTAMENTO_USE[dep]}.`,
     valores: a.ficha.limites,
     objetivo: `Melhorar ${a.ficha.indicadores[0] ?? 'o indicador da ficha'}.`,
     medidoPor: a.ficha.indicadores.join('; ') || 'indicador ainda não definido na ficha',
-    acima: depChave(dep),
+    acima: n12?.acima ?? depChave(dep),
   }
 }
 
@@ -171,11 +181,23 @@ export const DEPARTAMENTOS_NOVOS: Carta[] = [
 
 let memo: Carta[] | null = null
 /** Todas as cartas (calculadas na primeira chamada: as fichas dos agentes vêm dos núcleos). */
+/** As 6 cartas herdadas que viram departamento dos 12 (ordem do João, 29/12): nome e "medido por" do cadastro dos 12.
+ * A chave não muda; o texto muda e a carta volta como rascunho para o OK do João (a versão anterior fica). Missão,
+ * visão, valores e objetivo continuam os de antes até o João pedir outros. */
+const NOS_12: Record<string, { nome: string; medidoPor: string }> = {
+  'carta-dep-oferta': { nome: 'Departamento 03 · Produtos, Serviços e Ofertas', medidoPor: 'Aceite das propostas nos últimos 30 dias (dicionário: aceite_propostas)' },
+  'carta-dep-demanda': { nome: 'Departamento 04 · Marketing e Aquisição', medidoPor: 'Custo por lead qualificado nos últimos 30 dias (dicionário: custo_por_lead_qualificado)' },
+  'carta-dep-comercial': { nome: 'Departamento 05 · Comercial e Vendas', medidoPor: 'Conversão lead → venda (dicionário: conversao_lead_venda)' },
+  'carta-dep-operacao': { nome: 'Departamento 07 · Operações e Processos', medidoPor: 'Entregas no prazo sem pendência nos últimos 90 dias (dicionário: entregas_no_prazo_sem_pendencia)' },
+  'carta-dep-dinheiro': { nome: 'Departamento 08 · Financeiro e Controladoria', medidoPor: 'Custo por venda (dicionário: custo_por_venda)' },
+  'carta-dep-equipe': { nome: 'Departamento 09 · Pessoas e Desenvolvimento Organizacional', medidoPor: 'Vendedores no ritmo da meta no mês (dicionário: vendedores_no_ritmo_da_meta)' },
+}
+
 export function cartas(): Carta[] {
   if (memo) return memo
   const deps: Carta[] = DEPARTAMENTOS.map(d => {
     const x = DEP[d.chave]
-    return { chave: depChave(d.chave), tipo: 'DEPARTAMENTO' as const, nome: `Departamento ${d.nome}${d.sombra ? ' (sombra)' : ''}`, nucleo: x.nucleo, acima: null, missao: x.missao, visao: x.visao, valores: x.valores, objetivo: x.objetivo, medidoPor: x.medidoPor }
+    return { chave: depChave(d.chave), tipo: 'DEPARTAMENTO' as const, nome: NOS_12[depChave(d.chave)]?.nome ?? `Departamento ${d.nome}${d.sombra ? ' (sombra)' : ''}`, nucleo: x.nucleo, acima: null, missao: x.missao, visao: x.visao, valores: x.valores, objetivo: x.objetivo, medidoPor: NOS_12[depChave(d.chave)]?.medidoPor ?? x.medidoPor }
   })
   const ramos: Carta[] = MOTORES.map(m => {
     const dono = (m.dono[0] ?? (m.chave === 'm07-entrega' ? 'OPERACAO' : 'CEREBRO')) as ChaveDepartamento

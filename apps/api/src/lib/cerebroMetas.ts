@@ -362,3 +362,31 @@ export async function renovarMetasDoJoao(agora = new Date()) {
 }
 
 const dataHoraBR = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))
+
+// ---------- Cadastro pelo próprio João (tela do 01 Estratégia, 29/12) ----------
+// O João cadastra e edita a Big Meta e as micrometas na tela, com o login dele (vale para qualquer operação: cada
+// conta tem as suas). Editar é cadastrar de novo: a anterior fica SUBSTITUIDA (histórico), nada é apagado.
+const ordemDaTela = (o: string, agora: Date): OrdemJoao => ({ texto: `Cadastrada pelo João na tela do 01 Estratégia: ${o}`, em: agora.toISOString() })
+
+export async function cadastrarBigMetaPeloDono(usuarioId: string, papel: string, corpo: Record<string, unknown>, agora = new Date()) {
+  if (papel !== 'DONO') throw new ErroCerebro(403, 'A Big Meta é cadastrada pelo dono.')
+  const alvo = inteiro(corpo.vendas, 'vendas', 10000)
+  return criarBigDoJoao(usuarioId, mesDe(agora), alvo, ordemDaTela(`${alvo} vendas por mês, todo mês`, agora), 'JOAO', 'Cadastrada pelo João na tela do 01 Estratégia.', agora)
+}
+
+export async function cadastrarMicrometaPeloDono(usuarioId: string, papel: string, corpo: Record<string, unknown>, agora = new Date()) {
+  if (papel !== 'DONO') throw new ErroCerebro(403, 'As micrometas da Big Meta são cadastradas pelo dono.')
+  const pai = await prisma.cerebroMeta.findFirst({ where: { id: String(corpo.paiId ?? '').trim(), usuarioId } })
+  if (!pai) throw new ErroCerebro(404, 'Meta de cima não encontrada')
+  if (pai.estado !== 'ATIVA') throw new ErroCerebro(409, 'A micrometa amarra numa meta ATIVA.')
+  if (pai.mes !== mesDe(agora)) throw new ErroCerebro(409, 'A meta de cima é de outro mês.')
+  const tipo = String(corpo.tipo ?? '').trim().toUpperCase() as TipoMicroJoao
+  if (!TIPOS_MICRO_DO_JOAO.includes(tipo)) throw new ErroCerebro(400, `tipo deve ser um de: ${TIPOS_MICRO_DO_JOAO.join(', ')}`)
+  const descr = tipo === 'RITMO_DIA' ? `${corpo.alvo} por dia` : tipo === 'PESSOA' ? `${corpo.alvo} no mês para a pessoa` : `etapa ${String(corpo.etapa ?? '')} pela conversão real`
+  return criarMicroDoJoao(pai, tipo, corpo, ordemDaTela(descr, agora), 'JOAO', 'Cadastrada pelo João na tela do 01 Estratégia.', agora)
+}
+
+/** Para o formulário: as pessoas ativas que vendem (id e nome). */
+export async function pessoasParaMetas(usuarioId: string) {
+  return prisma.vendedor.findMany({ where: { usuarioId, ativo: true, papel: 'VENDEDOR' }, select: { id: true, nome: true }, orderBy: { nome: 'asc' } })
+}

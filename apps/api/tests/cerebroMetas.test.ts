@@ -76,7 +76,7 @@ test('Big Meta: carta que não é verdade trava; um propõe, o mesmo não confir
   assert.equal((await agente('POST', '/metas/big', { agente: 'CLAUDE', usuarioId: loja.id, vendas: 10, norte: 'carta-dep-demanda', comoServe: SERVE.comoServe })).status, 409, 'carta da Demanda ainda não é verdade')
   assert.equal((await agente('POST', '/metas/big', { agente: 'CLAUDE', usuarioId: loja.id, vendas: 0, ...SERVE })).status, 400)
   const p = await agente('POST', '/metas/big', { agente: 'CLAUDE', usuarioId: loja.id, vendas: 10, ...SERVE })
-  assert.equal(p.status, 201); assert.equal(p.corpo.estado, 'PROPOSTA'); assert.equal(p.corpo.usuarioId, undefined); assert.equal(p.corpo.norteNome, 'Departamento Comercial')
+  assert.equal(p.status, 201); assert.equal(p.corpo.estado, 'PROPOSTA'); assert.equal(p.corpo.usuarioId, undefined); assert.equal(p.corpo.norteNome, 'Departamento 05 · Comercial e Vendas')
   assert.equal((await agente('POST', '/metas/micro', { agente: 'CLAUDE', paiId: p.corpo.id, etapa: 'SQL', alvo: 60 })).status, 409, 'micrometa só amarra em meta ativa')
   assert.equal((await agente('POST', `/metas/${p.corpo.id}/confirmar`, { agente: 'CLAUDE', motivo: 'Eu mesmo propus esta meta.' })).status, 409)
   const ok = await agente('POST', `/metas/${p.corpo.id}/confirmar`, { agente: 'ULTRON', motivo: 'Dez vendas é o ritmo dos últimos meses.' })

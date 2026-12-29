@@ -658,6 +658,7 @@ function MetasDoCerebro() {
         <span>{d.bigMeta ? `${d.micrometas.length} micrometa${d.micrometas.length === 1 ? '' : 's'} · ` : 'sem Big Meta neste mês · '}{d.naoFecha.length} onde a conta não fechou · {d.propostas.length} esperando confirmação</span>
       </summary>
       {erro && <p className="ar-ck-vazio" role="alert">{erro}</p>}
+      <p className="ar-ck-vazio"><a href="/pro-labore/cerebro/estrategia" data-cadastrar-big-meta>01 Estratégia · cadastrar ou editar a Big Meta e as micrometas</a></p>
       {arvore.length + soltas.length === 0 ? <p className="ar-ck-vazio">Nenhuma meta ativa neste mês. A Big Meta é proposta por um agente e confirmada pelo outro; as micrometas só entram se a conta fechar com a conversão real.</p> : <ul className="ar-ck-memoria" data-arvore-metas>{[...arvore, ...soltas].map(linha)}</ul>}
       {d.propostas.length > 0 && <><h4>Esperando o outro agente confirmar</h4><ul className="ar-ck-memoria">{d.propostas.map(linha)}</ul></>}
       {d.naoFecha.length > 0 && (

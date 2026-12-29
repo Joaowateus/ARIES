@@ -72,7 +72,7 @@ test('abre com número do servidor; validações; a vez é do outro lado; acordo
   assert.equal(a.status, 201); assert.equal(a.corpo.usuarioId, undefined)
   const f0 = a.corpo.falas[0]
   assert.equal(f0.valor, 5, 'o número é do servidor (5 vendas ÷ 100 leads), não do agente'); assert.equal(f0.pedido, 10); assert.equal(f0.folga, -5)
-  assert.equal(a.corpo.agentePara, 'CLAUDE'); assert.equal(a.corpo.vezDe, 'Claude'); assert.equal(a.corpo.deNome, 'Departamento Demanda')
+  assert.equal(a.corpo.agentePara, 'CLAUDE'); assert.equal(a.corpo.vezDe, 'Claude'); assert.equal(a.corpo.deNome, 'Departamento 04 · Marketing e Aquisição')
   assert.match(a.corpo.contaMeta.explicacao, /Não fecha: 100 leads .* 5 vendas; a Big Meta é 10/)
   assert.equal((await agente('POST', '/questionamentos', { agente: 'CLAUDE', usuarioId: loja.id, ...ABRE, de: 'carta-dep-comercial', para: 'carta-dep-demanda' })).status, 409, 'um aberto por par')
   assert.equal((await agente('POST', `/questionamentos/${a.corpo.id}/falar`, { agente: 'ULTRON', metrica: 'leads_novos', texto: 'Falando de novo antes da vez do outro lado.' })).status, 409)
@@ -95,7 +95,7 @@ test('sem acordo em duas falas de cada lado: o cérebro anota onde o número nã
   assert.equal(r3.corpo.acordoProposto, null); assert.equal(r3.corpo.estado, 'ABERTO')
   const r4 = await fala('ULTRON')
   assert.equal(r4.corpo.estado, 'NAO_FECHA')
-  assert.match(r4.corpo.ondeNaoFecha, /Departamento Comercial: Leads novos 100 .*Departamento Demanda: Conversão lead → venda 5% \(pede 10%, folga -5\).*Não fecha/)
+  assert.match(r4.corpo.ondeNaoFecha, /Departamento 05 · Comercial e Vendas: Leads novos 100 .*Departamento 04 · Marketing e Aquisição: Conversão lead → venda 5% \(pede 10%, folga -5\).*Não fecha/)
   assert.equal((await fala('CLAUDE')).status, 409, 'fechado')
   // Gestão lê; vendedor não; só o dono decide.
   assert.equal((await pessoa('GET', '/cerebro/questionamentos', loja.ana)).status, 403)

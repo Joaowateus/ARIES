@@ -4569,7 +4569,7 @@ export interface MetaCerebro {
   id: string; mes: string; tipo: 'BIG' | 'MICRO'; camada: number; etapa: string; nomeEtapa: string; alvo: number; paiId: string | null
   norte: string | null; norteNome: string | null; comoServe: string | null; criadaPor: string; agenteCarta: string | null; agenteNome: string | null
   confirmadaPor: string | null; estado: 'PROPOSTA' | 'ATIVA' | 'NAO_FECHA' | 'SUBSTITUIDA' | 'REJEITADA'; motivo: string | null
-  conta: { necessario: number | null; explicacao: string } | null; criadoEm: string; atualNoMes?: number; pct?: number | null
+  conta: { necessario: number | null; explicacao: string; chave?: string; decididaPor?: string; vendedorId?: string; vendedorNome?: string } | null; criadoEm: string; atualNoMes?: number; atualHoje?: number; pct?: number | null
 }
 export interface MetasCerebro {
   mes: string; bigMeta: MetaCerebro | null; micrometas: MetaCerebro[]; propostas: MetaCerebro[]; naoFecha: MetaCerebro[]; historico: MetaCerebro[]
@@ -4686,6 +4686,9 @@ export const cerebroApi = {
   decidirQuestionamento: (id: string, decisao: string) => request<QuestionamentoCerebro>(`/pro-labore/cerebro/questionamentos/${id}/decidir`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   metas: () => request<MetasCerebro>('/pro-labore/cerebro/metas'),
   rejeitarMeta: (id: string, motivo: string) => request<MetaCerebro>(`/pro-labore/cerebro/metas/${id}/rejeitar`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+  cadastrarBigMeta: (vendas: number) => request<MetaCerebro>('/pro-labore/cerebro/metas/big', { method: 'POST', body: JSON.stringify({ vendas }) }),
+  cadastrarMicrometa: (dados: { paiId: string; tipo: 'RITMO_DIA' | 'PESSOA' | 'CONVERSAO'; alvo?: number; vendedorId?: string; etapa?: string }) => request<MetaCerebro>('/pro-labore/cerebro/metas/micro', { method: 'POST', body: JSON.stringify(dados) }),
+  pessoasParaMetas: () => request<{ pessoas: { id: string; nome: string }[] }>('/pro-labore/cerebro/metas/pessoas'),
   autonomia: () => request<RelatorioAutonomia>('/pro-labore/cerebro/autonomia'),
   autonomiaLido: () => request<{ marcados: number }>('/pro-labore/cerebro/autonomia/lido', { method: 'POST' }),
   desempatar: (id: string, decisao: 'APROVAR' | 'REJEITAR', motivo?: string) => request<ConsensoAgentes>(`/pro-labore/cerebro/autonomia/${id}/desempatar`, { method: 'POST', body: JSON.stringify({ decisao, motivo }) }),
